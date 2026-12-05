@@ -33,7 +33,6 @@ dist
 .env.*.local
 
 # Claude Code session-recovery / scheduled-task state
-HANDOFF.md
 .claude/design-rework-brief.md
 .claude/quota-blocked.json
 .claude/stop-failure-events.jsonl

@@ -23,7 +23,7 @@ contributions elsewhere.
 
 Requirements:
 
-- Rust 1.99 (see `rust-toolchain.toml`)
+- Rust 1.100 (see `rust-toolchain.toml`)
 - Node.js 22.23.4+ (Astro 7.4 minimum)
 - pnpm
 - Docker

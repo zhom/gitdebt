@@ -47,7 +47,6 @@ axum-extra.workspace = true
 hmac.workspace = true
 rand.workspace = true
 cookie.workspace = true
-walkdir.workspace = true
 md-5.workspace = true
 tempfile.workspace = true
 aes-gcm.workspace = true

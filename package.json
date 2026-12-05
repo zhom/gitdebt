@@ -27,12 +27,12 @@
     "db:logs": "scripts/db.sh logs"
   },
   "devDependencies": {
-    "concurrently": "^10.0.6"
+    "concurrently": "^10.1.0"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^12.18.0"
+      "version": "^12.26.0"
     }
   }
 }

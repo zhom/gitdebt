@@ -170,7 +170,6 @@ struct RawProgress {
     star_status: Option<String>,
     star_partial: bool,
     star_next_page: Option<i64>,
-    star_last_error: Option<String>,
     star_attempts: i64,
     star_priority: i64,
     star_position: Option<i64>,
@@ -221,11 +220,7 @@ impl ProgressSnapshot {
             };
         }
 
-        let star_retrying = raw.star_attempts > 0
-            || raw
-                .star_last_error
-                .as_deref()
-                .is_some_and(|error| error.starts_with(queue::PROVIDER_MARKER));
+        let star_retrying = raw.star_attempts > 0;
         let star_phase = match raw.star_status.as_deref() {
             Some("pending") if star_retrying => ProgressPhase::Retrying,
             Some("pending" | "in_progress") if raw.star_partial => ProgressPhase::Backfilling,
@@ -549,7 +544,7 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
             COALESCE(r.missing, FALSE) AS missing, \
             COALESCE(r.history_complete, FALSE) AS stars_complete, \
             stars.status AS star_status, stars.partial AS star_partial, \
-            stars.next_page AS star_next_page, stars.last_error AS star_last_error, \
+            stars.next_page AS star_next_page, \
             COALESCE(stars.attempts, 0) AS star_attempts, \
             COALESCE(stars.priority, 0) AS star_priority, \
             stars.next_attempt_at AS star_next_attempt_at, \
@@ -596,7 +591,6 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
                 .try_get::<Option<bool>, _>("star_partial")?
                 .unwrap_or(false),
             star_next_page: row.try_get("star_next_page")?,
-            star_last_error: row.try_get("star_last_error")?,
             star_attempts: row.try_get("star_attempts")?,
             star_priority: row.try_get("star_priority")?,
             star_position: row.try_get("star_position")?,
@@ -1060,18 +1054,15 @@ mod tests {
     }
 
     #[test]
-    fn provider_retry_is_public_phase_but_error_detail_is_private() {
-        let detail = "provider: upstream account-specific detail";
+    fn failed_star_job_is_retrying_and_non_terminal() {
         let value = snapshot(RawProgress {
             star_status: Some("pending".into()),
-            star_last_error: Some(detail.into()),
+            star_attempts: 1,
             ..RawProgress::default()
         });
         assert_eq!(value.phase, ProgressPhase::Retrying);
+        assert_eq!(value.stars.phase, ProgressPhase::Retrying);
         assert!(!value.terminal);
-        let json = serde_json::to_string(&value).unwrap();
-        assert!(!json.contains(detail));
-        assert!(!json.contains("upstream"));
     }
 
     #[test]

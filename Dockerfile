@@ -16,7 +16,7 @@ RUN --mount=type=cache,id=gitdebt-cargo-registry,target=/usr/local/cargo/registr
     && cp /app/target/release/gitdebt-api /tmp/gitdebt-api \
     && cp /app/target/release/gitdebt-worker /tmp/gitdebt-worker
 
-# Background tier: queue pools + GH Archive coordinators + health server.
+# Background tier: queue pools + health server.
 # Mount a persistent volume at /var/lib/gitdebt/repos (REPOS_DIR).
 FROM debian:trixie-slim AS worker
 

@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 use chrono::{Duration, TimeZone, Utc};
 use gitdebt::{
     analyzer,
-    cache::{ArchiveStarEvent, Cache},
+    cache::Cache,
     db::Db,
     github::RepoMetadata,
     progress, queue, repo_analysis,
@@ -299,46 +299,6 @@ async fn transient_star_failures_stay_retryable_with_a_durable_delay() {
     assert_eq!(row, ("pending".to_string(), 1, true));
     assert!(queue::is_active(&db, &repo).await.unwrap());
     assert!(queue::is_retrying(&db, &repo).await.unwrap());
-
-    cleanup(&db, prefix).await;
-}
-
-#[tokio::test]
-async fn archive_batch_claim_collects_jobs_across_repository_creation_dates() {
-    let Some(db) = test_db().await else {
-        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
-        return;
-    };
-    let _claim_guard = STAR_CLAIM_LOCK.lock().await;
-    let prefix = "gitdebt-test-archive-batch/";
-    cleanup(&db, prefix).await;
-    let old = format!("{prefix}old");
-    let new = format!("{prefix}new");
-
-    sqlx::query(
-        "INSERT INTO repos (repo, created_at) VALUES \
-            ($1, '2012-01-01T00:00:00Z'), ($2, '2025-01-01T00:00:00Z')",
-    )
-    .bind(&old)
-    .bind(&new)
-    .execute(&db.pool)
-    .await
-    .unwrap();
-    // Use a test-local high priority and an exact limit so concurrent queue
-    // tests cannot have their cold jobs swept into this global batch claim.
-    queue::enqueue(&db, &old, 10_000, queue::Demand::Live)
-        .await
-        .unwrap();
-    queue::enqueue(&db, &new, 10_000, queue::Demand::Live)
-        .await
-        .unwrap();
-
-    let claimed = queue::claim_many(&db, "archive-test", 2).await.unwrap();
-    let claimed_repos = claimed
-        .into_iter()
-        .map(|job| job.repo)
-        .collect::<std::collections::HashSet<_>>();
-    assert_eq!(claimed_repos, std::collections::HashSet::from([old, new]));
 
     cleanup(&db, prefix).await;
 }
@@ -1153,70 +1113,6 @@ async fn stargazer_schema_contains_no_account_identity() {
     .await
     .unwrap();
     assert_eq!(position_columns, 1);
-}
-
-#[tokio::test]
-async fn archive_windows_are_hidden_until_final_commit() {
-    let Some(db) = test_db().await else {
-        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
-        return;
-    };
-    let prefix = "gitdebt-test-archive/";
-    cleanup(&db, prefix).await;
-
-    let cache = Cache::new(db.clone());
-    let full = format!("{prefix}history");
-    cache
-        .put_repo_metadata(&full, &metadata(42, 99, 3))
-        .await
-        .unwrap();
-    let base = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
-    let start = chrono::NaiveDate::from_ymd_opt(2011, 2, 12).unwrap();
-    let next = chrono::NaiveDate::from_ymd_opt(2011, 3, 1).unwrap();
-    cache
-        .commit_archive_backfill_window(
-            &full,
-            start,
-            next,
-            &[ArchiveStarEvent {
-                source_event_id: Some("archive-1".to_string()),
-                starred_at: base,
-            }],
-            false,
-        )
-        .await
-        .unwrap();
-    assert!(
-        cache.get_repo_stargazers(&full).await.unwrap().is_none(),
-        "partial archive history must remain invisible"
-    );
-
-    let done = chrono::NaiveDate::from_ymd_opt(2011, 4, 1).unwrap();
-    cache
-        .commit_archive_backfill_window(
-            &full,
-            next,
-            done,
-            &[ArchiveStarEvent {
-                source_event_id: Some("archive-2".to_string()),
-                starred_at: base + Duration::seconds(1),
-            }],
-            true,
-        )
-        .await
-        .unwrap();
-    let history = cache.get_repo_stargazers(&full).await.unwrap().unwrap();
-    assert_eq!(history.len(), 2);
-    assert_eq!(
-        cache.get_repo_star_count(&full).await.unwrap(),
-        Some(99),
-        "archive event count must not replace GitHub's current star total"
-    );
-    let summary = cache.get_repo_summary(&full).await.unwrap().unwrap();
-    assert_eq!(summary.history_source.as_deref(), Some("gh_archive"));
-    assert_eq!(summary.history_observed_count, Some(2));
-
-    cleanup(&db, prefix).await;
 }
 
 #[tokio::test]

@@ -54,7 +54,7 @@ const CACHE_FORMAT_VERSION: &str = "3";
 /// Cores this process will let git occupy across the *whole* analysis pool.
 ///
 /// The host has 12 vCPU and does not belong to gitdebt: Postgres runs on the
-/// same box, so do the star-fetch workers, the GH Archive backfill and
+/// same box, so do the star-fetch workers, a star-history backfill and
 /// unrelated services. Sizing git off `available_parallelism` is what produced
 /// the measured contention — every analysis believed it was entitled to a
 /// share of all 12 cores while the backfill was logging a >1 s statement every

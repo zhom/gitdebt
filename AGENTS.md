@@ -62,8 +62,8 @@ change can silently break.
   `repo_star_days` (one row per starred day; `history_source =
   'github_history'`). Its days are not UTC-aligned, so store the date GitHub
   reports and never invent an instant for a star.
-- Store star timestamps or day counts plus the opaque GH Archive event ID
-  needed for idempotency. Do not collect actors, stargazer profiles, or event
+- Store star day counts. Older archive rows also keep the opaque event ID they
+  were written with. Do not collect actors, stargazer profiles, or event
   payloads.
 - Never read GitHub's stargazer list (`/stargazers` without `/history`). GitHub
   limited it to a repository's own admins and collaborators in July 2026, it
@@ -74,8 +74,8 @@ change can silently break.
   missing. An archive series counts re-stars and can exceed the repository's own
   star total, so a gap number is confidently wrong exactly where it is most
   eye-catching. User-visible copy names the source as "historical data" and
-  never names GH Archive; the module and env-var names below still do, and that
-  asymmetry is deliberate. `history-freshness.ts` owns every one of these strings;
+  never names GH Archive; the `gh_archive` source value and table names still
+  do, and that asymmetry is deliberate. `history-freshness.ts` owns every one of these strings;
   `SeriesProvenance.tsx` and `provenance-embed.ts` render them and add none of
   their own. Enforced by `history-freshness.test.mjs` and
   `provenance-embed.test.mjs`.
@@ -103,10 +103,9 @@ Read the relevant module before changing it. Important backend modules:
 - `db.rs`, `cache.rs`: schema and completeness contracts
 - `queue.rs`, `worker.rs`, `analyzer.rs`: non-blocking ingestion
 - `star_history.rs`, `worker.rs`: GitHub star-history reads, the refresh sweep
-- `gh_archive.rs`, `archive_worker.rs`, `gh_archive_hourly.rs`: older
-  archive-backed series. The BigQuery coordinator is no longer started; the
-  hourly follower advances archive and spliced series until the sweep moves
-  them onto GitHub's star history, then stops downloading.
+- Archive and spliced series (`history_source` `gh_archive` or `spliced`)
+  have no writer. `active_repo_star_history` still reads them, they are always
+  stale, and the sweep moves them onto GitHub's star history.
 - `chart.rs`, `repo_charts.rs`, `cards.rs`, `badge.rs`, `og.rs`: rendering
 - `export.rs`, `aggregate.rs`, `usage.rs`: Postgres-backed data surfaces
 - `repo_endpoints.rs`, `api.rs`: routing and response policy

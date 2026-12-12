@@ -53,8 +53,8 @@ export function createFrameLoop(
 
   const observer =
     typeof IntersectionObserver === "function"
-      ? new IntersectionObserver(([entry]) => {
-          onscreen = entry?.isIntersecting ?? true;
+      ? new IntersectionObserver((entries) => {
+          onscreen = entries[entries.length - 1]?.isIntersecting ?? true;
           if (onscreen) schedule();
           else halt();
         })

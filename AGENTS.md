@@ -133,11 +133,19 @@ npm --prefix extension run package
 - Readers must never serve partial cache data. A `*_complete` flag gates reads.
 - Writers replace entity data and flip completeness atomically in one
   transaction. Errors must leave data incomplete.
-- A GitHub star history is re-read whole on every refresh (it is a few
-  requests per repository), so unstars of old stars leave the curve too. Only
-  a `github_history` series read within the TTL is fresh; frozen stargazer-list
+- A refresh reads the repository (its star count) and page 1 of its GitHub
+  star history, and replaces only page 1's weeks when
+  `star_history::tail_refresh_is_exact` proves every older day unchanged
+  (older days can lose stars, never gain them, so a matching count means none
+  moved). Otherwise, and at least every 30 days, it re-reads the whole
+  history, so unstars of old stars leave the curve too. Only a
+  `github_history` series read within the TTL is fresh; frozen stargazer-list
   snapshots and archive or spliced series are always stale, so views and the
   background sweep move them onto GitHub's star history.
+- The star queue claims cold repositories someone is watching first (polls
+  move `wanted_at`), then other cold repositories, then refreshes. Workers keep
+  the last 10% of the hourly GitHub budget for cold repositories. The progress
+  position is built from the same claim key.
 - GitHub 404/deleted entities are tombstoned. Private ones are parked
   `restricted`, never tombstoned.
 - Cold analysis requests enqueue durable work and return promptly; never

@@ -179,7 +179,9 @@ async fn metadata_backfill_sweep_heals_legacy_complete_repos() {
         .put_repo_star_days(&parked, &days_of([at]))
         .await
         .unwrap();
-    queue::enqueue(&db, &parked, 0).await.unwrap();
+    queue::enqueue(&db, &parked, 0, queue::Demand::Live)
+        .await
+        .unwrap();
     queue::mark_restricted(&db, &parked, "test park")
         .await
         .unwrap();

@@ -508,7 +508,7 @@ pub async fn enqueue_fetch(ctx: &AnalyzerCtx, repo_full: &str) {
     }
 
     let priority = ctx.cache.get_repo_view_count(repo_full).await.unwrap_or(0);
-    if let Err(e) = queue::enqueue(db, repo_full, priority).await {
+    if let Err(e) = queue::enqueue(db, repo_full, priority, queue::Demand::Live).await {
         tracing::warn!(repo = %repo_full, error = %e, "star-fetch enqueue failed");
     }
 }
@@ -562,13 +562,20 @@ pub async fn enqueue_fetch_known(ctx: &AnalyzerCtx, repo_full: &str, priority: i
         }
     }
 
-    if let Err(e) = queue::enqueue(db, repo_full, priority).await {
+    if let Err(e) = queue::enqueue(db, repo_full, priority, queue::Demand::Live).await {
         tracing::warn!(repo = %repo_full, error = %e, "star-fetch enqueue failed");
     }
 }
 
+/// How old public metadata may be before a view refreshes it. Every star
+/// history refresh also re-reads the repository, so a view only needs to
+/// heal metadata the star queue has not touched for as long as a history may
+/// go unread.
+pub const METADATA_VIEW_TTL: chrono::Duration = STARGAZER_REFRESH_TTL;
+
 /// Spawn a fire-and-forget metadata refresh if the cached metadata is
-/// older than 1h (authoritative star count + creation date + forks).
+/// older than [`METADATA_VIEW_TTL`] (authoritative star count + creation
+/// date + forks).
 fn maybe_refresh_metadata(owner: &str, repo: &str, ctx: &AnalyzerCtx) {
     let repo_full = format!("{owner}/{repo}");
     static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
@@ -586,9 +593,8 @@ fn maybe_refresh_metadata(owner: &str, repo: &str, ctx: &AnalyzerCtx) {
     let owner_s = owner.to_string();
     let repo_s = repo.to_string();
     tokio::spawn(async move {
-        let one_hour = chrono::Duration::hours(1);
         if cache
-            .repo_metadata_fresh_within(&repo_full, one_hour)
+            .repo_metadata_fresh_within(&repo_full, METADATA_VIEW_TTL)
             .await
             .unwrap_or(false)
         {
@@ -605,7 +611,7 @@ fn maybe_refresh_metadata(owner: &str, repo: &str, ctx: &AnalyzerCtx) {
             .await
             .expect("metadata refresh semaphore closed");
         if cache
-            .repo_metadata_fresh_within(&repo_full, one_hour)
+            .repo_metadata_fresh_within(&repo_full, METADATA_VIEW_TTL)
             .await
             .unwrap_or(false)
         {

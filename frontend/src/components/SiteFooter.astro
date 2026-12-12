@@ -44,6 +44,7 @@ const legal = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
 ];
+import { CONTACT_EMAIL } from "@/lib/contact";
 ---
 
 <footer class="mt-24 bg-table">
@@ -113,6 +114,14 @@ const legal = [
           <dd class="font-mono tabular-nums text-ink-2">{year}</dd>
           <dt class="text-ink-3">Source</dt>
           <dd class="text-ink-2">Public GitHub data</dd>
+          <dt class="text-ink-3">Contact</dt>
+          <dd class="text-ink-2">
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              class="underline decoration-rule-strong underline-offset-[3px] outline-none transition-colors duration-[--duration-ui] hover:text-signal hover:decoration-signal focus-visible:outline-2 focus-visible:outline-signal"
+              >{CONTACT_EMAIL}</a
+            >
+          </dd>
           <dt class="text-ink-3">Licence</dt>
           <dd class="text-ink-2">
             <a

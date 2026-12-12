@@ -171,6 +171,35 @@ pub fn implausibly_short(total: i64, authoritative: Option<i64>) -> bool {
     }
 }
 
+/// The first calendar date a page of weeks covers, or `None` for no weeks.
+pub fn first_day(weeks: &[StarHistoryWeek]) -> Result<Option<NaiveDate>, StarHistoryError> {
+    weeks
+        .iter()
+        .try_fold(None, |earliest: Option<NaiveDate>, week| {
+            let start = week_start(week.week)?;
+            Ok(Some(earliest.map_or(start, |day| day.min(start))))
+        })
+}
+
+/// Whether page 1 alone proves that every stored day before it is still
+/// exact, so a refresh may replace only the days page 1 covers.
+///
+/// `stored_before` is the stars a complete, exact series holds on days before
+/// page 1's first week. `head_total` is the stars page 1 counts. `star_count`
+/// is the repository's star count, read in the same job.
+///
+/// Days older than page 1 can lose stars (an unstar removes a star from the
+/// day it was given) but can never gain one, since nobody stars in the past.
+/// So the current stars on those days are at most `stored_before`, and they
+/// equal it exactly when no old day changed. The repository's count is those
+/// stars plus `head_total`. If the sum still matches, no old day lost a star,
+/// and every old day is unchanged. If it does not, something older moved (or
+/// a star arrived between the two reads), and the caller must read the whole
+/// history again.
+pub fn tail_refresh_is_exact(stored_before: i64, head_total: i64, star_count: i64) -> bool {
+    stored_before >= 0 && head_total >= 0 && stored_before.saturating_add(head_total) == star_count
+}
+
 /// Group star instants into the day series the writer stores, by UTC date.
 /// Production reads arrive as days already; this is for callers that hold
 /// instants, chiefly test fixtures.
@@ -352,5 +381,29 @@ mod tests {
         // No stars, or no count to compare: nothing to reject.
         assert!(!implausibly_short(0, Some(0)));
         assert!(!implausibly_short(0, None));
+    }
+
+    #[test]
+    fn first_day_is_the_oldest_week_start() {
+        let weeks = vec![
+            week(1748736000, [1, 0, 0, 0, 0, 0, 0]),
+            week(1748131200, [0, 0, 0, 0, 0, 0, 1]),
+        ];
+        assert_eq!(first_day(&weeks).unwrap(), Some(date("2025-05-25")));
+        assert_eq!(first_day(&[]).unwrap(), None);
+    }
+
+    /// The sum rule is exact: old days can only lose stars, so a matching
+    /// count means none did, and any loss or race shows as a mismatch.
+    #[test]
+    fn tail_refresh_needs_the_count_to_match_exactly() {
+        assert!(tail_refresh_is_exact(9_000, 1_000, 10_000));
+        // An old star was unstarred: the count is one lower.
+        assert!(!tail_refresh_is_exact(9_000, 1_000, 9_999));
+        // A star arrived after page 1 was read.
+        assert!(!tail_refresh_is_exact(9_000, 1_000, 10_001));
+        // Nonsense inputs never pass.
+        assert!(!tail_refresh_is_exact(-1, 1, 0));
+        assert!(!tail_refresh_is_exact(1, -1, 0));
     }
 }

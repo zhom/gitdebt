@@ -47,7 +47,8 @@ pub fn banned_words(text: &str) -> Vec<&'static str> {
         .collect()
 }
 
-fn contains_word(haystack: &str, word: &str) -> bool {
+/// Whether lowercase `haystack` contains lowercase `word` on word boundaries.
+pub(crate) fn contains_word(haystack: &str, word: &str) -> bool {
     let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
     haystack.match_indices(word).any(|(at, _)| {
         boundary(haystack[..at].chars().next_back())

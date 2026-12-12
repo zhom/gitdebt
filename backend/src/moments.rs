@@ -94,19 +94,93 @@ pub fn links_repo(url: &str, repo: &str) -> bool {
     }
 }
 
+/// Words that mark a story as being about a problem rather than about the
+/// project: a vulnerability, an outage, a dispute, an absence. Matched on
+/// word boundaries, on top of [`crate::safe_copy::BANNED_WORDS`].
+const PROBLEM_WORDS: &[&str] = &[
+    "archived",
+    "backdoor",
+    "banned",
+    "breach",
+    "broke",
+    "broken",
+    "bug",
+    "bugs",
+    "can't",
+    "compromised",
+    "controversy",
+    "cve",
+    "deprecated",
+    "ditch",
+    "doesn't",
+    "drama",
+    "exploit",
+    "fail",
+    "failed",
+    "failure",
+    "fake",
+    "farewell",
+    "goodbye",
+    "harmful",
+    "hate",
+    "isn't",
+    "issue",
+    "lawsuit",
+    "leak",
+    "leaked",
+    "malware",
+    "never",
+    "no longer",
+    "not",
+    "outage",
+    "problem",
+    "relicense",
+    "removed",
+    "scam",
+    "security",
+    "shut down",
+    "shutting down",
+    "slow",
+    "steal",
+    "stolen",
+    "stop",
+    "stopped",
+    "sucks",
+    "sunset",
+    "unusable",
+    "vulnerability",
+    "vulnerable",
+    "won't",
+    "worst",
+];
+
+/// Whether a story's title can sit on a maintainer's own report: it states
+/// a launch, a release or what the project is, and nothing that reads as a
+/// problem.
+fn title_reads_well(title: &str) -> bool {
+    let lower = title.to_lowercase();
+    crate::safe_copy::banned_words(&lower).is_empty()
+        && !PROBLEM_WORDS
+            .iter()
+            .any(|word| crate::safe_copy::contains_word(&lower, word))
+}
+
 fn keep(repo: &str, hits: Vec<Hit>) -> Vec<Moment> {
     let mut moments: Vec<Moment> = hits
         .into_iter()
         .filter_map(|hit| {
             let url = hit.url?;
             let points = hit.points.unwrap_or(0);
-            (points >= MIN_POINTS && links_repo(&url, repo)).then(|| Moment {
-                external_id: hit.object_id,
-                title: hit.title.unwrap_or_default().chars().take(300).collect(),
-                url,
-                points,
-                comments: hit.num_comments.unwrap_or(0).max(0),
-                posted_at: hit.created_at,
+            let title = hit.title.as_deref().unwrap_or_default();
+            (points >= MIN_POINTS && links_repo(&url, repo) && title_reads_well(title)).then(|| {
+                Moment {
+                    external_id: hit.object_id,
+                    title: hit.title.unwrap_or_default().chars().take(300).collect(),
+                    url,
+                    points,
+                    comments: hit.num_comments.unwrap_or(0).max(0),
+                    posted_at: hit.created_at,
+                }
             })
         })
         .collect();
@@ -328,6 +402,22 @@ mod tests {
                 .execute(&db.pool)
                 .await
                 .unwrap();
+        }
+    }
+
+    #[test]
+    fn only_titles_that_read_well_are_kept() {
+        assert!(title_reads_well(
+            "Show HN: Donut Browser, an open-source browser"
+        ));
+        assert!(title_reads_well("React Native 0.59.0-rc.0 released"));
+        for title in [
+            "React has not had a new release since June 2022",
+            "RCE Vulnerability in React and Next.js",
+            "Issue: Claude Code is unusable for complex engineering tasks",
+            "Why the project is dead",
+        ] {
+            assert!(!title_reads_well(title), "{title}");
         }
     }
 

@@ -341,7 +341,8 @@ async fn repo_stats_json(
     let author_sql = format!(
         "WITH identities AS ({}) \
          SELECT label, github_login, avatar_url, commits, \
-                SUM(commits) OVER ()::BIGINT AS analyzed_total \
+                SUM(commits) OVER ()::BIGINT AS analyzed_total, \
+                COUNT(*) OVER ()::BIGINT AS contributor_count \
          FROM identities ORDER BY commits DESC, author_email ASC LIMIT 32",
         author_identities_sql("")
     );
@@ -357,6 +358,11 @@ async fn repo_stats_json(
                 .ok()
                 .flatten()
         })
+        .unwrap_or(0);
+    // Every non-bot author, not only the 32 listed.
+    let contributors = author_rows
+        .first()
+        .and_then(|row| row.try_get::<i64, _>("contributor_count").ok())
         .unwrap_or(0);
     let authors: Vec<_> = author_rows
         .into_iter()
@@ -467,6 +473,7 @@ async fn repo_stats_json(
         "analysis_scope_commits": scope_commits.unwrap_or(0).max(0),
         "analysis_truncated": truncated,
         "bus_factor": bus_factor,
+        "contributors": contributors.max(0),
         "files": file_rows,
         "authors": authors,
         "commit_days": commit_days.into_iter().map(|(date, value, lines_added, lines_deleted, files_changed, binary_files, large_changes)| serde_json::json!({

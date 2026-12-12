@@ -575,7 +575,7 @@ export function LiveUserProfile({
     (sum, row) => sum + row.code + row.blank + row.comment,
     0,
   );
-  const scoredRepos =
+  const ownedAuthorshipRepos =
     (stats?.solo_maintained ?? 0) + (stats?.shared_maintained ?? 0);
   const commitDaysTotal = (stats?.commit_days ?? []).reduce(
     (sum, day) => sum + day.value,
@@ -628,16 +628,24 @@ export function LiveUserProfile({
         ? `top-${num(reposCap)} slice · ${num(data?.repos_included)} complete`
         : `across ${num(data?.repos_included ?? null)} tracked repos`,
     },
-    {
-      label: "Last 30 days",
-      value: gained30 === null ? "—" : signed(gained30),
-      note: "new stars",
-    },
-    {
-      label: "Last 90 days",
-      value: gained90 === null ? "—" : signed(gained90),
-      note: trend ? `${trend} against the lifetime pace` : "new stars",
-    },
+    // A window is stated only when it gained stars, and the pace only when
+    // it is ahead of or in line with the lifetime pace: a maintainer links
+    // this page, and it states nothing that reads against their work.
+    ...(gained30 !== null && gained30 > 0
+      ? [{ label: "Last 30 days", value: signed(gained30), note: "new stars" }]
+      : []),
+    ...(gained90 !== null && gained90 > 0
+      ? [
+          {
+            label: "Last 90 days",
+            value: signed(gained90),
+            note:
+              trend === "accelerating" || trend === "steady"
+                ? `${trend} against the lifetime pace`
+                : "new stars",
+          },
+        ]
+      : []),
     {
       label: "Commits",
       value:
@@ -741,7 +749,7 @@ export function LiveUserProfile({
 
       {data && (
         <section className="mt-12" aria-label="Profile summary">
-          <ReadingGrid columns={6}>
+          <ReadingGrid columns={readings.length === 6 ? 6 : readings.length === 5 ? 5 : 4}>
             {readings.map((reading) => (
               <Reading key={reading.label} {...reading} />
             ))}
@@ -1064,33 +1072,42 @@ export function LiveUserProfile({
           <div className="mt-6">
             <ReadingGrid columns={5}>
               <Reading
-                label="Solo-carried"
+                label="One lead author"
                 value={num(stats!.solo_maintained)}
                 note={
-                  scoredRepos > 0
-                    ? `of ${num(scoredRepos)} scored repos, one person holds over half the commits`
-                    : "not scored yet"
+                  ownedAuthorshipRepos > 0
+                    ? `of ${num(ownedAuthorshipRepos)} repos, one author wrote over half the commits`
+                    : "not read yet"
                 }
               />
               <Reading
-                label="Shared"
+                label="Shared authorship"
                 value={num(stats!.shared_maintained)}
-                note="more than one author needed to reach half the commits"
+                note="two or more authors wrote half the commits"
               />
               <Reading
                 label="Commits 52w"
                 value={commitDaysTotal > 0 ? formatCompact(commitDaysTotal) : "—"}
                 note="landed across owned repos in the last 52 weeks"
               />
-              <Reading
-                label="Active streak"
-                value={commitStreak ? `${num(commitStreak.current_days)}d` : "—"}
-                note={
-                  commitStreak
-                    ? `${num(commitStreak.longest_days)} day best across resolved public contributions`
-                    : "not scored yet"
-                }
-              />
+              {/* A streak that has ended is stated as the best one instead. */}
+              {commitStreak && commitStreak.current_days > 0 ? (
+                <Reading
+                  label="Active streak"
+                  value={`${num(commitStreak.current_days)}d`}
+                  note={`${num(commitStreak.longest_days)} day best across resolved public contributions`}
+                />
+              ) : (
+                <Reading
+                  label="Longest streak"
+                  value={commitStreak ? `${num(commitStreak.longest_days)}d` : "—"}
+                  note={
+                    commitStreak
+                      ? "consecutive days with resolved public contributions"
+                      : "not read yet"
+                  }
+                />
+              )}
               <Reading
                 label="Read commits"
                 value={
@@ -1277,8 +1294,8 @@ export function LiveUserProfile({
           </ul>
           <p className={cn(CAPTION, MEASURE, "mt-3")}>
             Each repository sheet carries the full star trace plus its
-            code-health readings — change frequency, repair load, ownership
-            concentration and more.
+            code-health readings — change frequency, fix-labelled changes, top
+            contributors and more.
           </p>
         </section>
       )}

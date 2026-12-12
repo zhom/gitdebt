@@ -4807,7 +4807,7 @@ fn evaluate_repo_badges(
             id: "community",
             label: "community powered",
             detail: if evidence.analysis_complete {
-                format!("bus factor {ownership} / {contributors} contributors")
+                format!("{contributors} contributors")
             } else {
                 "analysis pending".to_string()
             },
@@ -4924,6 +4924,25 @@ struct ContributorReadinessSignal {
     ready: bool,
 }
 
+/// The contributor-ready signal, from the readiness row or its absence.
+fn contributor_ready_badge(readiness: Option<&ContributorReadinessSignal>) -> EarnedRepoBadge {
+    let (detail, earned, pending) = match readiness {
+        Some(value) => (
+            format!("{}/{} project guides", value.present, value.total),
+            value.ready,
+            false,
+        ),
+        None => ("analysis pending".to_string(), false, true),
+    };
+    EarnedRepoBadge {
+        id: "contributor-ready",
+        label: "contributor ready",
+        detail,
+        earned,
+        pending,
+    }
+}
+
 async fn load_contributor_readiness(
     state: &ApiState,
     repo: &str,
@@ -4994,7 +5013,9 @@ async fn earned_badges_json(
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
     let repo_full = crate::analyzer::repo_key(&owner, &repo);
-    let badges = load_repo_badges(&state, &repo_full).await?;
+    let mut badges = load_repo_badges(&state, &repo_full).await?;
+    let readiness = load_contributor_readiness(&state, &repo_full).await?;
+    badges.push(contributor_ready_badge(readiness.as_ref()));
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CACHE_CONTROL,
@@ -5155,42 +5176,15 @@ async fn build_badge_svg(
     if let Some(signal) = q.signal.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         if signal == "contributor-ready" {
             let readiness = load_contributor_readiness(state, &repo_full).await?;
-            let (detail, ready) = readiness
-                .map(|value| {
-                    (
-                        format!("{}/{} project guides", value.present, value.total),
-                        value.ready,
-                    )
-                })
-                .unwrap_or_else(|| ("analysis pending".to_string(), false));
-            return Ok(RenderedCard {
-                svg: crate::badge::render_signal_badge(
-                    "contributor ready",
-                    &detail,
-                    ready,
-                    theme,
-                    q.animate(),
-                ),
-                short_ttl: true,
-            });
+            let badge = contributor_ready_badge(readiness.as_ref());
+            return signal_badge(state, owner, repo, theme, q, &badge).await;
         }
         let badges = load_repo_badges(state, &repo_full).await?;
-        let earned = badges
+        let badge = badges
             .iter()
             .find(|badge| badge.id == signal)
             .ok_or_else(|| ApiError::bad_request("unknown badge signal"))?;
-        return Ok(RenderedCard {
-            svg: crate::badge::render_signal_badge(
-                earned.label,
-                &earned.detail,
-                earned.earned,
-                theme,
-                q.animate(),
-            ),
-            // Qualification depends on a moving 30-day window and should
-            // self-correct quickly in an existing README.
-            short_ttl: true,
-        });
+        return signal_badge(state, owner, repo, theme, q, badge).await;
     }
     let readiness = repo_render_readiness(state, &repo_full).await?;
     let stable = metrics.iter().all(|metric| match metric {
@@ -5268,6 +5262,44 @@ async fn build_badge_svg(
     Ok(RenderedCard {
         svg,
         short_ttl: !stable,
+    })
+}
+
+/// A signal badge states a qualification the repository holds, or that its
+/// evidence is still being read. A signal it does not hold serves the metrics
+/// badge the same query would get without `signal`: a README that carries the
+/// signal never shows the project missing a mark, the URL stays a valid image,
+/// and the short TTL lets the signal return as soon as it is earned again.
+async fn signal_badge(
+    state: &ApiState,
+    owner: &str,
+    repo: &str,
+    theme: &crate::theme::Theme,
+    q: &BadgeQuery,
+    badge: &EarnedRepoBadge,
+) -> Result<RenderedCard, ApiError> {
+    let svg = if badge.earned || badge.pending {
+        crate::badge::render_signal_badge(
+            badge.label,
+            &badge.detail,
+            badge.earned,
+            theme,
+            q.animate(),
+        )
+    } else {
+        let metrics = BadgeQuery {
+            signal: None,
+            ..q.clone()
+        };
+        Box::pin(build_badge_svg(state, owner, repo, theme, &metrics))
+            .await?
+            .svg
+    };
+    // Qualification depends on a moving 30-day window and should
+    // self-correct quickly in an existing README.
+    Ok(RenderedCard {
+        svg,
+        short_ttl: true,
     })
 }
 
@@ -9177,7 +9209,7 @@ mod tests {
             today,
         );
         assert!(badges.iter().all(|badge| badge.earned));
-        assert_eq!(badges[1].detail, "bus factor 2 / 6 contributors");
+        assert_eq!(badges[1].detail, "6 contributors");
     }
 
     #[test]
@@ -9188,6 +9220,51 @@ mod tests {
         assert!(badges.iter().all(|badge| badge.pending));
         assert_eq!(badges[0].detail, "analysis pending");
         assert_eq!(badges[2].detail, "collecting star data");
+    }
+
+    /// The badge a README carries states a held qualification or a pending
+    /// read, never a lapsed one: the least favourable evidence still letters
+    /// nothing that grades the project.
+    #[test]
+    fn earned_badges_never_grade_the_project() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 7, 22).unwrap();
+        let lapsed = RepoBadgeEvidence {
+            latest_commit: Some(today - chrono::Duration::days(400)),
+            commits_30d: 0,
+            contributor_commits: vec![900, 3],
+            stars_30d: Some(0),
+            total_stars: 4_000,
+            analysis_complete: true,
+            stars_complete: true,
+        };
+        let readiness = ContributorReadinessSignal {
+            present: 5,
+            total: 13,
+            ready: false,
+        };
+        let mut badges = evaluate_repo_badges(&lapsed, today);
+        badges.extend(evaluate_repo_badges(&RepoBadgeEvidence::default(), today));
+        badges.push(contributor_ready_badge(Some(&readiness)));
+        badges.push(contributor_ready_badge(None));
+        assert_eq!(badges[6].detail, "5/13 project guides");
+        assert!(badges[7].pending);
+        for badge in badges {
+            for earned in [true, false] {
+                let svg = crate::badge::render_signal_badge(
+                    badge.label,
+                    &badge.detail,
+                    earned,
+                    &crate::theme::LIGHT,
+                    false,
+                );
+                assert_eq!(
+                    crate::safe_copy::banned_words(&format!("{} {svg}", badge.detail)),
+                    Vec::<&str>::new(),
+                    "{} badge",
+                    badge.id
+                );
+            }
+        }
     }
 
     #[test]

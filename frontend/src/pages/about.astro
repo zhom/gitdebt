@@ -70,13 +70,13 @@ const groups: SignalGroup[] = [
     graphic: "health",
     signals: [
       {
-        term: "Commit trend",
-        desc: "Monthly commit volume across the analyzed history, so a slowdown shows up as a shape rather than an impression.",
+        term: "Commits per month",
+        desc: "Monthly commit volume across the analyzed history, with the busiest month marked.",
         anchor: "#stats",
       },
       {
         term: "Commit heatmap",
-        desc: "The last 52 weeks of commit activity, bucketed by day, to show how steadily — or sporadically — the project moves.",
+        desc: "The last 52 weeks of commit activity, bucketed by day.",
         anchor: "#stats",
       },
       {
@@ -95,8 +95,8 @@ const groups: SignalGroup[] = [
         anchor: "#stats",
       },
       {
-        term: "Ownership concentration",
-        desc: "How few contributors it takes to write half the commits. It shows where knowledge has pooled in a codebase; it is not a judgement about any person.",
+        term: "Top contributors",
+        desc: "The people who write the most commits, each with their share. When the work is widely shared, the chart also states how many people write half the commits.",
         anchor: "#stats",
       },
       {
@@ -106,7 +106,7 @@ const groups: SignalGroup[] = [
       },
       {
         term: "Recent TODO / FIXME movement",
-        desc: "The recent running movement of TODO, FIXME, and similar source markers inside the analyzed commit window. It is a directional maintenance signal, not a complete backlog.",
+        desc: "The running count of TODO, FIXME, and similar source markers inside the analyzed commit window. It is not a complete backlog.",
         anchor: "#stats",
       },
     ],
@@ -223,8 +223,8 @@ const access = [
       <p class:list={["mt-5", LEAD, MEASURE]}>
         gitdebt charts the star history of any public GitHub repository and
         pairs it with health signals read from the git history itself: commit
-        cadence, change frequency, ownership concentration, and recent
-        TODO/FIXME movement.
+        cadence, change frequency, top contributors, and recent TODO/FIXME
+        movement.
       </p>
     </div>
   </section>

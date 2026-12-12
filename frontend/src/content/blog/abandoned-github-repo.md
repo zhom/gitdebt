@@ -78,7 +78,7 @@ Replace `angular/angular` in each address with your own `owner/repo`.
 1. Open the report for the dependency, for example [the `angular/angular` report](https://gitdebt.com/angular/angular).
 2. Read the maintenance reading (commit cadence). It counts commits, so check the contributors chart or the commit log for bot authors before you trust it.
 3. Open the commit trend, then the commit heatmap for the last 52 weeks. Look for activity that stopped suddenly versus activity that tapered off. A gap shows when commits stopped, not why.
-4. Read the ownership reading: how many contributors write half the commits. It shows where knowledge has pooled and is not a judgment about any person. A small author count is normal for many healthy small libraries.
+4. Read the top contributors: who writes the commits, and each author's share. It shows where knowledge has pooled and is not a judgment about any person. A small author count is normal for many healthy small libraries.
 5. Read repair load and debt markers. Repair load is the fix-labelled share of changes, and debt markers track TODO/FIXME movement. Each describes commit history and does not prove bugs or neglect.
 6. Check the star history last, as popularity context. A flat stretch in the star history is never a maintenance signal.
 

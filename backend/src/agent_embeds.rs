@@ -119,8 +119,8 @@ const HEALTH_CHARTS: &[HealthChart] = &[
     },
     HealthChart {
         id: "commit-trend",
-        name: "Maintenance pulse",
-        purpose: "Commit volume over time, so a slowdown is visible rather than implied.",
+        name: "Commits per month",
+        purpose: "Commits per month across the analyzed history, busiest month marked.",
         alt: "commit trend",
     },
     HealthChart {
@@ -131,9 +131,9 @@ const HEALTH_CHARTS: &[HealthChart] = &[
     },
     HealthChart {
         id: "bus-factor",
-        name: "Ownership concentration",
-        purpose: "How few people write half the commits.",
-        alt: "bus factor",
+        name: "Top contributors",
+        purpose: "The people who write the most commits, each with their share.",
+        alt: "top contributors",
     },
     HealthChart {
         id: "lines",
@@ -156,7 +156,7 @@ const HEALTH_CHARTS: &[HealthChart] = &[
     HealthChart {
         id: "todo-trend",
         name: "TODO/FIXME movement",
-        purpose: "Whether known debt markers are being added or paid down.",
+        purpose: "The running count of TODO and FIXME markers across the analyzed commits.",
         alt: "recent TODO and FIXME movement",
     },
 ];
@@ -576,7 +576,7 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
     QueryParam {
         param: "signal=active|community|momentum|contributor-ready",
         applies: "/badge.svg",
-        effect: "Renders one evidence-backed claim instead of raw metrics.",
+        effect: "Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.",
     },
     QueryParam {
         param: "hide_border=1, hide_title=1, card_width=N",

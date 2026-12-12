@@ -459,46 +459,51 @@ fn health_sections(view: &ReportView, section: &ReportHealthSection) -> Vec<Stri
 fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
     let days = health.window_days.max(0);
     let mut sections = vec![format!(
-        "## Repository health\n\nRaw figures over the trailing {days} days, \
-         computed from the public Git history. gitdebt publishes the counts \
-         rather than a grade here: judge them against what the project claims \
-         to be."
+        "## Repository health\n\nFacts from the public Git history, over the \
+         trailing {days} days where a window applies. gitdebt states each fact \
+         in a neutral or positive frame and leaves out a figure it cannot state \
+         that way, so do not read a missing row as a zero."
     )];
 
     let mut rows = Vec::new();
     let commits_now = health.commits_window.max(0);
     let commits_before = health.commits_previous_window.max(0);
-    let last_commit = health
-        .last_commit_day
-        .map(|day| format!(" · last commit {day}"))
-        .unwrap_or_default();
-    rows.push(vec![
-        "Maintenance".to_string(),
-        if commits_now == 0 && commits_before == 0 {
-            format!("No commits in either {days}-day window{last_commit}")
+    if commits_now > 0 {
+        let last_commit = health
+            .last_commit_day
+            .map(|day| format!(" · last commit {day}"))
+            .unwrap_or_default();
+        // The window before is named only when this one matched or beat it.
+        let before = if commits_now >= commits_before {
+            format!(", {} in the {days} before", thousands(commits_before))
         } else {
+            String::new()
+        };
+        rows.push(vec![
+            "Maintenance".to_string(),
             format!(
-                "{} commits in the last {days} days, {} in the {days} before{last_commit}",
-                thousands(commits_now),
-                thousands(commits_before)
-            )
-        },
-    ]);
+                "{} commits in the last {days} days{before}{last_commit}",
+                thousands(commits_now)
+            ),
+        ]);
+    }
 
     let contributors = health.contributors.max(0);
     let bus_factor = health.bus_factor.max(0);
     rows.push(vec![
-        "Ownership".to_string(),
-        if bus_factor == 0 || contributors == 0 {
+        "Contributors".to_string(),
+        if contributors == 0 {
             "No commit authorship attributed yet".to_string()
         } else {
+            let shared = if bus_factor >= crate::repo_charts::SHARED_AUTHORSHIP_MIN as i64 {
+                format!(" · {} of them write half", thousands(bus_factor))
+            } else {
+                String::new()
+            };
             format!(
-                "{} of {} contributors write half of {} attributed commits · \
-                 top author {} commits",
-                thousands(bus_factor),
+                "{} contributors · {} attributed commits{shared}",
                 thousands(contributors),
                 thousands(health.attributed_commits.max(0)),
-                thousands(health.top_author_commits.max(0))
             )
         },
     ]);
@@ -518,23 +523,22 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
     ]);
 
     let outstanding = health.todo_outstanding.max(0);
-    rows.push(vec![
-        "Debt markers".to_string(),
-        if outstanding == 0 && health.todo_delta_window == 0 {
-            "No TODO or FIXME markers found in the analysed history".to_string()
-        } else {
-            format!(
-                "{}{} TODO/FIXME markers in the last {days} days · {} outstanding",
-                if health.todo_delta_window > 0 {
-                    "+"
-                } else {
-                    ""
-                },
-                thousands(health.todo_delta_window),
-                thousands(outstanding)
-            )
-        },
-    ]);
+    let todo_delta = health.todo_delta_window;
+    let markers = if outstanding == 0 && todo_delta == 0 {
+        Some("No TODO or FIXME markers found in the analysed history".to_string())
+    } else if todo_delta < 0 {
+        Some(format!(
+            "{} fewer TODO/FIXME markers than {days} days ago",
+            thousands(-todo_delta)
+        ))
+    } else if todo_delta == 0 {
+        Some(format!("No new TODO/FIXME markers in the last {days} days"))
+    } else {
+        None
+    };
+    if let Some(markers) = markers {
+        rows.push(vec!["TODO/FIXME markers".to_string(), markers]);
+    }
 
     if let Some(hotspot) = &health.hotspot {
         rows.push(vec![
@@ -548,8 +552,10 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
         ]);
     }
 
+    // Freshness is stated once at least half the files were touched; a
+    // smaller share reads as neglect, which the history does not prove.
     let tracked = health.tracked_files.max(0);
-    if tracked > 0 {
+    if tracked > 0 && health.fresh_files.max(0) * 2 >= tracked {
         rows.push(vec![
             "File freshness".to_string(),
             format!(
@@ -915,14 +921,13 @@ Status: analyzed. Every figure below is measured — star history from gitdebt's
 
 ## Repository health
 
-Raw figures over the trailing 90 days, computed from the public Git history. gitdebt publishes the counts rather than a grade here: judge them against what the project claims to be.
+Facts from the public Git history, over the trailing 90 days where a window applies. gitdebt states each fact in a neutral or positive frame and leaves out a figure it cannot state that way, so do not read a missing row as a zero.
 
 | Reading | Figures |
 | --- | --- |
-| Maintenance | 143 commits in the last 90 days, 210 in the 90 before · last commit 2026-07-28 |
-| Ownership | 3 of 45 contributors write half of 12,744 attributed commits · top author 4,102 commits |
+| Maintenance | 143 commits in the last 90 days · last commit 2026-07-28 |
+| Contributors | 45 contributors · 12,744 attributed commits |
 | Repair load | 402 of 8,110 file changes came from fix-labelled commits |
-| Debt markers | +12 TODO/FIXME markers in the last 90 days · 340 outstanding |
 | Change hotspot | `src/api.rs` · 812 changes · 91 fix-labelled |
 | File freshness | 640 of 1,204 tracked files touched in the last year |
 | Commits read | 12,900 (full commit history) |
@@ -1078,6 +1083,57 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
              capacity, so retry this URL in a few minutes."
         ));
         assert!(!rendered.contains("Place in the star-fetch line"));
+    }
+
+    /// The least favourable history still reads as facts a maintainer can
+    /// link to: the rows that could only read as a decline are left out.
+    #[test]
+    fn health_rows_state_nothing_against_the_repository() {
+        let quiet = ReportHealth {
+            archived: false,
+            analyzed_at: None,
+            window_days: 90,
+            total_commits: 900,
+            attributed_commits: 880,
+            analysis_truncated: false,
+            bus_factor: 1,
+            contributors: 3,
+            top_author_commits: 860,
+            commits_window: 0,
+            commits_previous_window: 40,
+            last_commit_day: Some(day(2023, 1, 9)),
+            tracked_files: 1_000,
+            file_changes: 2_000,
+            fix_changes: 1_400,
+            fresh_files: 3,
+            hotspot: None,
+            todo_delta_window: 40,
+            todo_outstanding: 60,
+        };
+        let slower = ReportHealth {
+            commits_window: 5,
+            commits_previous_window: 400,
+            last_commit_day: Some(day(2026, 7, 2)),
+            ..quiet.clone()
+        };
+        for health in [&quiet, &slower] {
+            let text = measured_health_sections(health).join("\n");
+            assert_eq!(crate::safe_copy::banned_words(&text), Vec::<&str>::new());
+            assert!(!text.contains("TODO/FIXME markers |"));
+            assert!(!text.contains("File freshness"));
+            assert!(!text.contains("write half"));
+            assert!(!text.contains("in the 90 before"));
+        }
+        assert!(
+            !measured_health_sections(&quiet)
+                .join("\n")
+                .contains("Maintenance")
+        );
+        assert!(
+            measured_health_sections(&slower).join("\n").contains(
+                "| Maintenance | 5 commits in the last 90 days · last commit 2026-07-02 |"
+            )
+        );
     }
 
     #[test]

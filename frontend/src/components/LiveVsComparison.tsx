@@ -166,7 +166,7 @@ export function LiveVsComparison({
     if (!heroLeft || !heroRight) return;
     publishLiveSubject({
       subject: `${slug1} vs ${slug2}`,
-      description: `${slug1} and ${slug2} compared: star growth on shared axes, plus commit cadence, ownership concentration and codebase size for each.`,
+      description: `${slug1} and ${slug2} compared: star growth on shared axes, plus commit cadence, contributors and codebase size for each.`,
       path: canonicalPath(canonical),
       image: `${apiBase}/api/og.png?repos=${encodeURIComponent(`${slug1},${slug2}`)}`,
     });

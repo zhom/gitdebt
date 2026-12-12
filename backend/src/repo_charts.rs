@@ -1913,15 +1913,22 @@ pub fn compute_bus_factor(commits: &[i64], total_commits: i64) -> usize {
 /// that lies about how many people it is showing.
 const BUS_SEGMENTS: usize = 7;
 
-/// How far the bus-factor dimension stands below the band. Wider than the
-/// usual standoff because the band's own key sits under it.
+/// How far the half-the-commits dimension stands below the band. Wider than
+/// the usual standoff because the band's own key sits under it.
 const BUS_DIM_STANDOFF: f32 = 22.0;
 
-/// Contributor concentration as one measured band.
+/// The fewest people who write half the commits for that count to be stated.
+/// Below it the same figure reads as a warning about somebody's project, and
+/// a maintainer must be able to link any gitdebt surface without that. The
+/// count is then left off and the chart credits the people it plots.
+pub const SHARED_AUTHORSHIP_MIN: usize = 4;
+
+/// The top contributors as one measured band.
 ///
 /// Each author is a plotted segment of the whole, with a 1px graphite
-/// hairline standing at its leading edge, and the sheet spends its red on the
-/// dimension that measures where the bus factor actually falls.
+/// hairline standing at its leading edge. When the work is shared widely
+/// enough ([`SHARED_AUTHORSHIP_MIN`]), the sheet spends its red on the
+/// dimension that measures how many people write half the commits.
 pub fn render_bus_factor(
     repo: &str,
     authors: &[AuthorShare],
@@ -1942,15 +1949,8 @@ pub fn render_bus_factor(
 
     let commit_counts: Vec<i64> = sorted.iter().map(|a| a.commits).collect();
     let bus_factor = compute_bus_factor(&commit_counts, total_commits);
-    let risk = match bus_factor {
-        0 => "Unavailable",
-        1 => "Solo",
-        2 => "High",
-        3 => "Medium",
-        _ => "Low",
-    };
-    // The visual deliberately omits sub-percent shares so the ownership risk
-    // stays legible; the bus factor above still counts the whole population.
+    // The visual deliberately omits sub-percent shares so the band stays
+    // legible; the half-the-commits count still covers the whole population.
     let shown: Vec<&AuthorShare> = sorted
         .iter()
         .copied()
@@ -2020,14 +2020,13 @@ pub fn render_bus_factor(
     }
 
     // The measured value of this sheet: where the top authors cross half of
-    // the attributed commits.
+    // the attributed commits, stated only when the work is widely shared.
     let dimension = match bus_factor {
-        0 => String::new(),
-        factor if factor <= edges.len() => {
+        factor if (SHARED_AUTHORSHIP_MIN..=edges.len()).contains(&factor) => {
             let end = edges[factor - 1];
             let carried: i64 = shown.iter().take(factor).map(|author| author.commits).sum();
             let value = format!(
-                "factor {factor} · {:.1}%",
+                "{factor} authors · {:.1}%",
                 carried as f64 / total_commits as f64 * 100.0
             );
             format!(
@@ -2109,21 +2108,12 @@ pub fn render_bus_factor(
     }
 
     let repo_field = truncate_tail(repo, 22);
-    let factor_field = bus_factor.to_string();
     let authors_field = sorted.len().to_string();
     let commits_field = humanize(total_commits);
     let fields = [
         TitleField {
             label: "repo",
             value: &repo_field,
-        },
-        TitleField {
-            label: "factor",
-            value: &factor_field,
-        },
-        TitleField {
-            label: "risk",
-            value: risk,
         },
         TitleField {
             label: "authors",
@@ -2138,7 +2128,7 @@ pub fn render_bus_factor(
     let height = block_y + texture::title_block_height(fields.len()) + COLOPHON_BAND;
 
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" role="img" aria-label="Bus factor for {repo}">
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" role="img" aria-label="Top contributors for {repo}">
   <style><![CDATA[
 {css}
 {avatar_css}
@@ -2146,7 +2136,7 @@ pub fn render_bus_factor(
     .person-link:hover .label {{ text-decoration: underline; }}
     .person-link:hover .avatar-edge {{ stroke: {fg}; stroke-width: {emphasis}; }}
   ]]></style>
-  <text class="title" x="{pad}" y="{title_y}">Bus factor</text>
+  <text class="title" x="{pad}" y="{title_y}">Top contributors</text>
   <text class="caption" x="{pad}" y="{caption_y}">Contributors with at least 1% of attributed commits · {repo}</text>
 {band}{dimension}{key}{block}{footer}
 </svg>"##,
@@ -2341,7 +2331,7 @@ mod tests {
                 ),
             ),
             (
-                "bus factor",
+                "top contributors",
                 render_bus_factor(
                     "o/r",
                     &[
@@ -3043,16 +3033,56 @@ mod tests {
         assert_eq!(compute_bus_factor(&[10, 10], 100), 2);
     }
 
-    /// Concentration is one measured band: a segment per author in its own
-    /// pen, numbered against a key, and one red dimension marking where the
-    /// bus factor actually falls.
+    /// The top contributors are one measured band: a segment per author in
+    /// its own pen, numbered against a key, and one red dimension marking how
+    /// many people write half the commits when that number is wide.
     #[test]
-    fn bus_factor_band_is_segmented_numbered_and_dimensioned() {
+    fn contributor_band_is_segmented_numbered_and_dimensioned() {
+        // 20 + 15 + 10 + 9 is the first sum past half of 100.
+        let authors: Vec<AuthorShare> = [("alice", 20), ("bob", 15), ("carol", 10), ("dave", 9)]
+            .into_iter()
+            .map(|(label, commits)| AuthorShare {
+                label: label.into(),
+                login: (label == "alice").then(|| "alice".into()),
+                avatar_url: (label == "alice")
+                    .then(|| "https://avatars.githubusercontent.com/u/1".into()),
+                commits,
+            })
+            .collect();
+        let svg = render_bus_factor("foo/bar", &authors, 100, &theme::LIGHT);
+        assert!(svg.contains(">Top contributors</text>"));
+        assert!(svg.contains("aria-label=\"Top contributors for foo/bar\""));
+        assert!(svg.contains(">AUTHORS<") && svg.contains(">COMMITS<"));
+        assert!(!svg.contains(">FACTOR<") && !svg.contains(">RISK<"));
+        assert!(svg.contains("alice"));
+        assert!(svg.contains("20 commits · 20.0%"));
+        assert!(svg.contains("https://github.com/alice"));
+        assert!(svg.contains("<image"));
+        assert!(svg.contains("gitdebt.com"));
+        assert!(!svg.contains("var(--"));
+        // Every segment numbered, keyed to the same number in the list.
+        assert!(svg.contains(">01</text>") && svg.contains(">04</text>"));
+        // Four authors, four distinct pens, none of them drafting red.
+        let pens = pens_for(&theme::LIGHT, &["alice", "bob", "carol", "dave"]);
+        for pen in &pens {
+            assert!(svg.contains(&format!("fill=\"{pen}\"")));
+            assert_ne!(*pen, theme::LIGHT.accent);
+        }
+        // The dimension carries the whole red budget and letters the count.
+        assert_eq!(svg.matches(theme::LIGHT.accent).count(), 4);
+        assert!(svg.contains(">4 authors · 54.0%<"));
+    }
+
+    /// Below [`SHARED_AUTHORSHIP_MIN`] the half-the-commits count reads as a
+    /// warning about the project, so the sheet credits the people it plots
+    /// and states no count at all.
+    #[test]
+    fn concentrated_authorship_states_no_count() {
         let authors = vec![
             AuthorShare {
                 label: "alice".into(),
-                login: Some("alice".into()),
-                avatar_url: Some("https://avatars.githubusercontent.com/u/1".into()),
+                login: None,
+                avatar_url: None,
                 commits: 60,
             },
             AuthorShare {
@@ -3069,26 +3099,15 @@ mod tests {
             },
         ];
         let svg = render_bus_factor("foo/bar", &authors, 100, &theme::LIGHT);
-        assert!(svg.contains("Bus factor"));
-        assert!(svg.contains(">FACTOR<") && svg.contains(">RISK<"));
-        assert!(svg.contains(">Solo</text>"));
-        assert!(svg.contains("alice"));
+        assert!(svg.contains(">Top contributors</text>"));
         assert!(svg.contains("60 commits · 60.0%"));
-        assert!(svg.contains("https://github.com/alice"));
-        assert!(svg.contains("<image"));
-        assert!(svg.contains("gitdebt.com"));
-        assert!(!svg.contains("var(--"));
-        // Every segment numbered, keyed to the same number in the list.
-        assert!(svg.contains(">01</text>") && svg.contains(">03</text>"));
-        // Three authors, three distinct pens, none of them drafting red.
-        let pens = pens_for(&theme::LIGHT, &["alice", "bob", "carol"]);
-        for pen in &pens {
-            assert!(svg.contains(&format!("fill=\"{pen}\"")));
-            assert_ne!(*pen, theme::LIGHT.accent);
-        }
-        // The dimension carries the whole red budget and letters the factor.
-        assert_eq!(svg.matches(theme::LIGHT.accent).count(), 4);
-        assert!(svg.contains(">factor 1 · 60.0%<"));
+        assert!(!svg.contains(" authors · "));
+        assert!(!svg.contains(theme::LIGHT.accent));
+        assert_eq!(
+            crate::safe_copy::banned_words(&svg),
+            Vec::<&str>::new(),
+            "a concentrated band must not grade the project"
+        );
     }
 
     #[test]

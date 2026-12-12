@@ -60,8 +60,8 @@ const GROUP_COPY: Record<ComparisonMetric["group"], string> = {
   Reach: "Popularity and real-world adoption",
   Codebase: "Size and technical center of gravity",
   Maintenance: "Commit volume and recent operating cadence",
-  Ownership: "How broadly maintenance responsibility is distributed",
-  "Change signals": "Debt markers and fix pressure in frequently changed files",
+  Ownership: "The people who write the commits",
+  "Change signals": "Fix-labelled work in frequently changed files, and TODO/FIXME markers",
 };
 
 function emptyRepo(
@@ -298,11 +298,9 @@ function MetricGroup({
                 .map((value) => value.numeric)
                 .filter((value): value is number => value !== null);
               const best =
-                comparable.length < 2 || metric.higherIsBetter === undefined
+                comparable.length < 2 || !metric.higherIsBetter
                   ? null
-                  : metric.higherIsBetter
-                    ? Math.max(...comparable)
-                    : Math.min(...comparable);
+                  : Math.max(...comparable);
               // A tie has no leader. Marking every column red when two repos
               // read the same — which is what an unanalysed pair does, since
               // both sit at zero — states a result the data does not contain.

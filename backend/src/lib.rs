@@ -40,6 +40,8 @@ pub mod repo_charts;
 pub mod repo_endpoints;
 pub mod repo_history;
 pub mod repo_stats;
+#[cfg(test)]
+mod safe_copy;
 pub mod star_history;
 pub mod star_insights;
 pub mod streak;

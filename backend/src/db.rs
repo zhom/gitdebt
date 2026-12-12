@@ -115,7 +115,10 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 /// v7 adds `star_fetch_queue.wanted_at` (claim order follows live demand) and
 /// `repos.stargazers_full_read_at` (refreshes read page 1 only, with a whole
 /// read at least monthly).
-pub const CURRENT_SCHEMA_VERSION: i32 = 7;
+///
+/// v8 adds `repo_moments` and `repos.moments_checked_at` (Hacker News stories
+/// that linked a repository, `moments.rs`).
+pub const CURRENT_SCHEMA_VERSION: i32 = 8;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -339,6 +342,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_position BIGINT;
 -- reads replaces only page 1's weeks, after proving every older day unchanged
 -- (`star_history::tail_refresh_is_exact`).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
+-- When `moments.rs` last looked for Hacker News stories about the repository.
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS moments_checked_at TIMESTAMPTZ;
 -- Every GitHub star history read before this column existed was a whole read.
 UPDATE repos SET stargazers_full_read_at = stargazers_fetched_at
 WHERE stargazers_full_read_at IS NULL AND history_source = 'github_history'
@@ -506,6 +511,21 @@ CREATE INDEX IF NOT EXISTS idx_star_fetch_queue_status
     ON star_fetch_queue(status, priority DESC, enqueued_at);
 CREATE INDEX IF NOT EXISTS idx_star_fetch_queue_available
     ON star_fetch_queue(status, next_attempt_at, priority DESC, enqueued_at);
+
+-- Hacker News stories that linked a repository (`moments.rs`): what a star
+-- spike's day can be read against. Public post metadata only; no author.
+-- Replaced whole per repository, with `repos.moments_checked_at`.
+CREATE TABLE IF NOT EXISTS repo_moments (
+    repo        TEXT NOT NULL,
+    source      TEXT NOT NULL CHECK (source IN ('hacker_news')),
+    external_id TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    points      BIGINT NOT NULL CHECK (points >= 0),
+    comments    BIGINT NOT NULL CHECK (comments >= 0),
+    posted_at   TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (repo, source, external_id)
+);
 
 CREATE TABLE IF NOT EXISTS api_quota (
     source       TEXT PRIMARY KEY NOT NULL,
@@ -1043,8 +1063,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 7, applied_at = NOW()
-WHERE id = 1 AND version < 7;
+SET version = 8, applied_at = NOW()
+WHERE id = 1 AND version < 8;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the

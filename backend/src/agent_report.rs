@@ -850,6 +850,7 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
                     longest_streak: None,
                     best_year: None,
                     next_milestone: None,
+                    moments: Vec::new(),
                 }),
             },
             health: ReportHealthSection::Measured(Box::new(ReportHealth {

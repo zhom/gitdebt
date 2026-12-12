@@ -39,6 +39,7 @@ pub mod repo_endpoints;
 pub mod repo_history;
 pub mod repo_stats;
 pub mod star_history;
+pub mod star_insights;
 pub mod streak;
 pub mod texture;
 pub mod theme;

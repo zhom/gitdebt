@@ -843,6 +843,10 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
                         window_days: 7,
                     }),
                     largest_month: None,
+                    days_with_stars: 0,
+                    longest_streak: None,
+                    best_year: None,
+                    next_milestone: None,
                 }),
             },
             health: ReportHealthSection::Measured(Box::new(ReportHealth {

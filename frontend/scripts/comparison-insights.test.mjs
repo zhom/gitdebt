@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  UNSTATED,
   buildComparisonMetrics,
-  contributorConcentration,
   dominantLanguage,
   hotFileFixShare,
   markerMovement,
@@ -18,6 +18,7 @@ const stats = {
   analysis_scope_commits: 1_000,
   analysis_truncated: false,
   bus_factor: 2,
+  contributors: 2,
   files: [
     { path: "a.ts", commits: 20, fix_commits: 5 },
     { path: "b.rs", commits: 30, fix_commits: 5 },
@@ -53,8 +54,8 @@ test("trailing activity uses the newest recorded date instead of wall clock", ()
   });
 });
 
-test("marker movement is stated as markers added or resolved, never a signed delta", () => {
-  assert.equal(markerMovement(12), "12 added in 90d");
+test("marker movement states markers resolved, never a signed delta or markers added", () => {
+  assert.equal(markerMovement(12), undefined);
   assert.equal(markerMovement(-1200), "1,200 resolved in 90d");
   assert.equal(markerMovement(0), "unchanged in 90d");
 });
@@ -86,9 +87,50 @@ test("no comparison figure carries a negative delta", () => {
   assert.ok(notes.every((text) => !/(^|\s)[-−]\d/.test(text) && !/vs prior/.test(text)), notes.join(" | "));
 });
 
-test("ownership and hot-file signals preserve their documented denominators", () => {
-  assert.equal(contributorConcentration(stats), 0.6);
+test("the hot-file signal preserves its documented denominator", () => {
   assert.equal(hotFileFixShare(stats), 0.2);
+});
+
+test("ownership states contributors, and half the commits only when it is many", () => {
+  const row = (repoStats) =>
+    buildComparisonMetrics([
+      { slug: "a/b", totalStars: 1, createdAt: null, history: [], stats: repoStats, usage: null },
+    ]).find((metric) => metric.label === "Contributors").values[0];
+  assert.deepEqual(row(stats), { display: "2", numeric: 2, note: undefined });
+  assert.deepEqual(row({ ...stats, contributors: 40, bus_factor: 5 }), {
+    display: "40",
+    numeric: 40,
+    note: "5 write half the commits",
+  });
+  assert.equal(row({ ...stats, contributors: undefined }).display, "Not available");
+});
+
+test("an empty trailing window is unstated and takes no part in the lead", () => {
+  const repo = (slug, commits, gain) => ({
+    slug,
+    totalStars: 10,
+    createdAt: null,
+    history: [
+      { date: "2026-01-01", stars: 100 },
+      { date: "2026-03-31", stars: 100 + gain },
+    ],
+    stats: { ...stats, commit_days: [{ date: "2026-03-31", value: commits }] },
+    usage: null,
+  });
+  const metrics = buildComparisonMetrics([repo("a/quiet", 0, 0), repo("b/busy", 9, 40)]);
+  const commits = metrics.find((metric) => metric.label === "Commits · trailing 90d");
+  const stars = metrics.find((metric) => metric.label === "Stars gained · trailing 90d");
+  assert.deepEqual(commits.values[0], { display: UNSTATED, numeric: null });
+  assert.deepEqual(stars.values[0], { display: UNSTATED, numeric: null });
+  assert.equal(commits.values[1].display, "9");
+  assert.equal(stars.values[1].display, "+40");
+});
+
+test("no row leads with the smaller figure", () => {
+  const metrics = buildComparisonMetrics([
+    { slug: "a/b", totalStars: 1, createdAt: null, history: [], stats, usage: null },
+  ]);
+  assert.ok(metrics.every((metric) => metric.higherIsBetter !== false));
 });
 
 test("comparison metrics expose unavailable states instead of invented zeroes", () => {

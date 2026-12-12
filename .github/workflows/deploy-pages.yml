@@ -23,9 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     # Per job, so a new run's deploy never waits for an older pre-render.
+    # Only a push cancels a build in progress: new code should not wait. A
+    # scheduled refresh waits for the running build instead of throwing away
+    # its half-hour of work.
     concurrency:
       group: cloudflare-pages-production
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     environment:
       name: production
       url: https://gitdebt.com

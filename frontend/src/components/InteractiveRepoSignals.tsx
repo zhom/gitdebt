@@ -7,12 +7,15 @@ import { StatCard } from "@/components/StatCard";
 import { FieldBlock, FIELD_ROWS } from "@/components/StatStrip";
 import { TraceChart, type TracePoint } from "@/components/TraceChart";
 import { BODY, CAPTION, FIELD, HEADING, MEASURE } from "@/components/style-tokens";
+import { SHARED_OWNERSHIP_MIN } from "@/lib/repo-health";
 import type { FileAgeBand, FileCoupling } from "@/lib/repo-signal-visuals";
 import { cn } from "@/lib/utils";
 
 /**
- * The repository's own drawings: where changes concentrate, who carries them,
- * and how the cadence moves.
+ * The repository's own drawings: where changes concentrate, who writes them,
+ * and how the cadence moves. A maintainer links this page from their own
+ * README, so the sheet credits people and states counts. It never grades the
+ * project.
  *
  * Every plot on this sheet is real SVG in the document, with the numbers
  * present as text beside or beneath it. Nothing here is painted into a canvas,
@@ -44,6 +47,8 @@ type Stats = {
   analysis_scope_commits: number;
   analysis_truncated: boolean;
   bus_factor: number;
+  /** Every non-bot author. Absent from summaries cached before it shipped. */
+  contributors?: number;
   files: FileSignal[];
   authors: Author[];
   commit_days: Day[];
@@ -56,8 +61,8 @@ type Stats = {
 const FALLBACK = [
   ["bug-magnets", "Fix-labelled changes"],
   ["top-files", "File change frequency"],
-  ["bus-factor", "Bus factor"],
-  ["commit-trend", "Maintenance pulse"],
+  ["bus-factor", "Top contributors"],
+  ["commit-trend", "Commits per month"],
   ["contributors", "Contributors"],
   ["lines", "Language activity"],
   ["heatmap", "Commit activity"],
@@ -350,14 +355,9 @@ export function InteractiveRepoSignals(props: Props) {
     .sort((a, b) => b.fix_commits - a.fix_commits)
     .slice(0, 10);
   const filesByFrequency = [...stats.files].sort((a, b) => b.commits - a.commits).slice(0, 10);
-  const risk =
-    stats.bus_factor <= 1
-      ? "Solo"
-      : stats.bus_factor === 2
-        ? "High"
-        : stats.bus_factor === 3
-          ? "Medium"
-          : "Low";
+  // How many people write half the commits, stated only when it is many.
+  const sharedBy =
+    stats.bus_factor >= SHARED_OWNERSHIP_MIN ? stats.bus_factor : null;
   const majorAuthors = stats.authors
     .filter((author) => author.commits / totalAuthored >= 0.01)
     .slice(0, 8);
@@ -466,7 +466,7 @@ export function InteractiveRepoSignals(props: Props) {
         )}
 
         <Plot
-          label="Ownership concentration"
+          label="Top contributors"
           className="sm:col-span-2"
           action={
             <EmbedAction
@@ -474,20 +474,31 @@ export function InteractiveRepoSignals(props: Props) {
               slug={slug}
               embedLink={embedLink}
               name="bus-factor"
-              label="Ownership concentration"
+              label="Top contributors"
             />
           }
         >
           <div className={cn("grid gap-6 sm:grid-cols-[9rem_1fr]", FIELD_ROWS)}>
+            {/* A summary cached before the contributor count shipped states
+                the commit total in its place. */}
             <FieldBlock
-              label="Risk"
-              value={risk}
+              label={stats.contributors ? "Contributors" : "Commits"}
+              value={compact(stats.contributors || stats.total_commits)}
               caption={
-                <>
-                  Bus factor{" "}
-                  <span className="measured">{stats.bus_factor}</span> ·{" "}
-                  {compact(stats.total_commits)} total commits
-                </>
+                sharedBy !== null || stats.contributors ? (
+                  <>
+                    {sharedBy !== null && (
+                      <>
+                        <span className="measured">{sharedBy}</span> write half
+                        the commits
+                      </>
+                    )}
+                    {sharedBy !== null && stats.contributors ? " · " : null}
+                    {stats.contributors
+                      ? `${compact(stats.total_commits)} total commits`
+                      : null}
+                  </>
+                ) : undefined
               }
             />
             <ul
@@ -504,7 +515,7 @@ export function InteractiveRepoSignals(props: Props) {
         </Plot>
 
         <Plot
-          label="Maintenance pulse"
+          label="Commits per month"
           className="sm:col-span-2"
           action={
             <EmbedAction
@@ -512,7 +523,7 @@ export function InteractiveRepoSignals(props: Props) {
               slug={slug}
               embedLink={embedLink}
               name="commit-trend"
-              label="Maintenance pulse"
+              label="Commits per month"
             />
           }
         >

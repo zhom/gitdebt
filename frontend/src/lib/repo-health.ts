@@ -1,12 +1,13 @@
 /**
  * Plain-English readings derived from `/api/repos/{owner}/{repo}/health.json`.
  *
- * Star counts say a repository is popular. These say whether the code
- * underneath is still being looked after — the question a maintainer or an
- * adopter actually has. Everything here is pure and deterministic given its
- * input (the trailing windows are already resolved server-side, so no wall
- * clock is read), which keeps the thresholds testable and the same verdict
- * reachable from any surface that holds the payload.
+ * Star counts say a repository is popular. These say what its commit history
+ * shows about the work behind it. A maintainer links gitdebt from their own
+ * README, so a reading states a fact in a neutral or positive frame, and a
+ * reading that could only read as a decline or a risk is left out for that
+ * repository. Everything here is pure and deterministic given its input (the
+ * trailing windows are already resolved server-side, so no wall clock is
+ * read), which keeps the thresholds testable.
  */
 
 // Relative, with its extension: this module is covered by the Node test
@@ -50,13 +51,6 @@ export type RepoHealth = {
   todo_outstanding: number;
 };
 
-/**
- * Reading severity. `steady` is the deliberate neutral: plenty of honest
- * answers ("balanced", "not measured yet") are neither good news nor a
- * warning, and colouring them either way would be editorialising.
- */
-export type HealthTone = "good" | "steady" | "watch" | "risk";
-
 export type HealthReadingKey =
   | "maintenance"
   | "ownership"
@@ -67,26 +61,18 @@ export type HealthReading = {
   key: HealthReadingKey;
   /** Signal name. */
   label: string;
-  /** The question the signal answers, in the visitor's words. */
-  question: string;
   /** Two or three words a reader can repeat back. */
   verdict: string;
   /** The numbers behind the verdict. */
   detail: string;
-  tone: HealthTone;
-  /** Meter fill, 0..1. */
-  ratio: number;
 };
 
-export type HealthFact = {
-  key: string;
-  label: string;
-  value: string;
-  detail: string;
-};
-
-const clamp01 = (value: number): number =>
-  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+/**
+ * The fewest people who write half the commits for that count to be stated.
+ * Below it the figure reads as a warning about somebody's project. The
+ * backend's `SHARED_AUTHORSHIP_MIN` and the extension hold the same value.
+ */
+export const SHARED_OWNERSHIP_MIN = 4;
 
 /** "18%", and "<1%" rather than a misleading "0%". */
 function percent(share: number): string {
@@ -99,219 +85,94 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
-/** "Mar 2021" from an ISO day; null when unparseable. */
-function monthYear(day: string | null): string | null {
-  if (!day) return null;
-  const at = Date.parse(day);
-  if (Number.isNaN(at)) return null;
-  return new Date(at).toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function maintenance(health: RepoHealth): HealthReading {
-  const days = health.window_days;
+/** Commits in the trailing window. Absent when there were none. */
+function maintenance(health: RepoHealth): HealthReading | null {
   const now = Math.max(0, health.commits_window);
   const before = Math.max(0, health.commits_previous_window);
-  const base = {
-    key: "maintenance" as const,
+  if (now === 0) return null;
+  // A slower window is still active: the comparison is named only when it
+  // is in the repository's favour.
+  const verdict =
+    before === 0
+      ? "Newly active"
+      : now >= before * 1.25
+        ? "Speeding up"
+        : now > before * 0.75
+          ? "Steady"
+          : "Active";
+  return {
+    key: "maintenance",
     label: "Maintenance",
-    question: "Is anyone still shipping?",
+    verdict,
+    detail: `${formatCompact(now)} ${plural(now, "commit", "commits")} in the last ${health.window_days} days`,
   };
-
-  if (now === 0) {
-    const since = monthYear(health.last_commit_day);
-    return {
-      ...base,
-      verdict: before > 0 ? "Went quiet" : "Dormant",
-      detail: since
-        ? `No commits in ${days} days · last one ${since}`
-        : `No commits recorded in the last ${days} days`,
-      tone: "risk",
-      ratio: 0,
-    };
-  }
-
-  // A momentum share, not a raw count: 0.5 is a repository holding its
-  // pace, and the bar reads the same way for a 20-commit project and a
-  // 20,000-commit one.
-  const ratio = clamp01(now / (now + before));
-  const detail =
-    before > 0
-      ? `${formatCompact(now)} commits in ${days} days vs ${formatCompact(before)} in the ${days} before`
-      : `${formatCompact(now)} commits in ${days} days, after a quiet ${days} before`;
-
-  if (before === 0) {
-    return { ...base, verdict: "Newly active", detail, tone: "good", ratio };
-  }
-  if (now >= before * 1.25) {
-    return { ...base, verdict: "Speeding up", detail, tone: "good", ratio };
-  }
-  if (now <= before * 0.75) {
-    return { ...base, verdict: "Slowing down", detail, tone: "watch", ratio };
-  }
-  return { ...base, verdict: "Steady", detail, tone: "steady", ratio };
 }
 
-function ownership(health: RepoHealth): HealthReading {
+/** How many people write half the commits, when that number is wide. */
+function ownership(health: RepoHealth): HealthReading | null {
   const bus = Math.max(0, health.bus_factor);
   const people = Math.max(0, health.contributors);
-  const base = {
-    key: "ownership" as const,
+  if (bus < SHARED_OWNERSHIP_MIN || people === 0) return null;
+  return {
+    key: "ownership",
     label: "Ownership",
-    question: "How many people could walk away?",
+    verdict: bus >= 10 ? "Broadly shared" : "Shared",
+    detail: `${bus} of ${formatCompact(people)} ${plural(people, "contributor", "contributors")} write half the commits`,
   };
-
-  if (bus === 0 || people === 0) {
-    return {
-      ...base,
-      verdict: "Not attributed",
-      detail: "No commit authorship has been attributed yet",
-      tone: "steady",
-      ratio: 0,
-    };
-  }
-
-  const detail = `${bus} of ${formatCompact(people)} ${plural(people, "contributor", "contributors")} ${plural(bus, "writes", "write")} half the commits`;
-  // Ten is where the count stops carrying information: past it the answer
-  // is simply "many", so the meter saturates rather than implying precision.
-  const ratio = clamp01(bus / 10);
-
-  if (bus <= 1) {
-    return { ...base, verdict: "One person carries it", detail, tone: "risk", ratio };
-  }
-  if (bus <= 3) {
-    return { ...base, verdict: "A few hands", detail, tone: "watch", ratio };
-  }
-  if (bus <= 9) {
-    return { ...base, verdict: "Shared", detail, tone: "good", ratio };
-  }
-  return { ...base, verdict: "Broadly shared", detail, tone: "good", ratio };
 }
 
-function repair(health: RepoHealth): HealthReading {
+/** The fix-labelled share of file changes, while most work is building. */
+function repair(health: RepoHealth): HealthReading | null {
   const changes = Math.max(0, health.file_changes);
-  const fixes = Math.max(0, health.fix_changes);
-  const base = {
-    key: "repair" as const,
+  if (changes === 0) return null;
+  const share = Math.max(0, health.fix_changes) / changes;
+  if (share >= 0.2) return null;
+  return {
+    key: "repair",
     label: "Repair load",
-    question: "How much work is fixing rather than building?",
+    verdict: share < 0.08 ? "Mostly building" : "Balanced",
+    detail: `${percent(share)} of file changes came from fix-labelled commits`,
   };
-
-  if (changes === 0) {
-    return {
-      ...base,
-      verdict: "Not measured",
-      detail: "No file-level changes have been recorded yet",
-      tone: "steady",
-      ratio: 0,
-    };
-  }
-
-  const share = fixes / changes;
-  const detail = `${percent(share)} of file changes came from fix-labelled commits`;
-  // 40% fix work is the top of the scale; beyond that the bar is pinned and
-  // the verdict carries the rest.
-  const ratio = clamp01(share / 0.4);
-
-  if (share < 0.08) {
-    return { ...base, verdict: "Mostly building", detail, tone: "good", ratio };
-  }
-  if (share < 0.2) {
-    return { ...base, verdict: "Balanced", detail, tone: "steady", ratio };
-  }
-  if (share < 0.35) {
-    return { ...base, verdict: "Repair-heavy", detail, tone: "watch", ratio };
-  }
-  return { ...base, verdict: "Mostly firefighting", detail, tone: "risk", ratio };
 }
 
-function debt(health: RepoHealth): HealthReading {
+/** TODO/FIXME markers, while they are not being added. */
+function debt(health: RepoHealth): HealthReading | null {
   const days = health.window_days;
   const delta = health.todo_delta_window;
   const outstanding = Math.max(0, health.todo_outstanding);
-  const base = {
-    key: "debt" as const,
-    label: "Debt markers",
-    question: "Is known debt piling up?",
-  };
-
+  const base = { key: "debt" as const, label: "Debt markers" };
   if (outstanding === 0 && delta === 0) {
     return {
       ...base,
-      verdict: "None tracked",
-      detail: "No TODO or FIXME markers found in the analysed history",
-      tone: "steady",
-      ratio: 0,
+      verdict: "None found",
+      detail: "No TODO or FIXME markers in the analysed history",
     };
   }
-
-  const signed = delta > 0 ? `+${formatCompact(delta)}` : formatCompact(delta);
-  const detail = `${signed} in ${days} days · ${formatCompact(outstanding)} TODO/FIXME outstanding`;
-  // Movement measured against the backlog it moved. With nothing left
-  // outstanding, any movement is the whole of it — a zero bar next to
-  // "Shrinking" would read as the opposite of what happened.
-  const ratio =
-    outstanding > 0
-      ? clamp01(Math.abs(delta) / outstanding)
-      : delta !== 0
-        ? 1
-        : 0;
-
   if (delta < 0) {
-    return { ...base, verdict: "Shrinking", detail, tone: "good", ratio };
+    return {
+      ...base,
+      verdict: "Being cleared",
+      detail: `${formatCompact(-delta)} fewer TODO/FIXME markers than ${days} days ago`,
+    };
   }
   if (delta === 0) {
-    return { ...base, verdict: "Flat", detail, tone: "steady", ratio };
+    return {
+      ...base,
+      verdict: "Steady",
+      detail: `No new TODO/FIXME markers in the last ${days} days`,
+    };
   }
-  // A quarter of the whole backlog added in one window is a different story
-  // from a handful of new markers on a large, stable one.
-  if (outstanding > 0 && delta / outstanding >= 0.25) {
-    return { ...base, verdict: "Growing fast", detail, tone: "risk", ratio };
-  }
-  return { ...base, verdict: "Growing", detail, tone: "watch", ratio };
+  return null;
 }
 
-/** The four readings, in the order a maintainer would ask them. */
+/**
+ * The readings that hold for this repository, in the order a maintainer
+ * would ask them. Look a reading up by `key`: any of them can be absent.
+ */
 export function healthReadings(health: RepoHealth): HealthReading[] {
-  return [maintenance(health), ownership(health), repair(health), debt(health)];
-}
-
-/** Supporting facts: specific, quotable, and not reducible to a verdict. */
-export function healthFacts(health: RepoHealth): HealthFact[] {
-  const facts: HealthFact[] = [];
-
-  if (health.hotspot) {
-    facts.push({
-      key: "hotspot",
-      label: "Change hotspot",
-      value: health.hotspot.path,
-      detail: `${formatCompact(health.hotspot.commits)} changes · ${formatCompact(health.hotspot.fix_commits)} fix-labelled`,
-    });
-  }
-
-  const tracked = Math.max(0, health.tracked_files);
-  if (tracked > 0) {
-    facts.push({
-      key: "freshness",
-      label: "Touched this year",
-      value: percent(Math.max(0, health.fresh_files) / tracked),
-      detail: `${formatCompact(health.fresh_files)} of ${formatCompact(tracked)} tracked files`,
-    });
-  }
-
-  facts.push({
-    key: "commits",
-    label: "Commits read",
-    value: formatCompact(Math.max(0, health.total_commits)),
-    detail: health.analysis_truncated
-      ? "bounded analysis window"
-      : "full commit history",
-  });
-
-  return facts;
+  return [maintenance(health), ownership(health), repair(health), debt(health)].filter(
+    (reading): reading is HealthReading => reading !== null,
+  );
 }
 
 /**

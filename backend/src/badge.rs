@@ -129,11 +129,23 @@ impl BadgeStyle {
     }
 }
 
-/// A resolved metric segment: which metric, and its humanized value.
-#[derive(Debug, Clone)]
+/// One field of a badge: its lettered label, the name a screen reader hears,
+/// and the measured value.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
-    pub metric: Metric,
+    pub field: &'static str,
+    pub name: &'static str,
     pub value: String,
+}
+
+impl Segment {
+    fn metric(metric: Metric, value: u64) -> Self {
+        Self {
+            field: metric.field(),
+            name: metric.label(),
+            value: humanize(value),
+        }
+    }
 }
 
 /// Inputs for [`render_badge`]. Values are pre-resolved by the API layer;
@@ -160,10 +172,7 @@ impl BadgeInput {
                     Metric::Forks => self.forks,
                     Metric::Downloads => self.downloads,
                 }?;
-                Some(Segment {
-                    metric: *m,
-                    value: humanize(v),
-                })
+                Some(Segment::metric(*m, v))
             })
             .collect()
     }
@@ -285,7 +294,7 @@ struct Placed {
 /// Rendered width of one field: padding, label, gap, pinned value, padding.
 fn segment_width(seg: &Segment) -> f32 {
     SEG_PAD_X
-        + label_width(seg.metric.field().chars().count())
+        + label_width(seg.field.chars().count())
         + LABEL_GAP
         + seg.value.chars().count() as f32 * CHAR_W
         + SEG_PAD_X
@@ -374,7 +383,7 @@ fn badge_style_css(value_size: f32) -> String {
 fn aria_label(placed: &[Placed]) -> String {
     placed
         .iter()
-        .map(|p| format!("{}: {}", p.seg.metric.label(), p.seg.value))
+        .map(|p| format!("{}: {}", p.seg.name, p.seg.value))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -390,7 +399,7 @@ fn segment_content(
     animate: bool,
     index: usize,
 ) -> String {
-    let label = p.seg.metric.field();
+    let label = p.seg.field;
     let label_x = p.x + SEG_PAD_X;
     let value_x = label_x + label_width(label.chars().count()) + LABEL_GAP;
 
@@ -424,7 +433,7 @@ fn segment_content(
 pub fn render_badge(input: &BadgeInput, theme: &Theme) -> String {
     let segments = input.segments();
     if segments.is_empty() {
-        return empty_badge(theme);
+        return notice_badge("NO METRICS", theme);
     }
     let (width, placed) = layout(&segments);
     let BadgeStyle::Sheet = input.style;
@@ -449,15 +458,55 @@ fn render_fields(placed: &[Placed], width: f32, theme: &Theme, animate: bool) ->
     )
 }
 
+/// A repository's rank among all GitHub repositories by stars, lettered as
+/// one field: `GITHUB STAR RANK #1,234`.
+///
+/// A rank deeper than [`crate::github_rank::SHOWN_RANK_MAX`] would only read
+/// against the repository, so the badge letters its star count instead and
+/// switches to the rank once it climbs within reach. Before the rank is
+/// measured the badge says so in secondary ink, with no value to colour.
+pub fn render_rank_badge(
+    measured: Option<&crate::github_rank::GithubRank>,
+    theme: &Theme,
+    animate: bool,
+) -> String {
+    let Some(measured) = measured else {
+        return notice_badge("RANK PENDING", theme);
+    };
+    let segment = match crate::github_rank::shown_rank(measured.rank) {
+        Some(rank) => Segment {
+            field: "GITHUB STAR RANK",
+            name: "rank by stars on GitHub",
+            value: format!("#{}", group_thousands(rank.unsigned_abs())),
+        },
+        None => Segment::metric(Metric::Stars, measured.stars.max(0).unsigned_abs()),
+    };
+    let (width, placed) = layout(&[segment]);
+    render_fields(&placed, width, theme, animate)
+}
+
+/// 1234567 → "1,234,567". A rank is read digit for digit, so it is never
+/// rounded the way [`humanize`] rounds a count.
+fn group_thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// Nothing was measured, so nothing takes the signal: the badge states the
 /// fact in secondary ink and stops.
-fn empty_badge(theme: &Theme) -> String {
-    let text = "NO METRICS";
+fn notice_badge(text: &str, theme: &Theme) -> String {
     let advance = label_width(text.chars().count());
     let total = SEG_PAD_X + advance + SEG_PAD_X + BRAND_W;
     format!(
         "{header}{css}{frame}  {text_el}\n{mark}</svg>",
-        header = svg_header(total, "no metrics"),
+        header = svg_header(total, &text.to_lowercase()),
         css = badge_style_css(11.0),
         frame = frame(total, theme),
         text_el = field_text(SEG_PAD_X, VALUE_BASELINE, theme.muted, text),
@@ -558,8 +607,10 @@ pub(crate) fn signal_layout(label: &str, detail: &str) -> SignalLayout {
 /// The signal is drawn as one leader: a terminator landing on the field, the
 /// signal's name in ink, then the evidence that earned it. Earned spends the
 /// drafting red on the terminator and on the evidence — the measured value
-/// and its arrow, which is the one thing red is for. Unearned draws the same
-/// geometry in construction ink, so the two states never reflow.
+/// and its arrow, which is the one thing red is for. `earned: false` is a
+/// signal whose evidence is still being read: the same geometry in
+/// construction ink, so the two states never reflow. A signal the repository
+/// does not hold is never drawn; the API serves the metrics badge instead.
 pub fn render_signal_badge(
     label: &str,
     detail: &str,
@@ -568,7 +619,7 @@ pub fn render_signal_badge(
     animate: bool,
 ) -> String {
     let l = signal_layout(label, detail);
-    let status = if earned { "earned" } else { "not earned" };
+    let status = if earned { "earned" } else { "pending" };
     let signal = if earned { theme.accent } else { theme.ink_3 };
     let detail_ink = if earned { theme.accent } else { theme.muted };
 
@@ -744,16 +795,17 @@ mod tests {
         assert!(first.contains("additive=\"sum\""));
         assert!(!first.contains("var("));
 
-        let dark = render_signal_badge("community powered", "8 contributors", false, &DARK, false);
-        assert!(dark.contains("not earned"));
+        let dark =
+            render_signal_badge("community powered", "analysis pending", false, &DARK, false);
+        assert!(dark.contains("analysis pending, pending\""));
         assert!(!dark.contains("<animate"));
         assert!(dark.contains(DARK.fg));
-        // Unearned measured nothing, so it spends no signal.
+        // Pending measured nothing, so it spends no signal.
         assert!(!dark.contains(DARK.accent));
     }
 
-    /// Earned and unearned draw the same geometry in different ink, so the
-    /// badge never reflows when a repository crosses the threshold.
+    /// Earned and pending draw the same geometry in different ink, so the
+    /// badge never reflows when the evidence lands.
     #[test]
     fn earned_and_unearned_share_one_geometry() {
         let strip = |svg: String, theme: &Theme| {
@@ -771,7 +823,7 @@ mod tests {
         );
         assert_eq!(
             on.replace(", earned", ", STATE"),
-            off.replace(", not earned", ", STATE")
+            off.replace(", pending", ", STATE")
         );
     }
 
@@ -804,7 +856,7 @@ mod tests {
 
     #[test]
     fn signal_layout_truncates_with_ellipsis_instead_of_underlapping() {
-        let long_detail = "bus factor 3 / 1847 contributors across every tracked module";
+        let long_detail = "1847 contributors across every tracked module and every branch";
         let l = signal_layout("community powered", long_detail);
         assert!(l.width <= SIGNAL_MAX_W);
         assert!(
@@ -1044,8 +1096,8 @@ mod tests {
         };
         let segs = input.segments();
         assert_eq!(segs.len(), 2);
-        assert_eq!(segs[0].metric, Metric::Forks);
-        assert_eq!(segs[1].metric, Metric::Stars);
+        assert_eq!(segs[0].field, "FORKS");
+        assert_eq!(segs[1].field, "STARS");
     }
 
     #[test]
@@ -1061,38 +1113,23 @@ mod tests {
         };
         let segs = input.segments();
         assert_eq!(segs.len(), 1);
-        assert_eq!(segs[0].metric, Metric::Stars);
+        assert_eq!(segs[0].field, "STARS");
     }
 
     #[test]
     fn width_grows_with_more_segments() {
-        let one = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "12.3k".into(),
-        }]);
+        let one = layout(&[Segment::metric(Metric::Stars, 12_300)]);
         let two = layout(&[
-            Segment {
-                metric: Metric::Stars,
-                value: "12.3k".into(),
-            },
-            Segment {
-                metric: Metric::Forks,
-                value: "1.2k".into(),
-            },
+            Segment::metric(Metric::Stars, 12_300),
+            Segment::metric(Metric::Forks, 1_200),
         ]);
         assert!(two.0 > one.0, "two segments must be wider than one");
     }
 
     #[test]
     fn width_grows_with_longer_value() {
-        let short = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "9".into(),
-        }]);
-        let long = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "123.4k".into(),
-        }]);
+        let short = layout(&[Segment::metric(Metric::Stars, 9)]);
+        let long = layout(&[Segment::metric(Metric::Stars, 123_400)]);
         assert!(long.0 > short.0);
     }
 
@@ -1177,6 +1214,49 @@ mod tests {
         let a = render_badge(&full_input(true), &DARK);
         let b = render_badge(&full_input(true), &DARK);
         assert_eq!(a, b);
+    }
+
+    fn measured(rank: i64, stars: i64) -> crate::github_rank::GithubRank {
+        crate::github_rank::GithubRank {
+            rank,
+            stars,
+            checked_at: chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn rank_badge_letters_the_whole_rank_in_red() {
+        let svg = render_rank_badge(Some(&measured(1_234, 90_000)), &LIGHT, false);
+        assert!(svg.contains("GITHUB STAR RANK"));
+        assert!(svg.contains("#1,234"));
+        assert!(svg.contains("aria-label=\"rank by stars on GitHub: #1,234\""));
+        assert!(svg.contains(LIGHT.accent), "the rank is the measured value");
+        assert_eq!(
+            svg,
+            render_rank_badge(Some(&measured(1_234, 90_000)), &LIGHT, false)
+        );
+        assert_eq!(group_thousands(999), "999");
+        assert_eq!(group_thousands(1_000), "1,000");
+        assert_eq!(group_thousands(1_234_567), "1,234,567");
+    }
+
+    /// A deep rank is never printed; the badge shows the star count until the
+    /// repository climbs within reach.
+    #[test]
+    fn a_deep_rank_letters_the_star_count_instead() {
+        let deep = crate::github_rank::SHOWN_RANK_MAX + 1;
+        let svg = render_rank_badge(Some(&measured(deep, 42)), &LIGHT, false);
+        assert!(!svg.contains("RANK"));
+        assert!(!svg.contains(">#"));
+        assert!(svg.contains("STARS"));
+        assert!(svg.contains(">42<"));
+    }
+
+    #[test]
+    fn an_unmeasured_rank_has_no_value_to_colour() {
+        let svg = render_rank_badge(None, &DARK, true);
+        assert!(svg.contains("RANK PENDING"));
+        assert!(!svg.contains(DARK.accent));
     }
 
     #[test]

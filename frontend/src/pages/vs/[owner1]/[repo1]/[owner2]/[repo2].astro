@@ -100,9 +100,9 @@ function fitDescription(head: string, tails: string[], limit = 160): string {
 }
 
 const description = fitDescription(`${slug1} vs ${slug2}.`, [
-  "Star growth, forks, dominant language, codebase size, commit cadence, bus factor, and change pressure compared.",
-  "Star growth, language, codebase size, commit cadence, and bus factor compared.",
-  "Star growth, commit cadence, and contributor concentration compared.",
+  "Star growth, forks, dominant language, codebase size, commit cadence, contributors, and fix-labelled work compared.",
+  "Star growth, language, codebase size, commit cadence, and contributors compared.",
+  "Star growth, commit cadence, and contributors compared.",
   "Star growth and repository health compared.",
 ]);
 const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");

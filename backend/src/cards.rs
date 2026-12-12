@@ -1004,11 +1004,13 @@ fn repo_cells(data: &RepoCardData, opts: &RepoCardOptions) -> Vec<RepoCell> {
                 value: fmt(v),
                 label: "lines of code",
             }),
-            RepoMetric::Commits30d => data.commits_30d.map(|v| RepoCell {
+            // A quiet month is left off the card rather than lettered as a
+            // zero: a maintainer embeds this card in their own README.
+            RepoMetric::Commits30d => data.commits_30d.filter(|v| *v > 0).map(|v| RepoCell {
                 value: fmt(v),
                 label: "commits · 30d",
             }),
-            RepoMetric::Stars30d => data.stars_30d.map(|v| RepoCell {
+            RepoMetric::Stars30d => data.stars_30d.filter(|v| *v > 0).map(|v| RepoCell {
                 value: format!("+{}", fmt(v)),
                 label: "stars · 30d",
             }),
@@ -1867,6 +1869,25 @@ mod tests {
         assert!(svg.contains(">STARS<"));
         assert!(!svg.contains(">FORKS<"));
         assert!(!svg.contains(">CONTRIBUTORS<"));
+    }
+
+    #[test]
+    fn an_empty_trailing_month_is_dropped_not_zeroed() {
+        let data = RepoCardData {
+            slug: "a/b".into(),
+            stars: Some(10),
+            commits_30d: Some(0),
+            stars_30d: Some(0),
+            ..RepoCardData::default()
+        };
+        let options = RepoCardOptions {
+            metrics: select_repo_metrics(None, Some("commits_30d,stars_30d")),
+            ..RepoCardOptions::default()
+        };
+        let svg = render_repo_card(&data, &options, &LIGHT).unwrap();
+        assert!(svg.contains(">STARS<"));
+        assert!(!svg.contains("30D"));
+        assert_eq!(crate::safe_copy::banned_words(&svg), Vec::<&str>::new());
     }
 
     fn pt(day: i64, stars: u32) -> Point {

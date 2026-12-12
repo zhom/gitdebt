@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  SHARED_OWNERSHIP_MIN,
   commitMonthPoints,
-  healthFacts,
   healthReadings,
 } from "../src/lib/repo-health.ts";
 
@@ -40,182 +40,92 @@ const base = {
 const reading = (health, key) =>
   healthReadings(health).find((entry) => entry.key === key);
 
-test("maintenance compares the two trailing windows", () => {
+test("maintenance names the comparison only when it favours the repository", () => {
   assert.equal(reading(base, "maintenance").verdict, "Steady");
   assert.equal(
     reading({ ...base, commits_window: 600 }, "maintenance").verdict,
     "Speeding up",
   );
   assert.equal(
-    reading({ ...base, commits_window: 200 }, "maintenance").verdict,
-    "Slowing down",
-  );
-  assert.equal(
     reading({ ...base, commits_previous_window: 0 }, "maintenance").verdict,
     "Newly active",
   );
-});
-
-test("a quiet window is dormant, and says when the last commit landed", () => {
-  const quiet = reading(
-    { ...base, commits_window: 0, commits_previous_window: 0 },
-    "maintenance",
-  );
-  assert.equal(quiet.verdict, "Dormant");
-  assert.equal(quiet.tone, "risk");
-  assert.equal(quiet.ratio, 0);
-  assert.match(quiet.detail, /last one Jul 2026/);
-
-  const stalled = reading({ ...base, commits_window: 0 }, "maintenance");
-  assert.equal(stalled.verdict, "Went quiet");
-
-  const never = reading(
-    {
-      ...base,
-      commits_window: 0,
-      commits_previous_window: 0,
-      last_commit_day: null,
-    },
-    "maintenance",
-  );
-  assert.equal(never.detail, "No commits recorded in the last 90 days");
-});
-
-test("maintenance ratio is momentum, not volume", () => {
-  assert.equal(reading(base, "maintenance").ratio, 0.5);
+  const slower = reading({ ...base, commits_window: 200 }, "maintenance");
+  assert.equal(slower.verdict, "Active");
+  assert.equal(slower.detail, "200 commits in the last 90 days");
   assert.equal(
-    reading({ ...base, commits_window: 1_200 }, "maintenance").ratio,
-    0.75,
+    reading({ ...base, commits_window: 1 }, "maintenance").detail,
+    "1 commit in the last 90 days",
   );
-  // A 12-commit project holding its pace reads the same as a 12k one.
+});
+
+test("a window without commits states no maintenance reading", () => {
+  assert.equal(reading({ ...base, commits_window: 0 }, "maintenance"), undefined);
   assert.equal(
     reading(
-      { ...base, commits_window: 6, commits_previous_window: 6 },
+      { ...base, commits_window: 0, commits_previous_window: 0 },
       "maintenance",
-    ).ratio,
-    0.5,
+    ),
+    undefined,
   );
 });
 
-test("ownership buckets the bus factor and agrees with its own grammar", () => {
+test("ownership is stated only when the work is widely shared", () => {
+  assert.equal(SHARED_OWNERSHIP_MIN, 4);
   assert.equal(reading(base, "ownership").verdict, "Shared");
-  assert.equal(
-    reading({ ...base, bus_factor: 1 }, "ownership").verdict,
-    "One person carries it",
-  );
-  assert.equal(reading({ ...base, bus_factor: 1 }, "ownership").tone, "risk");
-  assert.equal(reading({ ...base, bus_factor: 3 }, "ownership").verdict, "A few hands");
-  assert.equal(
-    reading({ ...base, bus_factor: 24 }, "ownership").verdict,
-    "Broadly shared",
-  );
-  assert.equal(reading({ ...base, bus_factor: 24 }, "ownership").ratio, 1);
-
-  assert.equal(
-    reading({ ...base, bus_factor: 1, contributors: 240 }, "ownership").detail,
-    "1 of 240 contributors writes half the commits",
-  );
-  assert.equal(
-    reading({ ...base, bus_factor: 1, contributors: 1 }, "ownership").detail,
-    "1 of 1 contributor writes half the commits",
-  );
   assert.equal(
     reading(base, "ownership").detail,
     "6 of 240 contributors write half the commits",
   );
-});
-
-test("an unattributed repository says so instead of scoring zero", () => {
-  const unattributed = reading(
-    { ...base, bus_factor: 0, contributors: 0 },
-    "ownership",
+  assert.equal(
+    reading({ ...base, bus_factor: 24 }, "ownership").verdict,
+    "Broadly shared",
   );
-  assert.equal(unattributed.verdict, "Not attributed");
-  assert.equal(unattributed.tone, "steady");
-  assert.equal(unattributed.ratio, 0);
+  for (const bus of [0, 1, 2, 3]) {
+    assert.equal(reading({ ...base, bus_factor: bus }, "ownership"), undefined);
+  }
+  assert.equal(reading({ ...base, contributors: 0 }, "ownership"), undefined);
 });
 
-test("repair load is the fix-labelled share of file changes", () => {
+test("fix work is stated while most changes build", () => {
   assert.equal(reading(base, "repair").verdict, "Balanced");
   assert.equal(reading(base, "repair").detail, "12% of file changes came from fix-labelled commits");
   assert.equal(reading({ ...base, fix_changes: 100 }, "repair").verdict, "Mostly building");
-  assert.equal(reading({ ...base, fix_changes: 1_500 }, "repair").verdict, "Repair-heavy");
-  assert.equal(
-    reading({ ...base, fix_changes: 2_500 }, "repair").verdict,
-    "Mostly firefighting",
-  );
-  assert.equal(reading({ ...base, fix_changes: 2_500 }, "repair").ratio, 1);
-  assert.equal(reading({ ...base, file_changes: 0 }, "repair").verdict, "Not measured");
   // A non-zero share must never round away to a flat "0%".
   assert.equal(
     reading({ ...base, fix_changes: 3 }, "repair").detail,
     "<1% of file changes came from fix-labelled commits",
   );
+  assert.equal(reading({ ...base, fix_changes: 1_500 }, "repair"), undefined);
+  assert.equal(reading({ ...base, file_changes: 0 }, "repair"), undefined);
 });
 
-test("debt markers read direction first, then magnitude", () => {
-  assert.equal(reading(base, "debt").verdict, "Flat");
-  assert.equal(reading({ ...base, todo_delta_window: -12 }, "debt").verdict, "Shrinking");
-  assert.equal(reading({ ...base, todo_delta_window: -12 }, "debt").tone, "good");
-  assert.equal(reading({ ...base, todo_delta_window: 12 }, "debt").verdict, "Growing");
+test("debt markers are stated while they are not being added", () => {
+  assert.equal(reading(base, "debt").verdict, "Steady");
   assert.equal(
-    reading({ ...base, todo_delta_window: 40 }, "debt").verdict,
-    "Growing fast",
+    reading(base, "debt").detail,
+    "No new TODO/FIXME markers in the last 90 days",
   );
-  assert.equal(reading({ ...base, todo_delta_window: 40 }, "debt").tone, "risk");
-  assert.equal(
-    reading({ ...base, todo_delta_window: 12 }, "debt").detail,
-    "+12 in 90 days · 140 TODO/FIXME outstanding",
-  );
+  const cleared = reading({ ...base, todo_delta_window: -12 }, "debt");
+  assert.equal(cleared.verdict, "Being cleared");
+  assert.equal(cleared.detail, "12 fewer TODO/FIXME markers than 90 days ago");
   assert.equal(
     reading({ ...base, todo_delta_window: 0, todo_outstanding: 0 }, "debt").verdict,
-    "None tracked",
+    "None found",
   );
+  assert.equal(reading({ ...base, todo_delta_window: 12 }, "debt"), undefined);
 });
 
-test("debt movement with nothing left outstanding fills the meter", () => {
-  const cleared = reading(
-    { ...base, todo_delta_window: -89, todo_outstanding: 0 },
-    "debt",
-  );
-  assert.equal(cleared.verdict, "Shrinking");
-  assert.equal(cleared.ratio, 1, "a zero bar would read as the opposite");
-  assert.equal(
-    reading({ ...base, todo_delta_window: 35 }, "debt").ratio,
-    0.25,
-  );
-});
-
-test("every reading answers a question and stays inside the meter", () => {
-  for (const entry of healthReadings(base)) {
-    assert.ok(entry.question.endsWith("?"), `${entry.key} states its question`);
-    assert.ok(entry.verdict.length > 0);
-    assert.ok(entry.detail.length > 0);
-    assert.ok(entry.ratio >= 0 && entry.ratio <= 1, `${entry.key} ratio in range`);
-  }
-});
-
-test("facts cover the hotspot, freshness and analysis scope", () => {
-  const facts = healthFacts(base);
+test("readings keep their order and are looked up by key", () => {
   assert.deepEqual(
-    facts.map((fact) => fact.key),
-    ["hotspot", "freshness", "commits"],
+    healthReadings(base).map((entry) => entry.key),
+    ["maintenance", "ownership", "repair", "debt"],
   );
-  assert.equal(facts[0].value, "src/core/render.ts");
-  assert.equal(facts[0].detail, "412 changes · 88 fix-labelled");
-  assert.equal(facts[1].value, "62%");
-  assert.equal(facts[2].detail, "full commit history");
-  assert.equal(
-    healthFacts({ ...base, analysis_truncated: true })[2].detail,
-    "bounded analysis window",
-  );
-});
-
-test("facts drop what was not measured rather than printing zeroes", () => {
-  const facts = healthFacts({ ...base, hotspot: null, tracked_files: 0 });
   assert.deepEqual(
-    facts.map((fact) => fact.key),
-    ["commits"],
+    healthReadings({ ...base, commits_window: 0, bus_factor: 1 }).map(
+      (entry) => entry.key,
+    ),
+    ["repair", "debt"],
   );
 });
 

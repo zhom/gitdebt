@@ -2,7 +2,7 @@
 title: "How to get GitHub repository stats as JSON"
 metaTitle: "Get GitHub repository stats as JSON"
 description: "Read commit cadence, bus factor, contributors, hotspot files and TODO trends for any public GitHub repository as JSON, with curl, JavaScript or Python."
-updatedDate: "2026-10-30"
+updatedDate: "2026-12-12"
 order: 11
 related:
   - export-star-history
@@ -20,7 +20,7 @@ All endpoints sit under `https://api.gitdebt.com/api/repos/OWNER/REPO/` and answ
 | --- | --- | --- |
 | `health.json` | A fixed summary of the repository's health | Small, the same for any repository |
 | `stats.json` | Every row behind the site's health charts: commit days, authors, files, languages, TODO days | Large for an old repository |
-| `earned-badges.json` | The maintained, community and momentum signals with their verdicts | Small |
+| `earned-badges.json` | The maintained, community, momentum and contributor-ready signals with their verdicts | Small |
 | `progress.json` | Whether the star history and the code analysis are done | Small |
 | `stars.json`, `stars.csv` | Daily star history. See [How to export GitHub star history to CSV or JSON](/guides/export-star-history) | One row per day with stars |
 | `report.md` | All of the above as one Markdown document, for people and coding agents | Medium |

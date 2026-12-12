@@ -77,7 +77,7 @@ A workflow status badge is computed from build results. [GitHub Docs on workflow
 
 gitdebt lists an actively maintained earned badge for public repositories on its [badges page](https://gitdebt.com/badges).
 
-An earned badge has limits too. Commit cadence can't show whether anyone replies to issues, and a burst of small commits can look like activity. Read the color as a direction, next to ownership concentration and repair load.
+An earned badge has limits too. Commit cadence can't show whether anyone replies to issues, and a burst of small commits can look like activity. Read the badge as a direction, next to the top contributors and the fix-labelled changes.
 
 Each badge type fits a different job:
 

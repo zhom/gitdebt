@@ -1,30 +1,162 @@
-//! Durable daily repository rankings.
+//! Durable repository rankings over calendar dates.
 //!
-//! A refresh scans completed public histories once, then atomically replaces a
-//! tiny snapshot used by the public API. It deliberately stores repository
-//! aggregates only: no actor or stargazer identity is collected.
+//! A refresh reads completed public histories once and atomically replaces
+//! `leaderboard_entries`, one small row per ranked repository. Request paths
+//! filter, order and page those rows (`leaderboard_api.rs`). It stores
+//! repository aggregates only: no actor or stargazer identity is collected.
+//!
+//! ## Which day is "today"
+//!
+//! GitHub's star history counts stars by calendar date, and its dates follow
+//! US Pacific time rather than UTC (`star_history.rs`). A series read at an
+//! instant has every date before that instant's Pacific date complete; the
+//! date it was read on is still filling up. Counting that partial date as
+//! "today" is why the day column used to read zero for almost every row.
+//!
+//! So every window ends on one date, `as_of`: the latest date that at least
+//! [`AS_OF_COVERAGE`] of the GitHub star-history series hold complete. The
+//! 1-day window is that date, the 7-day window is the seven dates ending on
+//! it, and so on. A series that does not reach `as_of` (one the refresh sweep
+//! has not re-read yet, or an older archive series) carries no window figures
+//! at all, which readers treat as "not measured", never as zero. Total stars
+//! rank every complete history.
+//!
+//! ## Movement
+//!
+//! When `as_of` advances, the snapshot being replaced is kept in
+//! `leaderboard_previous`, so a row can say how many places it moved since
+//! the previous date.
 
 use anyhow::{Context, Result};
-use sqlx::{Postgres, Transaction};
+use chrono::{DateTime, NaiveDate, Utc};
+use sqlx::{Postgres, Row, Transaction};
 use std::time::Duration;
 
 use crate::db::Db;
 
 const REFRESH_LOCK_ID: i64 = 0x6769_7464_6c62_6401;
-const REFRESH_EVERY_HOURS: i64 = 24;
 
-/// Start the lightweight freshness coordinator. The transaction-level
-/// advisory lock makes this safe when more than one API replica is running.
+/// How often the refresher checks whether `as_of` moved.
+const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// A snapshot whose `as_of` has not moved is still rebuilt this often, so star
+/// totals and newly complete histories join without waiting for a new date.
+const REBUILD_AFTER_HOURS: i64 = 6;
+
+/// Share of GitHub star-history series that must hold `as_of` complete.
+pub const AS_OF_COVERAGE: f64 = 0.9;
+
+/// Daily points in a row's sparkline, ending on `as_of`.
+pub const SPARK_DAYS: i32 = 30;
+
+/// Start the refresher. The transaction-level advisory lock makes this safe
+/// when more than one worker replica is running.
 pub fn spawn(db: Db) {
     tokio::spawn(async move {
         loop {
             if let Err(error) = refresh_if_stale(&db).await {
                 tracing::warn!(%error, "leaderboard snapshot refresh failed");
             }
-            tokio::time::sleep(Duration::from_secs(60 * 60)).await;
+            tokio::time::sleep(CHECK_EVERY).await;
         }
     });
 }
+
+/// The stored snapshot's dates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SnapshotState {
+    computed_at: DateTime<Utc>,
+    as_of: Option<NaiveDate>,
+    previous_as_of: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refresh {
+    /// The stored snapshot is current.
+    Skip,
+    /// Replace the snapshot; keep the previous one.
+    Rebuild,
+    /// `as_of` moved forward: the stored snapshot becomes the previous one.
+    Advance,
+}
+
+fn decide(state: Option<SnapshotState>, as_of: Option<NaiveDate>, now: DateTime<Utc>) -> Refresh {
+    let Some(state) = state else {
+        return Refresh::Rebuild;
+    };
+    // `None < Some(_)`: the first measured date advances an unmeasured one.
+    if as_of > state.as_of {
+        Refresh::Advance
+    } else if as_of != state.as_of
+        || now - state.computed_at >= chrono::Duration::hours(REBUILD_AFTER_HOURS)
+    {
+        Refresh::Rebuild
+    } else {
+        Refresh::Skip
+    }
+}
+
+/// The latest date at least `$1` of GitHub star-history series hold
+/// complete: each series is complete through the day before the Pacific date
+/// it was read on. NULL when no such series exists.
+const AS_OF_SQL: &str = "SELECT percentile_disc($1::float8) WITHIN GROUP (\
+         ORDER BY (stargazers_fetched_at AT TIME ZONE 'America/Los_Angeles')::date - 1\
+     ) \
+     FROM repos \
+     WHERE history_source = 'github_history' AND history_complete AND NOT missing \
+       AND metadata_fetched_at IS NOT NULL AND star_count IS NOT NULL \
+       AND stargazers_fetched_at IS NOT NULL";
+
+/// The whole snapshot for `as_of = $1`, with `$2` sparkline days. Hoisted so
+/// the rules it encodes can be asserted without a database.
+const SNAPSHOT_SQL: &str = "WITH eligible AS MATERIALIZED (\
+         SELECT repo, star_count AS stars, language, created_at, \
+                $1::date IS NOT NULL \
+                AND history_source = 'github_history' \
+                AND (stargazers_fetched_at AT TIME ZONE 'America/Los_Angeles')::date - 1 >= $1::date \
+                    AS measured \
+         FROM repos \
+         WHERE history_complete AND NOT missing \
+           AND metadata_fetched_at IS NOT NULL AND star_count IS NOT NULL\
+     ), through AS MATERIALIZED (\
+         SELECT e.repo, b.days_back, \
+                COALESCE((\
+                    SELECT d.position_before + d.stars FROM repo_star_days d \
+                    WHERE d.repo = e.repo \
+                      AND d.starred_on <= (($1::date - b.days_back)::timestamp AT TIME ZONE 'UTC') \
+                    ORDER BY d.starred_on DESC LIMIT 1\
+                ), 0) AS stars_through \
+         FROM eligible e CROSS JOIN unnest(ARRAY[0, 1, 7, 30, 365]) AS b(days_back) \
+         WHERE e.measured\
+     ), gains AS (\
+         SELECT repo, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) AS stars_through, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) \
+                  - MAX(stars_through) FILTER (WHERE days_back = 1) AS gained_1, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) \
+                  - MAX(stars_through) FILTER (WHERE days_back = 7) AS gained_7, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) \
+                  - MAX(stars_through) FILTER (WHERE days_back = 30) AS gained_30, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) \
+                  - MAX(stars_through) FILTER (WHERE days_back = 365) AS gained_365 \
+         FROM through GROUP BY repo\
+     ), spark AS (\
+         SELECT e.repo, array_agg(COALESCE(d.stars, 0) ORDER BY s.days_back DESC) AS spark \
+         FROM eligible e \
+         CROSS JOIN generate_series(0, $2::int - 1) AS s(days_back) \
+         LEFT JOIN repo_star_days d ON d.repo = e.repo \
+              AND d.starred_on = (($1::date - s.days_back)::timestamp AT TIME ZONE 'UTC') \
+         WHERE e.measured \
+         GROUP BY e.repo\
+     ) \
+     INSERT INTO leaderboard_entries \
+         (repo, stars, language, created_at, gained_1, gained_7, gained_30, gained_365, \
+          stars_through, spark) \
+     SELECT e.repo, e.stars, e.language, e.created_at, \
+            g.gained_1, g.gained_7, g.gained_30, g.gained_365, g.stars_through, s.spark \
+     FROM eligible e \
+     LEFT JOIN gains g ON g.repo = e.repo \
+     LEFT JOIN spark s ON s.repo = e.repo";
 
 pub async fn refresh_if_stale(db: &Db) -> Result<bool> {
     let mut tx = db.pool.begin().await.context("begin leaderboard refresh")?;
@@ -37,159 +169,231 @@ pub async fn refresh_if_stale(db: &Db) -> Result<bool> {
         return Ok(false);
     }
 
-    let fresh: bool = sqlx::query_scalar(
-        "SELECT EXISTS (\
-             SELECT 1 FROM leaderboard_snapshot_state \
-             WHERE id = TRUE \
-               AND computed_at > NOW() - make_interval(hours => $1)\
-         )",
-    )
-    .bind(REFRESH_EVERY_HOURS as i32)
-    .fetch_one(&mut *tx)
-    .await
-    .context("check leaderboard freshness")?;
-    if fresh {
+    let state = load_state(&mut tx).await?;
+    let as_of: Option<NaiveDate> = sqlx::query_scalar(AS_OF_SQL)
+        .bind(1.0 - AS_OF_COVERAGE)
+        .fetch_one(&mut *tx)
+        .await
+        .context("find leaderboard as-of date")?;
+    let action = decide(state, as_of, Utc::now());
+    if action == Refresh::Skip {
         return Ok(false);
     }
-
-    refresh(&mut tx).await?;
+    let previous_as_of = match action {
+        Refresh::Advance => {
+            rotate(&mut tx).await?;
+            state.and_then(|state| state.as_of)
+        }
+        _ => state.and_then(|state| state.previous_as_of),
+    };
+    build(&mut tx, as_of).await?;
+    sqlx::query(
+        "INSERT INTO leaderboard_snapshot_state (id, computed_at, as_of, previous_as_of) \
+         VALUES (TRUE, NOW(), $1, $2) \
+         ON CONFLICT (id) DO UPDATE SET computed_at = EXCLUDED.computed_at, \
+            as_of = EXCLUDED.as_of, previous_as_of = EXCLUDED.previous_as_of",
+    )
+    .bind(as_of)
+    .bind(previous_as_of)
+    .execute(&mut *tx)
+    .await
+    .context("mark leaderboard snapshot complete")?;
     tx.commit().await.context("commit leaderboard refresh")?;
-    tracing::info!("leaderboard daily/weekly/monthly snapshot refreshed");
+    tracing::info!(?as_of, ?action, "leaderboard snapshot refreshed");
     Ok(true)
 }
 
-/// Deepest rank any request can reach: the page-size ceiling times one past
-/// the page ceiling in `api::leaderboard_params`. Ranks past it are
-/// unreachable, and materializing them wrote (and re-wrote, daily) one row per
-/// tracked repository per metric and window — the great majority of a table
-/// that only ever serves its first few pages.
-const MAX_STORED_RANK: i64 = 20_100;
+async fn load_state(tx: &mut Transaction<'_, Postgres>) -> Result<Option<SnapshotState>> {
+    let row = sqlx::query(
+        "SELECT computed_at, as_of, previous_as_of FROM leaderboard_snapshot_state WHERE id",
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .context("read leaderboard state")?;
+    row.map(|row| {
+        Ok(SnapshotState {
+            computed_at: row.try_get("computed_at")?,
+            as_of: row.try_get("as_of")?,
+            previous_as_of: row.try_get("previous_as_of")?,
+        })
+    })
+    .transpose()
+}
 
-/// The whole daily snapshot, hoisted so the eligibility rules it encodes can
-/// be asserted without a database.
-const SNAPSHOT_SQL: &str = "WITH eligible AS MATERIALIZED (\
-             SELECT repo, COALESCE(star_count, 0)::BIGINT AS stars, \
-                    history_source IN ('github_history', 'gh_archive', 'spliced') AS advancing \
-             FROM repos \
-             WHERE history_complete = TRUE \
-               AND missing = FALSE \
-               AND metadata_fetched_at IS NOT NULL \
-               AND star_count IS NOT NULL\
-         ), activity AS MATERIALIZED (\
-             SELECT s.repo, \
-                    COUNT(*) FILTER (WHERE s.starred_at >= NOW() - INTERVAL '1 day')::BIGINT AS gained_1d, \
-                    COUNT(*) FILTER (WHERE s.starred_at >= NOW() - INTERVAL '7 days')::BIGINT AS gained_7d, \
-                    COUNT(*)::BIGINT AS gained_30d \
-             FROM active_repo_star_history s \
-             JOIN eligible e ON e.repo = s.repo AND e.advancing \
-             WHERE s.starred_at >= NOW() - INTERVAL '30 days' \
-             GROUP BY s.repo\
-         ), ranked AS MATERIALIZED (\
-             SELECT e.repo, e.stars, \
-                    COALESCE(a.gained_1d, 0) AS gained_1d, \
-                    COALESCE(a.gained_7d, 0) AS gained_7d, \
-                    COALESCE(a.gained_30d, 0) AS gained_30d, \
-                    ROW_NUMBER() OVER (ORDER BY e.stars DESC, e.repo ASC) AS stars_rank, \
-                    ROW_NUMBER() OVER (ORDER BY COALESCE(a.gained_1d, 0) DESC, e.repo ASC) AS rank_1d, \
-                    ROW_NUMBER() OVER (ORDER BY COALESCE(a.gained_7d, 0) DESC, e.repo ASC) AS rank_7d, \
-                    ROW_NUMBER() OVER (ORDER BY COALESCE(a.gained_30d, 0) DESC, e.repo ASC) AS rank_30d \
-             FROM eligible e LEFT JOIN activity a ON a.repo = e.repo\
-         ) \
-         INSERT INTO leaderboard_snapshots \
-             (metric, window_days, rank, repo, stars, velocity, computed_at) \
-         SELECT 'stars', 1, stars_rank, repo, stars, gained_1d, NOW() FROM ranked \
-             WHERE stars_rank <= $1 \
-         UNION ALL \
-         SELECT 'stars', 7, stars_rank, repo, stars, gained_7d, NOW() FROM ranked \
-             WHERE stars_rank <= $1 \
-         UNION ALL \
-         SELECT 'stars', 30, stars_rank, repo, stars, gained_30d, NOW() FROM ranked \
-             WHERE stars_rank <= $1 \
-         UNION ALL \
-         SELECT 'velocity', 1, rank_1d, repo, stars, gained_1d, NOW() FROM ranked \
-             WHERE gained_1d > 0 AND rank_1d <= $1 \
-         UNION ALL \
-         SELECT 'velocity', 7, rank_7d, repo, stars, gained_7d, NOW() FROM ranked \
-             WHERE gained_7d > 0 AND rank_7d <= $1 \
-         UNION ALL \
-         SELECT 'velocity', 30, rank_30d, repo, stars, gained_30d, NOW() FROM ranked \
-             WHERE gained_30d > 0 AND rank_30d <= $1";
-
-async fn refresh(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
-    sqlx::query("DELETE FROM leaderboard_snapshots")
+/// The stored snapshot becomes the previous one.
+async fn rotate(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
+    sqlx::query("DELETE FROM leaderboard_previous")
         .execute(&mut **tx)
         .await
-        .context("clear previous leaderboard snapshot")?;
-
-    // `activity` is materialized once so the 30-day history range is scanned
-    // once even though it feeds three rankings. Eligibility is restricted to
-    // complete, successfully fetched public metadata; private/404 tombstones
-    // can therefore never enter a snapshot.
-    //
-    // Activity is counted only for a series that can still advance. A frozen
-    // exact snapshot keeps rows inside the window for a few weeks after the
-    // stargazer list stopped serving, and counting them measures how recently
-    // the repository was read rather than how fast it is growing — a dead
-    // series briefly outranks live ones and then vanishes as its tail ages
-    // out. `advancing` is the source test, not a date test, because the fix
-    // has to hold for whenever a given repository froze.
-    sqlx::query(SNAPSHOT_SQL)
-        .bind(MAX_STORED_RANK)
-        .execute(&mut **tx)
-        .await
-        .context("build leaderboard snapshot")?;
-
+        .context("clear previous leaderboard")?;
     sqlx::query(
-        "INSERT INTO leaderboard_snapshot_state (id, computed_at) VALUES (TRUE, NOW()) \
-         ON CONFLICT (id) DO UPDATE SET computed_at = EXCLUDED.computed_at",
+        "INSERT INTO leaderboard_previous \
+            (repo, stars, gained_1, gained_7, gained_30, gained_365) \
+         SELECT repo, stars, gained_1, gained_7, gained_30, gained_365 \
+         FROM leaderboard_entries",
     )
     .execute(&mut **tx)
     .await
-    .context("mark leaderboard snapshot complete")?;
+    .context("keep previous leaderboard")?;
+    Ok(())
+}
+
+/// Replace the snapshot with one ending on `as_of`.
+async fn build(tx: &mut Transaction<'_, Postgres>, as_of: Option<NaiveDate>) -> Result<()> {
+    sqlx::query("DELETE FROM leaderboard_entries")
+        .execute(&mut **tx)
+        .await
+        .context("clear leaderboard")?;
+    sqlx::query(SNAPSHOT_SQL)
+        .bind(as_of)
+        .bind(SPARK_DAYS)
+        .execute(&mut **tx)
+        .await
+        .context("build leaderboard snapshot")?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::MAX_STORED_RANK;
-    use super::{REFRESH_EVERY_HOURS, REFRESH_LOCK_ID, SNAPSHOT_SQL};
+    use super::*;
 
-    /// A frozen exact snapshot keeps rows inside the 30-day window for weeks
-    /// after its source stopped serving, so counting them ranks a dead series
-    /// above live ones. Only a source that can still receive points may
-    /// contribute activity, and the gate has to sit on the join — filtering
-    /// later would still let the counts be computed and surface as a delta.
-    #[test]
-    fn only_a_series_that_can_still_advance_contributes_activity() {
-        assert!(
-            SNAPSHOT_SQL.contains(
-                "history_source IN ('github_history', 'gh_archive', 'spliced') AS advancing"
-            ),
-            "activity eligibility must be decided by source, not by date"
-        );
-        assert!(
-            SNAPSHOT_SQL.contains("JOIN eligible e ON e.repo = s.repo AND e.advancing"),
-            "the advancing gate must be on the activity join itself"
-        );
-        // The star ranking is unaffected: it orders by the metadata star count,
-        // which stays accurate for a frozen repository.
-        assert!(SNAPSHOT_SQL.contains("ORDER BY e.stars DESC, e.repo ASC"));
+    fn at(hours: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(1_800_000_000 + hours * 3600, 0).unwrap()
+    }
+
+    fn date(day: u32) -> Option<NaiveDate> {
+        NaiveDate::from_ymd_opt(2026, 12, day)
+    }
+
+    fn state(as_of: Option<NaiveDate>, hours: i64) -> Option<SnapshotState> {
+        Some(SnapshotState {
+            computed_at: at(hours),
+            as_of,
+            previous_as_of: None,
+        })
     }
 
     #[test]
-    fn refresh_cadence_and_lock_are_stable() {
-        assert_eq!(REFRESH_EVERY_HOURS, 24);
-        assert_ne!(REFRESH_LOCK_ID, 0);
+    fn a_new_date_keeps_the_old_snapshot_for_movement() {
+        assert_eq!(decide(state(date(9), 0), date(10), at(1)), Refresh::Advance);
+        assert_eq!(decide(state(None, 0), date(10), at(1)), Refresh::Advance);
+        assert_eq!(decide(None, date(10), at(1)), Refresh::Rebuild);
     }
-    /// The snapshot stores only the ranks a request can actually ask for. If
-    /// the request-side paging ceilings ever grow past this, the extra pages
-    /// would silently come back empty.
+
     #[test]
-    fn stored_ranks_cover_every_reachable_page() {
-        let deepest = crate::api::LEADERBOARD_PER_MAX * (crate::api::LEADERBOARD_PAGE_MAX + 1);
-        assert!(
-            MAX_STORED_RANK >= deepest,
-            "the snapshot must cover rank {deepest}, the deepest a request can reach"
+    fn the_same_date_rebuilds_only_when_old_and_never_rotates() {
+        assert_eq!(decide(state(date(10), 0), date(10), at(1)), Refresh::Skip);
+        assert_eq!(
+            decide(state(date(10), 0), date(10), at(REBUILD_AFTER_HOURS)),
+            Refresh::Rebuild
         );
+        // A date moving back (the sweep fell behind) is rebuilt in place: the
+        // previous snapshot is still the older one.
+        assert_eq!(decide(state(date(10), 0), date(9), at(1)), Refresh::Rebuild);
+    }
+
+    /// Only a series that reaches `as_of` in GitHub's own calendar contributes
+    /// window figures, and the windows are differences of the running total
+    /// at date boundaries, so a partial date can never be counted.
+    #[test]
+    fn windows_end_on_a_complete_date() {
+        assert!(SNAPSHOT_SQL.contains(
+            "(stargazers_fetched_at AT TIME ZONE 'America/Los_Angeles')::date - 1 >= $1::date"
+        ));
+        assert!(SNAPSHOT_SQL.contains("AND history_source = 'github_history'"));
+        assert!(SNAPSHOT_SQL.contains("unnest(ARRAY[0, 1, 7, 30, 365])"));
+        assert!(AS_OF_SQL.contains("history_source = 'github_history'"));
+        assert!((0.5..1.0).contains(&AS_OF_COVERAGE));
+    }
+
+    /// Builds a snapshot inside a rolled-back transaction: a measured series
+    /// gets window figures and a 30-point spark that ends on `as_of`, and an
+    /// unmeasured one gets none.
+    #[tokio::test]
+    async fn snapshot_counts_complete_dates_only() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let prefix = "leaderboard-snapshot-test/";
+        let as_of = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+        let mut tx = db.pool.begin().await.unwrap();
+        // Read on Dec 11, Pacific afternoon: Dec 10 is complete.
+        let read_at = "2026-12-11T23:00:00Z";
+        for (name, source, read) in [
+            ("measured", "github_history", read_at),
+            ("behind", "github_history", "2026-12-10T12:00:00Z"),
+        ] {
+            sqlx::query(
+                "INSERT INTO repos (repo, history_complete, history_source, metadata_fetched_at, \
+                    stargazers_fetched_at, star_count, language) \
+                 VALUES ($1, TRUE, $2, NOW(), $3::timestamptz, 500, 'Rust')",
+            )
+            .bind(format!("{prefix}{name}"))
+            .bind(source)
+            .bind(read)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        // 100 stars in March, 5 on Dec 4, 7 on Dec 10, 9 on Dec 11 (partial).
+        for (day, stars, before) in [
+            ("2026-03-01", 100, 0),
+            ("2026-12-04", 5, 100),
+            ("2026-12-10", 7, 105),
+            ("2026-12-11", 9, 112),
+        ] {
+            sqlx::query(
+                "INSERT INTO repo_star_days (repo, starred_on, stars, position_before) \
+                 VALUES ($1, ($2::date)::timestamp AT TIME ZONE 'UTC', $3, $4)",
+            )
+            .bind(format!("{prefix}measured"))
+            .bind(day)
+            .bind(stars)
+            .bind(before as i64)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        build(&mut tx, Some(as_of)).await.unwrap();
+
+        let row = sqlx::query(
+            "SELECT gained_1, gained_7, gained_30, gained_365, stars_through, spark \
+             FROM leaderboard_entries WHERE repo = $1",
+        )
+        .bind(format!("{prefix}measured"))
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let gains: [i64; 4] = [
+            row.get("gained_1"),
+            row.get("gained_7"),
+            row.get("gained_30"),
+            row.get("gained_365"),
+        ];
+        assert_eq!(gains, [7, 12, 12, 112]);
+        assert_eq!(
+            row.get::<i64, _>("stars_through"),
+            112,
+            "Dec 11 is not counted"
+        );
+        let spark: Vec<i32> = row.get("spark");
+        assert_eq!(spark.len(), SPARK_DAYS as usize);
+        assert_eq!(spark[spark.len() - 1], 7, "the spark ends on as_of");
+        assert_eq!(spark[spark.len() - 7], 5);
+        assert_eq!(spark.iter().sum::<i32>(), 12);
+
+        let behind: (Option<i64>, Option<Vec<i32>>) =
+            sqlx::query_as("SELECT gained_1, spark FROM leaderboard_entries WHERE repo = $1")
+                .bind(format!("{prefix}behind"))
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(
+            behind,
+            (None, None),
+            "a series short of as_of is not measured"
+        );
+        tx.rollback().await.unwrap();
     }
 }

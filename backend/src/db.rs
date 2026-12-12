@@ -118,7 +118,10 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 ///
 /// v8 adds `repo_moments` and `repos.moments_checked_at` (Hacker News stories
 /// that linked a repository, `moments.rs`).
-pub const CURRENT_SCHEMA_VERSION: i32 = 8;
+///
+/// v9 adds `repos.language`, the leaderboard entry tables, GitHub ranks and
+/// star tiers.
+pub const CURRENT_SCHEMA_VERSION: i32 = 9;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -288,6 +291,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS has_pages           BOOLEAN NOT NULL 
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS is_template         BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS subscribers_count   BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS open_issues_count   BIGINT NOT NULL DEFAULT 0;
+-- GitHub's primary language for the repository, from the same metadata read.
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS language            TEXT;
 -- Repair partially-deployed versions of these columns. `ADD COLUMN IF NOT
 -- EXISTS` does not add a default or NOT NULL constraint when the name already
 -- exists, and a NULL would make the typed cache summary unreadable. The
@@ -384,10 +389,6 @@ CREATE INDEX IF NOT EXISTS idx_repos_github_id ON repos (github_id)
 -- btree cannot serve a LIKE prefix, so every card render was a sequential
 -- scan; text_pattern_ops restores the range-scan plan regardless of locale.
 CREATE INDEX IF NOT EXISTS idx_repos_repo_prefix ON repos (repo text_pattern_ops);
--- Most-starred leaderboard ordering (api.rs::load_leaderboard_rows,
--- metric=stars). Partial over exactly the rows that ranking selects, with
--- the query's ORDER BY baked in, so the top-N page is an ordered index
--- scan + LIMIT instead of sorting every tracked repo per cache miss.
 -- Landing-page activity pulse: `WHERE last_viewed_at IS NOT NULL AND NOT
 -- missing AND metadata_fetched_at IS NOT NULL ORDER BY last_viewed_at DESC`.
 CREATE INDEX IF NOT EXISTS idx_repos_last_viewed
@@ -397,32 +398,72 @@ CREATE INDEX IF NOT EXISTS idx_repos_last_viewed
 CREATE INDEX IF NOT EXISTS idx_repos_metadata_staleness
     ON repos (view_count DESC, metadata_fetched_at)
     WHERE missing = FALSE AND metadata_fetched_at IS NOT NULL;
+-- Most-starred ordering over complete histories, as an ordered index scan.
 CREATE INDEX IF NOT EXISTS idx_repos_history_star_count
     ON repos (star_count DESC, repo ASC)
     WHERE history_complete AND NOT missing AND star_count IS NOT NULL;
 
--- Daily, Postgres-owned leaderboard materialization. Public request paths read
--- these small rows instead of grouping the multi-million-row star tables.
--- Refreshes replace all rows in one transaction, so readers see either the
--- previous complete snapshot or the next complete snapshot, never a partial
--- ranking.
-CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
-    metric       TEXT NOT NULL,
-    window_days  INTEGER NOT NULL,
-    rank         BIGINT NOT NULL,
-    repo         TEXT NOT NULL,
-    stars        BIGINT NOT NULL,
-    velocity     BIGINT NOT NULL,
-    computed_at  TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (metric, window_days, repo),
-    UNIQUE (metric, window_days, rank)
+-- Postgres-owned leaderboard materialization (`leaderboard.rs`). One row per
+-- ranked repository; public request paths filter, order and page these small
+-- rows instead of grouping the star tables. A refresh replaces every row in one
+-- transaction, so readers see one complete snapshot or the next, never a mix.
+--
+-- `gained_*` are stars on the calendar dates ending at the snapshot's `as_of`
+-- date, `stars_through` is the series' total through that date, and `spark` is
+-- the stars on each of the 30 dates ending there, oldest first. A series that
+-- does not reach `as_of` has none of them: NULL means "not measured", never
+-- zero, and the CHECK keeps the six in step.
+CREATE TABLE IF NOT EXISTS leaderboard_entries (
+    repo          TEXT PRIMARY KEY NOT NULL,
+    stars         BIGINT NOT NULL,
+    language      TEXT,
+    created_at    TIMESTAMPTZ,
+    gained_1      BIGINT,
+    gained_7      BIGINT,
+    gained_30     BIGINT,
+    gained_365    BIGINT,
+    stars_through BIGINT,
+    spark         INTEGER[],
+    CHECK (num_nulls(gained_1, gained_7, gained_30, gained_365, stars_through, spark) IN (0, 6))
+);
+-- The snapshot before the last time `as_of` advanced, kept for rank movement.
+CREATE TABLE IF NOT EXISTS leaderboard_previous (
+    repo        TEXT PRIMARY KEY NOT NULL,
+    stars       BIGINT NOT NULL,
+    gained_1    BIGINT,
+    gained_7    BIGINT,
+    gained_30   BIGINT,
+    gained_365  BIGINT
 );
 CREATE TABLE IF NOT EXISTS leaderboard_snapshot_state (
     id           BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
     computed_at  TIMESTAMPTZ NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_leaderboard_snapshot_page
-    ON leaderboard_snapshots (metric, window_days, rank);
+ALTER TABLE leaderboard_snapshot_state ADD COLUMN IF NOT EXISTS as_of DATE;
+ALTER TABLE leaderboard_snapshot_state ADD COLUMN IF NOT EXISTS previous_as_of DATE;
+-- The per-window rank table `leaderboard_entries` replaced.
+DROP TABLE IF EXISTS leaderboard_snapshots;
+
+-- A repository's rank among all GitHub repositories by stars: one plus the
+-- number GitHub's repository search counts above `stars` (search leaves forks
+-- out). Written by the paced search sweep (`github_rank.rs`), read by request
+-- paths without calling GitHub.
+CREATE TABLE IF NOT EXISTS repo_github_ranks (
+    repo        TEXT PRIMARY KEY NOT NULL,
+    stars       BIGINT NOT NULL CHECK (stars >= 0),
+    rank        BIGINT NOT NULL CHECK (rank >= 1),
+    checked_at  TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_repo_github_ranks_checked
+    ON repo_github_ranks (checked_at);
+
+-- How many GitHub repositories have at least `min_stars` stars, by the same
+-- search count. A handful of rows, refreshed daily.
+CREATE TABLE IF NOT EXISTS github_star_tiers (
+    min_stars   BIGINT PRIMARY KEY NOT NULL CHECK (min_stars > 0),
+    repos       BIGINT NOT NULL CHECK (repos >= 0),
+    checked_at  TIMESTAMPTZ NOT NULL
+);
 
 -- The selected star series per repository, as (repo, position, starred_at).
 --
@@ -965,6 +1006,8 @@ CREATE INDEX IF NOT EXISTS idx_login_repos_rank ON login_repos(login, rank);
 -- v5: `history_splice_at` / `history_splice_position` and the `spliced`
 --     branch of `active_repo_star_history`.
 -- v6: `repo_star_days` and the `github_history` branch of the view.
+-- v7: `star_fetch_queue.wanted_at` and `repos.stargazers_full_read_at`.
+-- v8: `repos.language`, leaderboard entries, GitHub ranks and star tiers.
 CREATE TABLE IF NOT EXISTS schema_version (
     id           INTEGER PRIMARY KEY,
     version      INTEGER NOT NULL,
@@ -1063,8 +1106,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 8, applied_at = NOW()
-WHERE id = 1 AND version < 8;
+SET version = 9, applied_at = NOW()
+WHERE id = 1 AND version < 9;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the
@@ -1703,8 +1746,8 @@ mod tests {
             SCHEMA.contains("DROP INDEX IF EXISTS idx_repo_lines_repo_prefix"),
             "no reader scans repo_lines by owner prefix any more"
         );
-        assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_snapshots"));
-        assert!(SCHEMA.contains("UNIQUE (metric, window_days, rank)"));
+        assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_entries"));
+        assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_previous"));
         assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_snapshot_state"));
     }
 
@@ -2038,6 +2081,60 @@ mod tests {
         // only readable once `complete` flips inside the writer's
         // transaction.
         assert!(SCHEMA.contains("complete       BOOLEAN NOT NULL DEFAULT FALSE"));
+    }
+
+    /// The leaderboard's per-window figures exist together or not at all. A
+    /// row with a 7-day gain and no 1-day gain would print a real number next
+    /// to a zero nobody measured, so Postgres refuses it at write time, and
+    /// the rank and tier rows refuse values search can never produce.
+    #[tokio::test]
+    async fn leaderboard_and_rank_rows_refuse_partial_or_impossible_values() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let mut tx = db.pool.begin().await.expect("begin");
+        let version: i32 = sqlx::query_scalar("SELECT version FROM schema_version WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await
+            .expect("schema version");
+        assert!(version >= 9, "v9 tables must be applied");
+        let language: Option<String> = sqlx::query_scalar("SELECT language FROM repos WHERE FALSE")
+            .fetch_optional(&mut *tx)
+            .await
+            .expect("repos.language exists")
+            .flatten();
+        assert!(language.is_none());
+
+        let measured = sqlx::query(
+            "INSERT INTO leaderboard_entries \
+                (repo, stars, gained_1, gained_7, gained_30, gained_365, stars_through, spark) \
+             VALUES ('schema-test/measured', 10, 1, 2, 3, 4, 10, ARRAY[1,2]), \
+                    ('schema-test/unmeasured', 10, NULL, NULL, NULL, NULL, NULL, NULL)",
+        )
+        .execute(&mut *tx)
+        .await;
+        assert!(measured.is_ok(), "all-or-none rows are accepted");
+
+        for statement in [
+            "INSERT INTO leaderboard_entries (repo, stars, gained_1, gained_7, gained_30, gained_365, stars_through, spark) \
+             VALUES ('schema-test/partial', 10, NULL, 2, 3, 4, 10, ARRAY[1])",
+            "INSERT INTO repo_github_ranks (repo, stars, rank, checked_at) \
+             VALUES ('schema-test/zero', 10, 0, NOW())",
+            "INSERT INTO github_star_tiers (min_stars, repos, checked_at) VALUES (0, 5, NOW())",
+        ] {
+            sqlx::query("SAVEPOINT refused")
+                .execute(&mut *tx)
+                .await
+                .expect("savepoint");
+            let refused = sqlx::query(statement).execute(&mut *tx).await;
+            assert!(refused.is_err(), "must be refused: {statement}");
+            sqlx::query("ROLLBACK TO SAVEPOINT refused")
+                .execute(&mut *tx)
+                .await
+                .expect("rollback to savepoint");
+        }
+        tx.rollback().await.expect("rollback");
     }
 
     #[test]

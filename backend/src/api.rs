@@ -382,7 +382,10 @@ pub fn router(state: ApiState) -> Router {
             get(earned_badges_json),
         )
         .route("/api/users/{login}/analyze", get(user_analyze))
-        .route("/api/leaderboard.json", get(leaderboard_json))
+        .route(
+            "/api/leaderboard.json",
+            get(crate::leaderboard_api::leaderboard_json),
+        )
         .route("/api/activity.json", get(platform_activity))
         .route("/api/sitemap/repos", get(sitemap_repos))
         .layer(axum::middleware::from_fn_with_state(
@@ -436,6 +439,10 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/repos/{owner}/{repo}/usage.svg", get(usage_svg))
         .route("/api/repos/{owner}/{repo}/usage.png", get(usage_png))
         .route("/api/repos/{owner}/{repo}/usage.webp", get(usage_webp))
+        .route(
+            "/api/repos/{owner}/{repo}/rank.json",
+            get(crate::leaderboard_api::rank_json),
+        )
         .route("/api/repos/{owner}/{repo}/badge.svg", get(badge_svg))
         .route("/api/repos/{owner}/{repo}/badge.png", get(badge_png))
         .route("/api/repos/{owner}/{repo}/badge.webp", get(badge_webp))
@@ -5029,6 +5036,9 @@ async fn earned_badges_json(
 #[derive(Debug, Default, Clone, Deserialize)]
 struct BadgeQuery {
     theme: Option<String>,
+    /// `metrics` (default) or `rank`.
+    #[serde(rename = "type")]
+    type_: Option<String>,
     signal: Option<String>,
     metrics: Option<String>,
     style: Option<String>,
@@ -5068,8 +5078,9 @@ impl BadgeQuery {
         let style = self.style.as_deref().unwrap_or("flat");
         let source = self.source.as_deref().unwrap_or("auto");
         let signal = self.signal.as_deref().unwrap_or("-");
+        let kind = self.type_.as_deref().unwrap_or("metrics");
         format!(
-            "{theme_key}|m:{metrics}|s:{style}|a:{}|signal:{signal}|src:{source}|{}|{}|{}|{}|{RENDER_REVISION}",
+            "{theme_key}|t:{kind}|m:{metrics}|s:{style}|a:{}|signal:{signal}|src:{source}|{}|{}|{}|{}|{RENDER_REVISION}",
             self.animate(),
             self.npm.as_deref().unwrap_or("-"),
             self.crate_.as_deref().unwrap_or("-"),
@@ -5173,6 +5184,18 @@ async fn build_badge_svg(
         owner.to_ascii_lowercase(),
         repo.to_ascii_lowercase()
     );
+    match q.type_.as_deref().map(str::trim) {
+        None | Some("") | Some("metrics") => {}
+        Some("rank") => {
+            let rank = crate::github_rank::repo_rank(state.analyzer.cache.db(), &repo_full).await?;
+            return Ok(RenderedCard {
+                svg: crate::badge::render_rank_badge(rank.as_ref(), theme, q.animate()),
+                // Ranks are re-measured daily; a pending badge heals sooner.
+                short_ttl: rank.is_none(),
+            });
+        }
+        Some(_) => return Err(ApiError::bad_request("unknown badge type")),
+    }
     if let Some(signal) = q.signal.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         if signal == "contributor-ready" {
             let readiness = load_contributor_readiness(state, &repo_full).await?;
@@ -6989,217 +7012,6 @@ async fn sitemap_repos(
         HeaderValue::from_static("public, s-maxage=3600, max-age=300"),
     );
     Ok((headers, Json(body)))
-}
-
-// Leaderboard
-
-/// Ranking metric for `/api/leaderboard.json`. `Stars` ranks by the
-/// denormalized GitHub star count on repo metadata; `Velocity` ranks by
-/// stars added in the trailing window, counted directly from cached
-/// stargazer timestamps. Both are celebratory popularity/growth surfaces
-/// over repos gitdebt has already analyzed — never a judgment about
-/// accounts or star provenance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LeaderboardMetric {
-    Stars,
-    Velocity,
-}
-
-impl LeaderboardMetric {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Stars => "stars",
-            Self::Velocity => "velocity",
-        }
-    }
-}
-
-/// Supported trailing windows for daily, weekly, and monthly momentum.
-const LEADERBOARD_WINDOW_DEFAULT: i64 = 7;
-const LEADERBOARD_WINDOWS: &[i64] = &[1, 7, 30];
-/// Default + max page size. The default matches the contract (`per=50`).
-const LEADERBOARD_PER_DEFAULT: i64 = 50;
-pub(crate) const LEADERBOARD_PER_MAX: i64 = 100;
-/// Deep pagination is a scraper pattern, not a reader pattern. Capping
-/// `page` bounds the OFFSET the DB is asked to scan past.
-pub(crate) const LEADERBOARD_PAGE_MAX: i64 = 200;
-
-#[derive(Debug, Default, Clone, Deserialize)]
-struct LeaderboardQuery {
-    metric: Option<String>,
-    window: Option<i64>,
-    per: Option<i64>,
-    page: Option<i64>,
-}
-
-/// Normalize + validate leaderboard params. An unknown metric is a 400
-/// (fail loudly — a typo'd client should not silently get the wrong
-/// ranking); `per`/`page` are clamped into DoS-safe bounds.
-fn leaderboard_params(
-    metric: Option<&str>,
-    window: Option<i64>,
-    per: Option<i64>,
-    page: Option<i64>,
-) -> Result<(LeaderboardMetric, i64, i64, i64), &'static str> {
-    let metric = match metric.unwrap_or("stars") {
-        "stars" => LeaderboardMetric::Stars,
-        "velocity" => LeaderboardMetric::Velocity,
-        _ => return Err("invalid metric (expected stars or velocity)"),
-    };
-    let window = window.unwrap_or(LEADERBOARD_WINDOW_DEFAULT);
-    if !LEADERBOARD_WINDOWS.contains(&window) {
-        return Err("invalid window (expected 1, 7, or 30)");
-    }
-    let per = per
-        .unwrap_or(LEADERBOARD_PER_DEFAULT)
-        .clamp(1, LEADERBOARD_PER_MAX);
-    let page = page.unwrap_or(0).clamp(0, LEADERBOARD_PAGE_MAX);
-    Ok((metric, window, per, page))
-}
-
-/// One leaderboard row: `(slug, total stars, stars added in the trailing
-/// window)`. Only repos with **complete** cached star history participate
-/// (readers never trust partial data) and tombstoned repos are excluded,
-/// so every row links to a live, indexable repo page.
-async fn load_leaderboard_rows(
-    state: &ApiState,
-    metric: LeaderboardMetric,
-    window_days: i64,
-    limit: i64,
-    offset: i64,
-) -> Result<Vec<(String, i64, i64)>, ApiError> {
-    let pool = &state.analyzer.cache.db().pool;
-    let snapshot_rows = sqlx::query(
-        "SELECT repo, stars, velocity FROM leaderboard_snapshots \
-         WHERE metric = $1 AND window_days = $2 \
-         ORDER BY rank ASC LIMIT $3 OFFSET $4",
-    )
-    .bind(metric.as_str())
-    .bind(window_days as i32)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await
-    .map_err(anyhow::Error::from)?;
-    if !snapshot_rows.is_empty() {
-        return snapshot_rows
-            .into_iter()
-            .map(|row| {
-                Ok((
-                    row.try_get("repo").map_err(anyhow::Error::from)?,
-                    row.try_get("stars").map_err(anyhow::Error::from)?,
-                    row.try_get("velocity").map_err(anyhow::Error::from)?,
-                ))
-            })
-            .collect::<Result<Vec<_>, ApiError>>();
-    }
-
-    // First-start fallback while the initial durable snapshot is building.
-    // It preserves availability without making the expensive aggregation the
-    // steady-state request path.
-    let sql = match metric {
-        // Most-starred: order by the metadata star count. The LATERAL
-        // velocity count only runs for the LIMIT rows actually returned
-        // (the plan puts the nested loop above the sorted+limited scan).
-        LeaderboardMetric::Stars => {
-            "SELECT r.repo, COALESCE(r.star_count, 0) AS stars, COALESCE(v.velocity, 0) AS velocity \
-             FROM repos r \
-             LEFT JOIN LATERAL ( \
-                 SELECT COUNT(*) AS velocity FROM active_repo_star_history s \
-                 WHERE s.repo = r.repo \
-                   AND s.starred_at >= NOW() - make_interval(days => $3) \
-             ) v ON TRUE \
-             WHERE r.history_complete = TRUE AND r.missing = FALSE \
-               AND r.metadata_fetched_at IS NOT NULL \
-               AND r.star_count IS NOT NULL \
-             ORDER BY r.star_count DESC, r.repo ASC \
-             LIMIT $1 OFFSET $2"
-        }
-        // Fastest-growing: rank by stars added in the trailing window.
-        // Inner join — a repo with zero recent stars has no business on
-        // a velocity leaderboard.
-        LeaderboardMetric::Velocity => {
-            "SELECT r.repo, COALESCE(r.star_count, 0) AS stars, v.velocity \
-             FROM repos r \
-             JOIN ( \
-                 SELECT repo, COUNT(*) AS velocity FROM active_repo_star_history \
-                 WHERE starred_at >= NOW() - make_interval(days => $3) \
-                 GROUP BY repo \
-             ) v ON v.repo = r.repo \
-             WHERE r.history_complete = TRUE AND r.missing = FALSE \
-               AND r.metadata_fetched_at IS NOT NULL \
-             ORDER BY v.velocity DESC, r.repo ASC \
-             LIMIT $1 OFFSET $2"
-        }
-    };
-    let rows = sqlx::query(sql)
-        .bind(limit)
-        .bind(offset)
-        .bind(window_days as i32)
-        .fetch_all(pool)
-        .await
-        .map_err(anyhow::Error::from)?;
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let repo: String = row.try_get("repo").map_err(anyhow::Error::from)?;
-        let stars: i64 = row.try_get("stars").map_err(anyhow::Error::from)?;
-        let velocity: i64 = row.try_get("velocity").map_err(anyhow::Error::from)?;
-        out.push((repo, stars, velocity));
-    }
-    Ok(out)
-}
-
-/// `GET /api/leaderboard.json?metric=stars|velocity&window=1|7|30&per=50&page=0` —
-/// ranked repos from the repos/repo_stargazers tables only. No GitHub
-/// calls on this path. Memoized 5 min in its OWN moka cache (see the
-/// `leaderboard_cache` field docs — the param-derived key space must not
-/// be able to evict warm `/analyze` bodies) and served with the same
-/// cache envelope as `/analyze`.
-async fn leaderboard_json(
-    State(state): State<ApiState>,
-    Query(q): Query<LeaderboardQuery>,
-) -> Result<impl IntoResponse, ApiError> {
-    let (metric, window, per, page) =
-        leaderboard_params(q.metric.as_deref(), q.window, q.per, q.page)
-            .map_err(ApiError::bad_request)?;
-    let key = format!("leaderboard:{}:{window}:{per}:{page}", metric.as_str());
-    // Single-flight: the trailing-window velocity GROUP BY / stars LATERAL
-    // is the heaviest read on the largest table; coalesce concurrent misses
-    // for the same page onto one query instead of a stampede.
-    let json = single_flight(&state.leaderboard_cache, key, async {
-        let rows =
-            load_leaderboard_rows(&state, metric, window, per, page.saturating_mul(per)).await?;
-        let repos: Vec<serde_json::Value> = rows
-            .iter()
-            .enumerate()
-            .map(|(i, (repo, stars, velocity))| {
-                serde_json::json!({
-                    "rank": page.saturating_mul(per) + i as i64 + 1,
-                    "repo": repo,
-                    "stars": stars,
-                    "velocity": velocity,
-                })
-            })
-            .collect();
-        Ok(serde_json::to_string(&serde_json::json!({
-            "metric": metric.as_str(),
-            "page": page,
-            "per_page": per,
-            "window_days": window,
-            "repos": repos,
-        }))?)
-    })
-    .await?;
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, s-maxage=300, max-age=60"),
-    );
-    Ok((headers, json))
 }
 
 #[derive(Serialize)]
@@ -9055,54 +8867,18 @@ mod tests {
         );
     }
 
+    /// The rank badge and the metrics badge share a URL; the type must be
+    /// part of every cache key or one would be served for the other.
     #[test]
-    fn leaderboard_params_defaults() {
-        let (metric, window, per, page) = leaderboard_params(None, None, None, None).unwrap();
-        assert_eq!(metric, LeaderboardMetric::Stars);
-        assert_eq!(window, LEADERBOARD_WINDOW_DEFAULT);
-        assert_eq!(per, LEADERBOARD_PER_DEFAULT);
-        assert_eq!(page, 0);
-    }
-
-    #[test]
-    fn leaderboard_params_accepts_both_metrics() {
-        let (metric, _, _, _) = leaderboard_params(Some("stars"), Some(1), None, None).unwrap();
-        assert_eq!(metric, LeaderboardMetric::Stars);
-        let (metric, window, _, _) =
-            leaderboard_params(Some("velocity"), Some(30), None, None).unwrap();
-        assert_eq!(metric, LeaderboardMetric::Velocity);
-        assert_eq!(window, 30);
-    }
-
-    #[test]
-    fn leaderboard_params_rejects_unknown_metric() {
-        // Fail loudly, never silently fall back to a different ranking.
-        assert!(leaderboard_params(Some("downloads"), None, None, None).is_err());
-        assert!(leaderboard_params(Some("STARS"), None, None, None).is_err());
-        assert!(leaderboard_params(Some(""), None, None, None).is_err());
-        assert!(leaderboard_params(None, Some(2), None, None).is_err());
-    }
-
-    #[test]
-    fn leaderboard_params_clamps_bounds() {
-        // per: 1..=LEADERBOARD_PER_MAX; page: 0..=LEADERBOARD_PAGE_MAX.
-        let (_, _, per, page) = leaderboard_params(None, None, Some(0), Some(-5)).unwrap();
-        assert_eq!(per, 1);
-        assert_eq!(page, 0);
-        let (_, _, per, page) =
-            leaderboard_params(None, None, Some(10_000), Some(i64::MAX)).unwrap();
-        assert_eq!(per, LEADERBOARD_PER_MAX);
-        assert_eq!(page, LEADERBOARD_PAGE_MAX);
-        // Offsets computed from the clamped values can't overflow.
-        assert!(page.checked_mul(per).is_some());
-    }
-
-    #[test]
-    fn leaderboard_metric_key_strings_are_stable() {
-        // The memo key embeds these strings; changing them silently would
-        // decouple warm entries from their params.
-        assert_eq!(LeaderboardMetric::Stars.as_str(), "stars");
-        assert_eq!(LeaderboardMetric::Velocity.as_str(), "velocity");
+    fn badge_cache_key_carries_the_type() {
+        let theme = theme_for(None);
+        let metrics = BadgeQuery::default();
+        let rank = BadgeQuery {
+            type_: Some("rank".to_string()),
+            ..BadgeQuery::default()
+        };
+        assert_ne!(metrics.key_fragment(theme), rank.key_fragment(theme));
+        assert!(rank.key_fragment(theme).contains("|t:rank|"));
     }
 
     #[test]

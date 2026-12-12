@@ -210,7 +210,7 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
       </section>
 
       <section>
-        <h2 className={HEADING}>Attention versus real usage</h2>
+        <h2 className={HEADING}>Stars and downloads</h2>
         <div className="mt-6">
           <UsageSection
             owner={owner}

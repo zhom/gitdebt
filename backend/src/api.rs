@@ -3675,8 +3675,11 @@ async fn ext_ping(
 /// (`YYYY-MM-DD`, inclusive) window the series pre-render — the left
 /// edge keeps the true running total unless `rebase=1` rebases it to
 /// the window start. `animate=1` is an explicit SVG-only on-site reveal;
-/// the default is static. `motion=wave|draw` picks the GIF preset (the
-/// GIF route defaults to the looping `wave`).
+/// the default is static. `motion=wave|draw` picks the single-repo GIF
+/// preset (the GIF route defaults to the looping `wave`); on the comparison
+/// GIF, `motion=race` plays the overlay as a star race and its absence keeps
+/// the one still frame. `download=1` asks the comparison GIF to be saved
+/// rather than shown.
 #[derive(Debug, Default, Clone, Deserialize)]
 struct ChartQuery {
     theme: Option<String>,
@@ -3689,6 +3692,7 @@ struct ChartQuery {
     rebase: Option<String>,
     animate: Option<String>,
     motion: Option<String>,
+    download: Option<String>,
 }
 
 impl ChartQuery {
@@ -3744,6 +3748,16 @@ impl ChartQuery {
                 "chart.gif supports motion=wave (default) or motion=draw",
             )),
         }
+    }
+    /// Whether the comparison GIF plays the star race: only when `race` is
+    /// asked for by name. Any other value, or none, keeps the one still frame
+    /// the overlay always served, because README embeds already in the wild
+    /// pass values this route used to ignore and must keep rendering.
+    fn overlay_gif_races(&self) -> bool {
+        self.motion
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|value| value.eq_ignore_ascii_case(crate::animated_gif::MOTION_RACE))
     }
 }
 
@@ -4159,16 +4173,29 @@ async fn multi_chart_gif(
     request_headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
     let theme = theme_for(q.theme.as_deref());
-    let (bytes, short_ttl) = ensure_multi_gif(&state, theme, &q).await?;
-    gif_media_response(
-        &request_headers,
-        bytes,
-        short_ttl,
-        &format!(
-            "star-history-comparison-{}.gif",
-            if theme.dark { "dark" } else { "light" }
-        ),
-    )
+    let races = q.overlay_gif_races();
+    let (bytes, short_ttl) = if races {
+        ensure_multi_race_gif(&state, theme, &q).await?
+    } else {
+        ensure_multi_gif(&state, theme, &q).await?
+    };
+    let filename = format!(
+        "star-{}-{}.gif",
+        if races { "race" } else { "history-comparison" },
+        if theme.dark { "dark" } else { "light" }
+    );
+    let mut response = gif_media_response(&request_headers, bytes, short_ttl, &filename)?;
+    // The compare page's "Download GIF" link: the asset lives on the API's
+    // origin, where a link's `download` attribute is ignored, so the
+    // response itself says to save it. The bytes are the same either way.
+    if flag_on(q.download.as_deref()) {
+        response.headers_mut().insert(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+                .map_err(|_| ApiError::bad_request("invalid media filename"))?,
+        );
+    }
+    Ok(response)
 }
 
 /// Parse, validate, dedup, and cap the `?repos=` slug list. Returns the
@@ -4271,32 +4298,7 @@ async fn ensure_multi_svg(
     let revision = overlay_revision(state, &pairs).await?;
     let key = overlay_key(&pairs, theme, q, &spec, &revision);
     single_flight_card(&state.svg_cache, key, async {
-        // Build each repo's daily cumulative series via the same pipeline as
-        // the single chart. Done sequentially to keep one large overlay from
-        // occupying the entire Postgres pool.
-        let mut series_per_repo: Vec<(String, Vec<Point>)> = Vec::with_capacity(pairs.len());
-        let mut pending = false;
-        for (owner, repo) in &pairs {
-            let series = star_series(owner, repo, &state.analyzer)
-                .await
-                .map_err(ApiError::from)?;
-            let series = export::filter_points(&series, &spec);
-            if series.is_empty() {
-                // Same completeness gate as `ensure_site_og_raster`: the
-                // summary's history-complete flag covers both the exact
-                // GitHub snapshot and GH Archive-sourced repos. A cold /
-                // just-enqueued repo (all-cold included) keeps the whole
-                // overlay on the short-TTL pending policy.
-                let summary = state
-                    .analyzer
-                    .cache
-                    .get_repo_summary(&format!("{owner}/{repo}"))
-                    .await
-                    .map_err(ApiError::from)?;
-                pending |= !summary.is_some_and(|s| s.stargazers_complete);
-            }
-            series_per_repo.push((format!("{owner}/{repo}"), series));
-        }
+        let (series_per_repo, pending) = overlay_series(state, &pairs, &spec).await?;
         let svg = render_multi_svg(&series_per_repo, &ChartConfig::default(), theme, &q.opts());
         if pending {
             return Err(RenderMiss::Pending(svg));
@@ -4304,6 +4306,42 @@ async fn ensure_multi_svg(
         Ok(svg)
     })
     .await
+}
+
+/// Every requested repo's cumulative series, windowed to the request's
+/// range, and whether the overlay is pending. Postgres only: a cold repo is
+/// enqueued and contributes an empty series. Built via the same pipeline as
+/// the single chart, sequentially, to keep one large overlay from occupying
+/// the entire Postgres pool.
+async fn overlay_series(
+    state: &ApiState,
+    pairs: &[(String, String)],
+    spec: &RangeSpec,
+) -> Result<(Vec<(String, Vec<Point>)>, bool), ApiError> {
+    let mut series_per_repo: Vec<(String, Vec<Point>)> = Vec::with_capacity(pairs.len());
+    let mut pending = false;
+    for (owner, repo) in pairs {
+        let series = star_series(owner, repo, &state.analyzer)
+            .await
+            .map_err(ApiError::from)?;
+        let series = export::filter_points(&series, spec);
+        if series.is_empty() {
+            // Same completeness gate as `ensure_site_og_raster`: the
+            // summary's history-complete flag covers both the exact
+            // GitHub snapshot and GH Archive-sourced repos. A cold /
+            // just-enqueued repo (all-cold included) keeps the whole
+            // overlay on the short-TTL pending policy.
+            let summary = state
+                .analyzer
+                .cache
+                .get_repo_summary(&format!("{owner}/{repo}"))
+                .await
+                .map_err(ApiError::from)?;
+            pending |= !summary.is_some_and(|s| s.stargazers_complete);
+        }
+        series_per_repo.push((format!("{owner}/{repo}"), series));
+    }
+    Ok((series_per_repo, pending))
 }
 
 async fn ensure_multi_raster(
@@ -4371,6 +4409,62 @@ async fn ensure_multi_gif(
         }
     })
     .await
+}
+
+/// The comparison as a star race (`motion=race`): the overlay's own series,
+/// drawn frame by frame by [`crate::animated_gif::encode_race`].
+///
+/// The key carries everything that changes a frame: the slugs as requested,
+/// the print, the axis and the scale, the range, the motion, the data
+/// revision of every series, and the render revision. The SVG-only
+/// `animate` flag is left out because it cannot change a GIF.
+/// Series are read only on a miss, under the same single flight as every
+/// other GIF, and the encode queues on the raster permits.
+async fn ensure_multi_race_gif(
+    state: &ApiState,
+    theme: &crate::theme::Theme,
+    q: &ChartQuery,
+) -> Result<(std::sync::Arc<Vec<u8>>, bool), ApiError> {
+    let spec = q.range_spec()?;
+    let pairs = parse_overlay_repos(q.repos.as_deref())?;
+    let revision = overlay_revision(state, &pairs).await?;
+    let key = overlay_race_key(&pairs, theme, q, &spec, &revision);
+    let mut opts = q.opts();
+    opts.animate = false;
+    let theme = *theme;
+    single_flight_gif(&state.raster_cache, key, async move {
+        let (series, pending) = overlay_series(state, &pairs, &spec).await?;
+        let encoded = with_raster_permit(move || {
+            crate::animated_gif::encode_race(&series, &ChartConfig::default(), &theme, &opts)
+        })
+        .await?
+        .map_err(ApiError::from)?;
+        let bytes = std::sync::Arc::new(encoded.bytes);
+        if pending {
+            Err(GifMiss::Pending(bytes))
+        } else {
+            Ok(bytes)
+        }
+    })
+    .await
+}
+
+fn overlay_race_key(
+    pairs: &[(String, String)],
+    theme: &crate::theme::Theme,
+    q: &ChartQuery,
+    spec: &RangeSpec,
+    revision: &str,
+) -> String {
+    let slugs: Vec<String> = pairs.iter().map(|(o, r)| format!("{o}/{r}")).collect();
+    let theme_key = if theme.dark { "dark" } else { "light" };
+    format!(
+        "multi-gif:{}|{theme_key}|{}|{}|motion:{}|{revision}|{RENDER_REVISION}",
+        slugs.join(","),
+        q.series_opts_key(),
+        spec.key(),
+        crate::animated_gif::MOTION_RACE,
+    )
 }
 
 fn raster_fmt_key(format: crate::raster::RasterFormat) -> &'static str {
@@ -5089,8 +5183,10 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// Render-revision constant baked into every media cache key (badges,
 /// cards, OG images, GIFs, charts). Bump it whenever renderer output
 /// changes for identical data so stale in-process/CDN entries can never
-/// serve the previous look under the same key. `r21` = the contributors grid
-/// draws the same roster the rank-addressed avatars resolve against, so tied
+/// serve the previous look under the same key. `r22` = the comparison
+/// overlay letters each series' count beside its name, marks its 100 to 1M
+/// crossings, and moves its title block off the data. `r21` was: the
+/// contributors grid draws the same roster the rank-addressed avatars resolve against, so tied
 /// commit counts now order by `author_email` instead of arbitrarily. The
 /// ordering is what a pasted README link is addressed by, so the grid and the
 /// per-rank tiles have to start from the new order together rather than let an
@@ -5098,7 +5194,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r21";
+pub(crate) const RENDER_REVISION: &str = "r22";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -8679,6 +8775,90 @@ mod tests {
         cleanup_overlay_rows(&state, &prefix).await;
     }
 
+    /// The race reads the overlay's own Postgres series and shares its
+    /// pending policy: a race with a cold repo is served short-TTL and never
+    /// memoized, and once every repo is complete it is cached like any GIF.
+    #[tokio::test]
+    async fn multi_race_gif_is_pending_until_every_series_is_complete() {
+        let Some(state) = test_db_state().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        use chrono::TimeZone;
+        use image::AnimationDecoder;
+        let prefix = format!("gitdebt-test-race-{}", std::process::id());
+        cleanup_overlay_rows(&state, "gitdebt-test-race-").await;
+        let warm = format!("{prefix}/warm");
+        let cold = format!("{prefix}/cold");
+        let days: Vec<chrono::DateTime<chrono::Utc>> = (0..30)
+            .map(|i| {
+                chrono::Utc
+                    .timestamp_opt(1_600_000_000 + i * 86_400, 0)
+                    .unwrap()
+            })
+            .collect();
+        let star_days = crate::star_history::days_of(days.iter().copied());
+        // A readable series is a complete history on a repository whose
+        // metadata has been read.
+        let publish = |repo: String| {
+            let state = &state;
+            let star_days = &star_days;
+            async move {
+                state
+                    .analyzer
+                    .cache
+                    .put_repo_star_days(&repo, star_days)
+                    .await
+                    .expect("seed repo");
+                sqlx::query("UPDATE repos SET metadata_fetched_at = now() WHERE repo = $1")
+                    .bind(&repo)
+                    .execute(&state.analyzer.cache.db().pool)
+                    .await
+                    .expect("mark metadata read");
+            }
+        };
+        publish(warm.clone()).await;
+
+        let theme = &crate::theme::LIGHT;
+        let q = ChartQuery {
+            repos: Some(format!("{warm},{cold}")),
+            motion: Some("race".into()),
+            ..ChartQuery::default()
+        };
+        let (bytes, short_ttl) = ensure_multi_race_gif(&state, theme, &q)
+            .await
+            .expect("mixed race renders");
+        assert!(short_ttl, "a race with a cold repo is pending");
+        state.raster_cache.run_pending_tasks().await;
+        assert_eq!(
+            state.raster_cache.entry_count(),
+            0,
+            "pending race is not memoized"
+        );
+        let frames = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes.as_slice()))
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap();
+        assert_eq!(frames.len(), crate::animated_gif::RACE_FRAME_COUNT);
+
+        publish(cold.clone()).await;
+        let (first, short_ttl) = ensure_multi_race_gif(&state, theme, &q)
+            .await
+            .expect("complete race renders");
+        assert!(!short_ttl, "a complete race rides the full cache policy");
+        state.raster_cache.run_pending_tasks().await;
+        assert_eq!(
+            state.raster_cache.entry_count(),
+            1,
+            "complete race is memoized"
+        );
+        let (again, _) = ensure_multi_race_gif(&state, theme, &q).await.unwrap();
+        assert_eq!(first, again, "a repeat is the memoized bytes");
+
+        cleanup_overlay_rows(&state, &prefix).await;
+    }
+
     #[test]
     fn ping_unknown_always_enqueues() {
         // No complete cached set → cold fetch regardless of freshness/stars.
@@ -8831,6 +9011,79 @@ mod tests {
             ..ChartQuery::default()
         };
         assert!(unknown.gif_motion().is_err());
+    }
+
+    /// The comparison GIF is still unless the race is asked for by name,
+    /// and every option that changes a race frame changes its cache key.
+    #[test]
+    fn overlay_race_is_explicit_and_keyed_on_every_frame_option() {
+        assert!(!ChartQuery::default().overlay_gif_races());
+        let race = ChartQuery {
+            repos: Some("a/b,c/d".into()),
+            motion: Some(" Race ".into()),
+            ..ChartQuery::default()
+        };
+        assert!(race.overlay_gif_races());
+        // Existing embeds pass values this route ignored; they stay still.
+        for other in ["wave", "draw", "", "sparkle"] {
+            let q = ChartQuery {
+                motion: Some(other.into()),
+                ..ChartQuery::default()
+            };
+            assert!(!q.overlay_gif_races(), "{other}");
+        }
+
+        let key = |q: &ChartQuery, theme: &crate::theme::Theme, revision: &str| {
+            let pairs = parse_overlay_repos(q.repos.as_deref()).unwrap();
+            overlay_race_key(&pairs, theme, q, &q.range_spec().unwrap(), revision)
+        };
+        let light = &crate::theme::LIGHT;
+        let base = key(&race, light, "d:2:1:10");
+        assert!(base.contains("motion:race") && base.contains(RENDER_REVISION));
+        let variants = [
+            ChartQuery {
+                type_: Some("timeline".into()),
+                ..race.clone()
+            },
+            ChartQuery {
+                log: Some("1".into()),
+                ..race.clone()
+            },
+            ChartQuery {
+                from: Some("2025-01-01".into()),
+                ..race.clone()
+            },
+            ChartQuery {
+                to: Some("2025-12-31".into()),
+                ..race.clone()
+            },
+            ChartQuery {
+                from: Some("2025-01-01".into()),
+                rebase: Some("1".into()),
+                ..race.clone()
+            },
+            ChartQuery {
+                repos: Some("a/b,c/d,e/f".into()),
+                ..race.clone()
+            },
+        ];
+        for variant in &variants {
+            assert_ne!(key(variant, light, "d:2:1:10"), base, "{variant:?}");
+        }
+        assert_ne!(key(&race, &crate::theme::DARK, "d:2:1:10"), base);
+        assert_ne!(key(&race, light, "d:2:2:11"), base, "new data, new key");
+        // `animate` is SVG-only and cannot change a GIF frame.
+        let animated = ChartQuery {
+            animate: Some("1".into()),
+            ..race.clone()
+        };
+        assert_eq!(key(&animated, light, "d:2:1:10"), base);
+        // Slugs are case-folded before they key anything.
+        let shouted = ChartQuery {
+            repos: Some("A/B,C/D".into()),
+            ..race.clone()
+        };
+        assert_eq!(key(&shouted, light, "d:2:1:10"), base);
     }
 
     #[test]

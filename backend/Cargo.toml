@@ -48,12 +48,13 @@ hmac.workspace = true
 rand.workspace = true
 cookie.workspace = true
 md-5.workspace = true
-tempfile.workspace = true
 aes-gcm.workspace = true
 base64.workspace = true
 redis.workspace = true
 resvg.workspace = true
 image.workspace = true
+gif.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }
+tempfile.workspace = true

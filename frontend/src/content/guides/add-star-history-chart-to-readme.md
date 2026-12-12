@@ -114,6 +114,8 @@ The GIF has two motions. `motion=wave` is the default and loops. `motion=draw` d
 ![OWNER/REPO star history](https://api.gitdebt.com/api/repos/OWNER/REPO/chart.gif?motion=draw)
 ```
 
+A comparison GIF, `/api/chart.gif?repos=OWNER/REPO,OWNER/OTHER`, is one still frame. Add `motion=race` to play it as a star race: every line is drawn to one shared date, and each name carries its count at that date. Any other `motion` value returns HTTP 400.
+
 ## Troubleshooting
 
 | What you see | Cause | Fix |

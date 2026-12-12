@@ -39,6 +39,7 @@ md-5 = "0.11"
 tempfile = "3"
 resvg = { version = "0.51", default-features = false, features = ["text", "fontdb", "raster-images"] }
 image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
+gif = "0.14"
 aes-gcm = "0.11"
 base64 = "0.23"
 redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }

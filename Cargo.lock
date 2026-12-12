@@ -265,6 +265,7 @@ dependencies = [
  "cookie",
  "dotenvy",
  "futures",
+ "gif",
  "hex",
  "hmac",
  "image",

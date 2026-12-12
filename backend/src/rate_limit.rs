@@ -31,6 +31,13 @@ use crate::db::Db;
 /// budget left for background freshness checks and ad-hoc curl debugging.
 const RESERVE: i64 = 50;
 
+/// The headroom for a bucket of `limit_total` requests: [`RESERVE`], or a
+/// tenth of a bucket too small to hold it. GitHub's search bucket allows 30
+/// a minute, and a flat reserve of 50 would refuse every one of them.
+fn reserve_for(limit_total: i64) -> i64 {
+    RESERVE.min(limit_total / 10)
+}
+
 /// Re-read the persisted `api_quota` row when the local view is older than
 /// this. The api and worker processes (and any extra replicas) share tokens;
 /// without the periodic re-read each process spends from its own in-memory
@@ -282,7 +289,7 @@ fn reserve_request(state: &mut State, now: i64) -> Result<(), i64> {
         state.authoritative_reset = false;
         state.window_known = false;
     }
-    if state.remaining <= RESERVE {
+    if state.remaining <= reserve_for(state.limit_total) {
         return Err(state.reset_at);
     }
     state.remaining -= 1;
@@ -485,6 +492,18 @@ mod tests {
             HeaderValue::from_str(&reset_at.to_string()).unwrap(),
         );
         headers
+    }
+
+    #[test]
+    fn a_small_bucket_keeps_a_tenth_in_reserve() {
+        let mut value = State {
+            limit_total: 30,
+            ..state(4, 1_000)
+        };
+        assert_eq!(reserve_request(&mut value, 100), Ok(()));
+        assert_eq!(value.remaining, 3);
+        assert_eq!(reserve_request(&mut value, 100), Err(1_000));
+        assert_eq!(reserve_for(5_000), RESERVE);
     }
 
     #[test]

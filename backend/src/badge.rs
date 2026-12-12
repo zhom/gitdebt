@@ -129,11 +129,23 @@ impl BadgeStyle {
     }
 }
 
-/// A resolved metric segment: which metric, and its humanized value.
-#[derive(Debug, Clone)]
+/// One field of a badge: its lettered label, the name a screen reader hears,
+/// and the measured value.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
-    pub metric: Metric,
+    pub field: &'static str,
+    pub name: &'static str,
     pub value: String,
+}
+
+impl Segment {
+    fn metric(metric: Metric, value: u64) -> Self {
+        Self {
+            field: metric.field(),
+            name: metric.label(),
+            value: humanize(value),
+        }
+    }
 }
 
 /// Inputs for [`render_badge`]. Values are pre-resolved by the API layer;
@@ -160,10 +172,7 @@ impl BadgeInput {
                     Metric::Forks => self.forks,
                     Metric::Downloads => self.downloads,
                 }?;
-                Some(Segment {
-                    metric: *m,
-                    value: humanize(v),
-                })
+                Some(Segment::metric(*m, v))
             })
             .collect()
     }
@@ -285,7 +294,7 @@ struct Placed {
 /// Rendered width of one field: padding, label, gap, pinned value, padding.
 fn segment_width(seg: &Segment) -> f32 {
     SEG_PAD_X
-        + label_width(seg.metric.field().chars().count())
+        + label_width(seg.field.chars().count())
         + LABEL_GAP
         + seg.value.chars().count() as f32 * CHAR_W
         + SEG_PAD_X
@@ -374,7 +383,7 @@ fn badge_style_css(value_size: f32) -> String {
 fn aria_label(placed: &[Placed]) -> String {
     placed
         .iter()
-        .map(|p| format!("{}: {}", p.seg.metric.label(), p.seg.value))
+        .map(|p| format!("{}: {}", p.seg.name, p.seg.value))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -390,7 +399,7 @@ fn segment_content(
     animate: bool,
     index: usize,
 ) -> String {
-    let label = p.seg.metric.field();
+    let label = p.seg.field;
     let label_x = p.x + SEG_PAD_X;
     let value_x = label_x + label_width(label.chars().count()) + LABEL_GAP;
 
@@ -424,7 +433,7 @@ fn segment_content(
 pub fn render_badge(input: &BadgeInput, theme: &Theme) -> String {
     let segments = input.segments();
     if segments.is_empty() {
-        return empty_badge(theme);
+        return notice_badge("NO METRICS", theme);
     }
     let (width, placed) = layout(&segments);
     let BadgeStyle::Sheet = input.style;
@@ -449,15 +458,43 @@ fn render_fields(placed: &[Placed], width: f32, theme: &Theme, animate: bool) ->
     )
 }
 
+/// A repository's rank among all GitHub repositories by stars, lettered as
+/// one field: `GITHUB STAR RANK #1,234`. Before the rank is measured the badge
+/// says so in secondary ink, with no value to colour.
+pub fn render_rank_badge(rank: Option<u64>, theme: &Theme, animate: bool) -> String {
+    let Some(rank) = rank else {
+        return notice_badge("RANK PENDING", theme);
+    };
+    let (width, placed) = layout(&[Segment {
+        field: "GITHUB STAR RANK",
+        name: "rank by stars on GitHub",
+        value: format!("#{}", group_thousands(rank)),
+    }]);
+    render_fields(&placed, width, theme, animate)
+}
+
+/// 1234567 → "1,234,567". A rank is read digit for digit, so it is never
+/// rounded the way [`humanize`] rounds a count.
+fn group_thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// Nothing was measured, so nothing takes the signal: the badge states the
 /// fact in secondary ink and stops.
-fn empty_badge(theme: &Theme) -> String {
-    let text = "NO METRICS";
+fn notice_badge(text: &str, theme: &Theme) -> String {
     let advance = label_width(text.chars().count());
     let total = SEG_PAD_X + advance + SEG_PAD_X + BRAND_W;
     format!(
         "{header}{css}{frame}  {text_el}\n{mark}</svg>",
-        header = svg_header(total, "no metrics"),
+        header = svg_header(total, &text.to_lowercase()),
         css = badge_style_css(11.0),
         frame = frame(total, theme),
         text_el = field_text(SEG_PAD_X, VALUE_BASELINE, theme.muted, text),
@@ -1044,8 +1081,8 @@ mod tests {
         };
         let segs = input.segments();
         assert_eq!(segs.len(), 2);
-        assert_eq!(segs[0].metric, Metric::Forks);
-        assert_eq!(segs[1].metric, Metric::Stars);
+        assert_eq!(segs[0].field, "FORKS");
+        assert_eq!(segs[1].field, "STARS");
     }
 
     #[test]
@@ -1061,38 +1098,23 @@ mod tests {
         };
         let segs = input.segments();
         assert_eq!(segs.len(), 1);
-        assert_eq!(segs[0].metric, Metric::Stars);
+        assert_eq!(segs[0].field, "STARS");
     }
 
     #[test]
     fn width_grows_with_more_segments() {
-        let one = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "12.3k".into(),
-        }]);
+        let one = layout(&[Segment::metric(Metric::Stars, 12_300)]);
         let two = layout(&[
-            Segment {
-                metric: Metric::Stars,
-                value: "12.3k".into(),
-            },
-            Segment {
-                metric: Metric::Forks,
-                value: "1.2k".into(),
-            },
+            Segment::metric(Metric::Stars, 12_300),
+            Segment::metric(Metric::Forks, 1_200),
         ]);
         assert!(two.0 > one.0, "two segments must be wider than one");
     }
 
     #[test]
     fn width_grows_with_longer_value() {
-        let short = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "9".into(),
-        }]);
-        let long = layout(&[Segment {
-            metric: Metric::Stars,
-            value: "123.4k".into(),
-        }]);
+        let short = layout(&[Segment::metric(Metric::Stars, 9)]);
+        let long = layout(&[Segment::metric(Metric::Stars, 123_400)]);
         assert!(long.0 > short.0);
     }
 
@@ -1177,6 +1199,26 @@ mod tests {
         let a = render_badge(&full_input(true), &DARK);
         let b = render_badge(&full_input(true), &DARK);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn rank_badge_letters_the_whole_rank_in_red() {
+        let svg = render_rank_badge(Some(1_234_567), &LIGHT, false);
+        assert!(svg.contains("GITHUB STAR RANK"));
+        assert!(svg.contains("#1,234,567"));
+        assert!(svg.contains("aria-label=\"rank by stars on GitHub: #1,234,567\""));
+        assert!(svg.contains(LIGHT.accent), "the rank is the measured value");
+        assert_eq!(svg, render_rank_badge(Some(1_234_567), &LIGHT, false));
+        assert_eq!(group_thousands(999), "999");
+        assert_eq!(group_thousands(1_000), "1,000");
+        assert_eq!(group_thousands(12_345), "12,345");
+    }
+
+    #[test]
+    fn an_unmeasured_rank_has_no_value_to_colour() {
+        let svg = render_rank_badge(None, &DARK, true);
+        assert!(svg.contains("RANK PENDING"));
+        assert!(!svg.contains(DARK.accent));
     }
 
     #[test]

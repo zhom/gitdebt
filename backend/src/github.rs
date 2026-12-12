@@ -134,6 +134,16 @@ impl GithubClient {
         &self.source
     }
 
+    /// The same credential, spent from GitHub's search budget (30 requests a
+    /// minute), which GitHub meters apart from the core budget. Its own source
+    /// key keeps the tracker from mixing the two.
+    pub(crate) fn search_budget(&self) -> Self {
+        Self {
+            source: format!("{}:search", self.source),
+            ..self.clone()
+        }
+    }
+
     /// Non-blocking budget probe for request-path callers: `true` when this
     /// client's source bucket has spendable budget right now (or its window
     /// has already reset), i.e. when `RateLimitTracker::acquire` would
@@ -162,7 +172,7 @@ impl GithubClient {
     /// Send a GET with rate-limit acquire/record bookkeeping, scoped to
     /// this client's source bucket. All public methods route through this
     /// to keep the per-token budget tracker consistent.
-    async fn send(
+    pub(crate) async fn send(
         &self,
         url: &str,
         accept_override: Option<&'static str>,
@@ -669,6 +679,8 @@ pub struct RepoMetadata {
     #[serde(default)]
     pub topics: Vec<String>,
     #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
     pub has_issues: bool,
     #[serde(default)]
     pub has_discussions: bool,
@@ -762,6 +774,7 @@ mod tests {
                 "default_branch": "main",
                 "license": {"spdx_id": "Apache-2.0"},
                 "topics": ["analytics", "rust"],
+                "language": "Rust",
                 "has_issues": true,
                 "has_discussions": true,
                 "has_pages": false,
@@ -782,6 +795,7 @@ mod tests {
             Some("Apache-2.0")
         );
         assert_eq!(metadata.topics, vec!["analytics", "rust"]);
+        assert_eq!(metadata.language.as_deref(), Some("Rust"));
         assert!(metadata.has_issues);
         assert!(metadata.has_discussions);
         assert!(!metadata.has_pages);

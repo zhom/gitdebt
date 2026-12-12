@@ -11,9 +11,7 @@ import { SeriesProvenance } from "@/components/SeriesProvenance";
 import { WarmRepos } from "@/components/WarmRepos";
 import {
   BODY,
-  BREADCRUMB,
   CAPTION,
-  CRUMB,
   DATUM,
   FIELD,
   FIGURE,
@@ -196,12 +194,10 @@ if (leader) {
 }
 if (fastest && fastest.gained90 !== null) {
   faqs.push({
-    q: `Which of these ${category.name.toLowerCase()} is growing the fastest?`,
-    a: `${fastest.slug} added the most stars over the last 90 days of its cached history — about ${fastest.gained90.toLocaleString()} new stars${
-      fastest.slug !== leader?.slug && leader
-        ? `, compared with about ${leader.gained90?.toLocaleString() ?? "fewer"} for the category leader ${leader.slug}`
-        : ""
-    }. 90-day figures are approximate for older repos, whose history is downsampled.`,
+    q: `Which of these ${category.name.toLowerCase()} added the most stars recently?`,
+    // Each repository's own figure, stated as what it added: never one
+    // project measured as falling behind another.
+    a: `${fastest.slug} added the most stars over the last 90 days of its cached history, about ${fastest.gained90.toLocaleString("en-US")} new stars. 90-day figures are approximate for older repos, whose history is downsampled.`,
   });
 }
 faqs.push({
@@ -287,17 +283,9 @@ const TH = "px-4 py-3 whitespace-nowrap";
 >
   {/* ── The title block ──────────────────────────────────────────────────── */}
   <section class="registered border-b border-rule bg-paper">
-    <div class="mx-auto w-full min-w-0 max-w-6xl px-6 pt-8 pb-14">
-      <nav aria-label="Breadcrumb" class={BREADCRUMB}>
-        <a href="/" class={CRUMB}>gitdebt</a>
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <a href="/compare" class={CRUMB}>compare</a>
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <span class="text-ink">{category.slug}</span>
-      </nav>
-
+    <div class="mx-auto w-full min-w-0 max-w-6xl px-6 pt-14 pb-14">
       <div
-        class="mt-6 grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
+        class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
       >
         <h1 class={TITLE}>{category.name}: star history compared</h1>
 

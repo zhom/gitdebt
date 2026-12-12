@@ -95,17 +95,30 @@ test("windowing keeps the running total unless it is rebased, as the backend doe
     { date: "2025-04-01T00:00:00Z", stars: 41 },
   ];
   const window = { from: "2025-02-01", to: "2025-03-31", rebase: false };
+  // The total held from Mar 1 to the window's end, so the window closes on it.
   assert.deepEqual(
-    windowSeries(points, window).map((p) => p.stars),
-    [25, 40],
+    windowSeries(points, window).map((p) => [p.date.slice(0, 10), p.stars]),
+    [["2025-02-01", 25], ["2025-03-01", 40], ["2025-03-31", 40]],
   );
   assert.deepEqual(
     windowSeries(points, { ...window, rebase: true }).map((p) => p.stars),
-    [15, 30],
+    [15, 30, 30],
   );
   // Inclusive on both ends, compared by day.
   assert.equal(windowSeries(points, { from: "2025-04-01", to: "2025-04-01", rebase: false }).length, 1);
   assert.equal(windowSeries(points, { from: "", to: "", rebase: false }).length, 4);
+  // A quiet window between two readings is the level line the total held.
+  assert.deepEqual(
+    windowSeries(points, { from: "2025-01-10", to: "2025-01-20", rebase: false }).map((p) => [
+      p.date,
+      p.stars,
+    ]),
+    [["2025-01-10", 10], ["2025-01-20", 10]],
+  );
+  assert.deepEqual(
+    windowSeries(points, { from: "2025-01-10", to: "", rebase: true }).map((p) => p.stars),
+    [0, 15, 30, 31],
+  );
 });
 
 test("a range is lettered in plain words", () => {

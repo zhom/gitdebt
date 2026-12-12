@@ -169,26 +169,37 @@ export type SeriesPoint = { date: string; stars: number };
  * The readings inside `[from, to]`, as the backend windows its own charts and
  * exports: the left edge keeps the true running total, unless `rebase` takes
  * off what accumulated before the window. Points must be date-ascending.
+ *
+ * The total holds between two readings, so a window whose ends fall between
+ * readings is closed on its own ends with the total that held there. A quiet
+ * month is then drawn as the level line it was, across the window chosen.
  */
 export function windowSeries<T extends SeriesPoint>(
   points: readonly T[],
   view: Pick<ChartView, "from" | "to" | "rebase">,
 ): T[] {
   if (!view.from && !view.to) return [...points];
-  let baseline = 0;
-  const out: T[] = [];
+  const offset = (stars: number, baseline: number) =>
+    view.rebase && view.from ? Math.max(0, stars - baseline) : stars;
+  let before: T | null = null;
+  let after = false;
+  const inside: T[] = [];
   for (const point of points) {
     const day = point.date.slice(0, 10);
-    if (view.from && day < view.from) {
-      baseline = point.stars;
-      continue;
-    }
-    if (view.to && day > view.to) break;
-    out.push(
-      view.rebase && view.from
-        ? { ...point, stars: Math.max(0, point.stars - baseline) }
-        : point,
-    );
+    if (view.from && day < view.from) before = point;
+    else if (view.to && day > view.to) {
+      after = true;
+      break;
+    } else inside.push(point);
+  }
+  const baseline = before?.stars ?? 0;
+  const out = inside.map((point) => ({ ...point, stars: offset(point.stars, baseline) }));
+  if (before && view.from && inside[0]?.date.slice(0, 10) !== view.from) {
+    out.unshift({ ...before, date: view.from, stars: offset(baseline, baseline) });
+  }
+  const last = out.at(-1);
+  if (after && last && view.to && last.date.slice(0, 10) !== view.to) {
+    out.push({ ...last, date: view.to });
   }
   return out;
 }

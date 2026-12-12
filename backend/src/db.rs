@@ -7,7 +7,9 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 /// Postgres connections a single gitdebt process may hold.
 ///
 /// Both binaries build their pool from this one number, so its real cost is
-/// `2 × POOL_MAX`: 16 + 16 = 32 of the 60 the shared server allows.
+/// `2 × POOL_MAX` plus the worker's one out-of-pool leader session (the GitHub
+/// rank sweep pins an advisory lock to a dedicated connection): 16 + 16 + 1 =
+/// 33 of the 60 the shared server allows.
 ///
 /// 16, down from 24, because Postgres runs on the same 12-vCPU / 32 GB host as
 /// the api, the worker's git clones, and unrelated co-tenant services — gitdebt
@@ -22,8 +24,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 ///
 /// 16 covers both binaries' real demand. The worker's simultaneous claimants
 /// are the repo-analysis pool (deliberately few, fat workers), the
-/// star/metadata pool, and a handful of periodic sweeps — under a dozen in the
-/// worst case. The api is bounded by
+/// star/metadata pool, the rank sweep, and a handful of periodic sweeps —
+/// under a dozen in the worst case. The api is bounded by
 /// `api::MAX_INFLIGHT_REQUESTS`, but only its Postgres-backed handlers hold a
 /// slot, and 16 statements in flight at single-digit-millisecond latency is an
 /// order of magnitude more read throughput than this host is asked for.
@@ -1471,12 +1473,15 @@ mod tests {
     fn pool_ceiling_budgets_the_whole_fleet_not_one_process() {
         /// gitdebt-api and gitdebt-worker.
         const PROCESSES: u32 = 2;
+        /// The GitHub rank sweep: an advisory-lock session held on a
+        /// dedicated connection outside the pool.
+        const LEADER_SESSIONS: u32 = 1;
         /// `max_connections` on the shared host's Postgres.
         const SERVER_LIMIT: u32 = 60;
         /// Left for the other services on the box plus an operator's psql.
         const CO_TENANT_RESERVE: u32 = 20;
 
-        let fleet = POOL_MAX * PROCESSES;
+        let fleet = POOL_MAX * PROCESSES + LEADER_SESSIONS;
         assert!(
             fleet + CO_TENANT_RESERVE <= SERVER_LIMIT,
             "{fleet} connections leaves under {CO_TENANT_RESERVE} for co-tenants"

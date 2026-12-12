@@ -1,7 +1,8 @@
 //! `gitdebt-worker`: every background pool — repo-history analysis,
 //! star-history acquisition from GitHub's star-history endpoint, and the
 //! leaderboard refresher — plus a minimal health server. Any number of
-//! replicas is safe: queues claim with `FOR UPDATE SKIP LOCKED`.
+//! replicas is safe: queues claim with `FOR UPDATE SKIP LOCKED`, and the
+//! GitHub rank sweep elects a leader through a session-level advisory lock.
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ async fn main() -> Result<()> {
     let services = bootstrap::connect_services().await?;
     let cache = services.cache.clone();
     let db = services.db.clone();
+    let database_url = services.database_url.clone();
     bootstrap::spawn_service_heartbeat(db.clone(), "worker");
 
     // Leaderboard snapshots, rebuilt when the last complete star date moves.
@@ -144,8 +146,9 @@ async fn main() -> Result<()> {
     // graceful shutdown also gives the process its SIGTERM handling: when
     // the server stops, main returns, the runtime drops, and every worker
     // task ends. Their state is durable in Postgres: repo-analysis leases
-    // heartbeat every 30 seconds and recover after two minutes, and
-    // star-history leases recover after 15 minutes.
+    // heartbeat every 30 seconds and recover after two minutes, star-history
+    // leases recover after 15 minutes, and advisory-lock leadership releases
+    // with the closed connection.
     let addr = bootstrap::bind_addr(8788);
     let app = Router::new()
         .route("/health", get(health))

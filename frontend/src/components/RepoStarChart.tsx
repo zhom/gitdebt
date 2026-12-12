@@ -26,7 +26,7 @@ import {
   type AnalyzeResponse,
   type StarPoint,
 } from "@/lib/repo-live";
-import { starHighlights, starMoments } from "@/lib/star-insights";
+import { starHighlights, starMoments, type GithubRank } from "@/lib/star-insights";
 import type { StarWork } from "@/lib/star-wait";
 
 /**
@@ -118,9 +118,27 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
     };
   }
 
+  const [githubRank, setGithubRank] = useState<GithubRank | null>(null);
+  useEffect(() => {
+    if (!read) return;
+    let cancelled = false;
+    fetch(`${apiBase}/api/repos/${repo}/rank.json`, {
+      credentials: "omit",
+      headers: { accept: "application/json" },
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (!cancelled && body && typeof body.rank === "number") setGithubRank({ rank: body.rank });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, read, repo]);
+
   const highlights = useMemo(
-    () => (read && data ? starHighlights(data.star_history_insights) : []),
-    [data, read],
+    () => (read && data ? starHighlights(data.star_history_insights, githubRank) : []),
+    [data, githubRank, read],
   );
   // The stories that sent stars: marked on the trace and listed under it.
   const moments = useMemo(

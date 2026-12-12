@@ -112,3 +112,19 @@ test("moments keep the stories after which stars arrived, safely, most points fi
   assert.deepEqual(starMoments(null), []);
   assert.deepEqual(starMoments({}), []);
 });
+
+test("a global rank and a fast climb are stated only when they flatter", () => {
+  const insights = {
+    milestones: [
+      { stars: 100, reached_at: "2013-05-29", days_from_creation: 5, faster_than: { percent: 84, of_repositories: 5568 } },
+      { stars: 1000, reached_at: "2013-06-02", days_from_creation: 9, faster_than: { percent: 85, of_repositories: 2952 } },
+      { stars: 10000, reached_at: "2014-12-05", days_from_creation: 560, faster_than: null },
+    ],
+  };
+  const labels = (rank) => starHighlights(insights, rank).map((item) => `${item.label}=${item.value}`);
+  const shown = labels({ rank: 42 });
+  assert.ok(shown.includes("GitHub rank=#42"));
+  assert.ok(shown.includes("Faster to 1k than=85%"));
+  assert.ok(!labels({ rank: 250_000 }).some((label) => label.startsWith("GitHub rank")));
+  assert.ok(!labels(null).some((label) => label.startsWith("GitHub rank")));
+});

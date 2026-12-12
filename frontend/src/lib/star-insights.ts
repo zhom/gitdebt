@@ -158,7 +158,13 @@ type GainWindow = { stars_gained: number; from: string; to: string; window_days:
  */
 export type StarHistoryInsights = {
   /** Every round number up to the next unreached one, which has nulls. */
-  milestones?: { stars: number; reached_at: string | null; days_from_creation: number | null }[];
+  milestones?: {
+    stars: number;
+    reached_at: string | null;
+    days_from_creation: number | null;
+    /** Present only when this climb was faster than most tracked repositories. */
+    faster_than?: { percent: number; of_repositories: number } | null;
+  }[];
   largest_day?: GainWindow | null;
   largest_week?: GainWindow | null;
   largest_month?: GainWindow | null;
@@ -216,9 +222,23 @@ function duration(days: number): string {
  * the owner cannot safely link to. The backend already withholds a next
  * milestone that is not in sight, so this states it whenever it is given.
  */
-export function starHighlights(insights: StarHistoryInsights | null | undefined): StarHighlight[] {
+/** `/api/repos/{owner}/{repo}/rank.json`: rank among GitHub repositories by stars. */
+export type GithubRank = { rank: number | null };
+
+/** Ranks past this are not stated: a six-figure rank does not read as a fact worth a glance. */
+const RANK_SHOWN_WITHIN = 100_000;
+
+export function starHighlights(
+  insights: StarHistoryInsights | null | undefined,
+  githubRank?: GithubRank | null,
+): StarHighlight[] {
   if (!insights) return [];
   const out: StarHighlight[] = [];
+
+  const rank = githubRank?.rank;
+  if (typeof rank === "number" && rank >= 1 && rank <= RANK_SHOWN_WITHIN) {
+    out.push({ label: "GitHub rank", value: `#${thousands(rank)}`, note: "by stars, of all repositories" });
+  }
 
   const reached = insights.milestones?.filter((m) => m.reached_at !== null).at(-1);
   const reachedOn = formatMonthYear(reached?.reached_at);
@@ -228,6 +248,19 @@ export function starHighlights(insights: StarHistoryInsights | null | undefined)
       label: `Reached ${formatCompact(reached.stars)}`,
       value: duration(took),
       note: `after creation, ${reachedOn}`,
+    });
+  }
+
+  // The highest milestone whose climb beat most tracked repositories. The API
+  // sends the comparison only when it is favourable.
+  const fastest = insights.milestones
+    ?.filter((m) => m.faster_than && m.faster_than.percent >= 50)
+    .at(-1);
+  if (fastest?.faster_than) {
+    out.push({
+      label: `Faster to ${formatCompact(fastest.stars)} than`,
+      value: `${fastest.faster_than.percent}%`,
+      note: `of ${thousands(fastest.faster_than.of_repositories)} tracked repos`,
     });
   }
 

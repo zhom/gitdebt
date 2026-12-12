@@ -5162,11 +5162,7 @@ async fn build_badge_svg(
         Some("rank") => {
             let rank = crate::github_rank::repo_rank(state.analyzer.cache.db(), &repo_full).await?;
             return Ok(RenderedCard {
-                svg: crate::badge::render_rank_badge(
-                    rank.as_ref().map(|value| value.rank.max(1) as u64),
-                    theme,
-                    q.animate(),
-                ),
+                svg: crate::badge::render_rank_badge(rank.as_ref(), theme, q.animate()),
                 // Ranks are re-measured daily; a pending badge heals sooner.
                 short_ttl: rank.is_none(),
             });

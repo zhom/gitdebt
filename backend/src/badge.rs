@@ -459,17 +459,29 @@ fn render_fields(placed: &[Placed], width: f32, theme: &Theme, animate: bool) ->
 }
 
 /// A repository's rank among all GitHub repositories by stars, lettered as
-/// one field: `GITHUB STAR RANK #1,234`. Before the rank is measured the badge
-/// says so in secondary ink, with no value to colour.
-pub fn render_rank_badge(rank: Option<u64>, theme: &Theme, animate: bool) -> String {
-    let Some(rank) = rank else {
+/// one field: `GITHUB STAR RANK #1,234`.
+///
+/// A rank deeper than [`crate::github_rank::SHOWN_RANK_MAX`] would only read
+/// against the repository, so the badge letters its star count instead and
+/// switches to the rank once it climbs within reach. Before the rank is
+/// measured the badge says so in secondary ink, with no value to colour.
+pub fn render_rank_badge(
+    measured: Option<&crate::github_rank::GithubRank>,
+    theme: &Theme,
+    animate: bool,
+) -> String {
+    let Some(measured) = measured else {
         return notice_badge("RANK PENDING", theme);
     };
-    let (width, placed) = layout(&[Segment {
-        field: "GITHUB STAR RANK",
-        name: "rank by stars on GitHub",
-        value: format!("#{}", group_thousands(rank)),
-    }]);
+    let segment = match crate::github_rank::shown_rank(measured.rank) {
+        Some(rank) => Segment {
+            field: "GITHUB STAR RANK",
+            name: "rank by stars on GitHub",
+            value: format!("#{}", group_thousands(rank.unsigned_abs())),
+        },
+        None => Segment::metric(Metric::Stars, measured.stars.max(0).unsigned_abs()),
+    };
+    let (width, placed) = layout(&[segment]);
     render_fields(&placed, width, theme, animate)
 }
 
@@ -1201,17 +1213,40 @@ mod tests {
         assert_eq!(a, b);
     }
 
+    fn measured(rank: i64, stars: i64) -> crate::github_rank::GithubRank {
+        crate::github_rank::GithubRank {
+            rank,
+            stars,
+            checked_at: chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+        }
+    }
+
     #[test]
     fn rank_badge_letters_the_whole_rank_in_red() {
-        let svg = render_rank_badge(Some(1_234_567), &LIGHT, false);
+        let svg = render_rank_badge(Some(&measured(1_234, 90_000)), &LIGHT, false);
         assert!(svg.contains("GITHUB STAR RANK"));
-        assert!(svg.contains("#1,234,567"));
-        assert!(svg.contains("aria-label=\"rank by stars on GitHub: #1,234,567\""));
+        assert!(svg.contains("#1,234"));
+        assert!(svg.contains("aria-label=\"rank by stars on GitHub: #1,234\""));
         assert!(svg.contains(LIGHT.accent), "the rank is the measured value");
-        assert_eq!(svg, render_rank_badge(Some(1_234_567), &LIGHT, false));
+        assert_eq!(
+            svg,
+            render_rank_badge(Some(&measured(1_234, 90_000)), &LIGHT, false)
+        );
         assert_eq!(group_thousands(999), "999");
         assert_eq!(group_thousands(1_000), "1,000");
-        assert_eq!(group_thousands(12_345), "12,345");
+        assert_eq!(group_thousands(1_234_567), "1,234,567");
+    }
+
+    /// A deep rank is never printed; the badge shows the star count until the
+    /// repository climbs within reach.
+    #[test]
+    fn a_deep_rank_letters_the_star_count_instead() {
+        let deep = crate::github_rank::SHOWN_RANK_MAX + 1;
+        let svg = render_rank_badge(Some(&measured(deep, 42)), &LIGHT, false);
+        assert!(!svg.contains("RANK"));
+        assert!(!svg.contains(">#"));
+        assert!(svg.contains("STARS"));
+        assert!(svg.contains(">42<"));
     }
 
     #[test]

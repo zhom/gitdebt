@@ -195,6 +195,11 @@ fn valid_language(value: &str) -> bool {
             .all(|c| c.is_alphanumeric() || " +#-.'_*".contains(c))
 }
 
+/// One board row. It carries only figures that read in the repository's
+/// favour: a rise but never a drop, a rank among GitHub repositories only
+/// within [`github_rank::SHOWN_RANK_MAX`], and a milestone only once crossed.
+/// A developer linking here from their own README should never find a number
+/// that works against them.
 #[derive(Debug, Serialize)]
 struct BoardRow {
     rank: i64,
@@ -203,14 +208,41 @@ struct BoardRow {
     /// Stars gained in the window; `null` when the series does not reach the
     /// snapshot's date.
     velocity: Option<i64>,
-    /// Rank on the previous date's board under the same filters; `null` when
-    /// the repository was not on it.
-    previous_rank: Option<i64>,
+    /// Places climbed since the previous date's board under the same filters.
+    rise: Option<i64>,
+    /// Not on the previous date's board.
+    new: bool,
     /// Rank among all GitHub repositories by stars (forks excluded).
     github_rank: Option<i64>,
+    /// The largest round star count the series crossed inside the window.
+    milestone: Option<i64>,
     language: Option<String>,
     /// Stars on each of the 30 dates ending on `as_of`, oldest first.
     spark: Option<Vec<i32>>,
+}
+
+/// Round star counts worth naming when a window crosses one.
+const MILESTONES: [i64; 10] = [
+    1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
+];
+
+/// The largest milestone in `(through - gained, through]`.
+fn milestone(through: Option<i64>, gained: Option<i64>) -> Option<i64> {
+    let (through, gained) = (through?, gained?);
+    MILESTONES
+        .iter()
+        .rev()
+        .copied()
+        .find(|&mark| through - gained < mark && mark <= through)
+}
+
+/// A rise, or a new entry, from the two ranks. A repository that held its
+/// place or fell gets neither: the board shows only movement in its favour.
+fn movement(rank: i64, previous_rank: Option<i64>, previous_board: bool) -> (Option<i64>, bool) {
+    match previous_rank {
+        Some(previous) => (Some(previous - rank).filter(|&rise| rise > 0), false),
+        None => (None, previous_board),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -237,12 +269,14 @@ struct Board {
 /// The filtered board's SQL. `$1` language, `$2` created days, `$3` owner.
 fn board_sql(params: &Params) -> String {
     let gained = params.window.column();
+    // A velocity board lists repositories that gained stars in the window. A
+    // zero is not ranked: last place on a growth board reads against it.
     let measured = match params.metric {
         Metric::Stars => String::new(),
-        Metric::Velocity => format!("AND e.{gained} IS NOT NULL"),
+        Metric::Velocity => format!("AND e.{gained} > 0"),
     };
     format!(
-        "SELECT e.repo, e.stars, e.language, e.spark, e.{gained} AS gained, \
+        "SELECT e.repo, e.stars, e.language, e.spark, e.stars_through, e.{gained} AS gained, \
                 p.stars AS previous_stars, p.{gained} AS previous_gained \
          FROM leaderboard_entries e \
          LEFT JOIN leaderboard_previous p ON p.repo = e.repo \
@@ -256,28 +290,30 @@ fn board_sql(params: &Params) -> String {
 /// The page's SQL: the board ranked now and on the previous date, then
 /// paged. `$4` offset, `$5` limit.
 fn page_sql(params: &Params) -> String {
-    let (order, previous_key, previous_order) = match params.metric {
+    // The previous board is ranked by the same rule as this one, so a row
+    // that was on it has a place to have climbed from.
+    let (order, on_previous, previous_order) = match params.metric {
         Metric::Stars => (
             "stars DESC, repo ASC",
-            "previous_stars",
+            "previous_stars IS NOT NULL",
             "previous_stars DESC, repo ASC",
         ),
         Metric::Velocity => (
             "gained DESC, stars DESC, repo ASC",
-            "previous_gained",
+            "COALESCE(previous_gained, 0) > 0",
             "previous_gained DESC, previous_stars DESC, repo ASC",
         ),
     };
     format!(
         "WITH board AS ({board}), ranked AS (\
              SELECT board.*, ROW_NUMBER() OVER (ORDER BY {order}) AS rank, \
-                    CASE WHEN {previous_key} IS NOT NULL THEN ROW_NUMBER() OVER (\
-                        PARTITION BY {previous_key} IS NULL ORDER BY {previous_order}\
+                    CASE WHEN {on_previous} THEN ROW_NUMBER() OVER (\
+                        PARTITION BY {on_previous} ORDER BY {previous_order}\
                     ) END AS previous_rank \
              FROM board\
          ) \
-         SELECT r.rank, r.repo, r.stars, r.gained, r.previous_rank, r.language, r.spark, \
-                g.rank AS github_rank \
+         SELECT r.rank, r.repo, r.stars, r.gained, r.previous_rank, r.stars_through, \
+                r.language, r.spark, g.rank AS github_rank \
          FROM ranked r LEFT JOIN repo_github_ranks g ON g.repo = r.repo \
          ORDER BY r.rank LIMIT $5 OFFSET $4",
         board = board_sql(params),
@@ -303,27 +339,33 @@ async fn load_board(db: &Db, params: &Params) -> Result<Board, ApiError> {
         .bind(params.per)
         .fetch_all(&db.pool)
         .await?;
-    let repos = rows
-        .into_iter()
-        .map(|row| {
-            Ok(BoardRow {
-                rank: row.try_get("rank")?,
-                repo: row.try_get("repo")?,
-                stars: row.try_get("stars")?,
-                velocity: row.try_get("gained")?,
-                previous_rank: row.try_get("previous_rank")?,
-                github_rank: row.try_get("github_rank")?,
-                language: row.try_get("language")?,
-                spark: row.try_get("spark")?,
-            })
-        })
-        .collect::<Result<Vec<_>, sqlx::Error>>()?;
-
     let state: Option<(DateTime<Utc>, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
         "SELECT computed_at, as_of, previous_as_of FROM leaderboard_snapshot_state WHERE id",
     )
     .fetch_optional(&db.pool)
     .await?;
+    let previous_board = state.is_some_and(|(_, _, previous)| previous.is_some());
+    let repos = rows
+        .into_iter()
+        .map(|row| {
+            let rank: i64 = row.try_get("rank")?;
+            let velocity: Option<i64> = row.try_get("gained")?;
+            let (rise, new) = movement(rank, row.try_get("previous_rank")?, previous_board);
+            let github_rank: Option<i64> = row.try_get("github_rank")?;
+            Ok(BoardRow {
+                rank,
+                repo: row.try_get("repo")?,
+                stars: row.try_get("stars")?,
+                velocity,
+                rise,
+                new,
+                github_rank: github_rank.and_then(github_rank::shown_rank),
+                milestone: milestone(row.try_get("stars_through")?, velocity),
+                language: row.try_get("language")?,
+                spark: row.try_get("spark")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
     let languages = sqlx::query(
         "SELECT language, COUNT(*) AS repos FROM leaderboard_entries \
          WHERE language IS NOT NULL GROUP BY language \
@@ -532,12 +574,35 @@ mod tests {
     fn velocity_boards_rank_measured_rows_by_their_window() {
         let params = Params::parse(&query(&[("metric", "velocity"), ("window", "365")])).unwrap();
         let sql = page_sql(&params);
-        assert!(sql.contains("AND e.gained_365 IS NOT NULL"));
+        assert!(sql.contains("AND e.gained_365 > 0"));
         assert!(sql.contains("ORDER BY gained DESC, stars DESC, repo ASC"));
         assert!(sql.contains("p.gained_365 AS previous_gained"));
         let stars = page_sql(&Params::parse(&LeaderboardQuery::default()).unwrap());
-        assert!(!stars.contains("AND e.gained_7 IS NOT NULL"));
+        assert!(!stars.contains("AND e.gained_7 > 0"));
         assert!(stars.contains("ORDER BY stars DESC, repo ASC"));
+    }
+
+    #[test]
+    fn movement_is_only_ever_a_rise_or_a_new_entry() {
+        assert_eq!(movement(2, Some(5), true), (Some(3), false));
+        assert_eq!(movement(5, Some(5), true), (None, false), "held its place");
+        assert_eq!(
+            movement(7, Some(5), true),
+            (None, false),
+            "a drop is not shown"
+        );
+        assert_eq!(movement(7, None, true), (None, true));
+        assert_eq!(movement(7, None, false), (None, false), "no previous board");
+    }
+
+    #[test]
+    fn a_milestone_is_the_largest_round_count_crossed_in_the_window() {
+        assert_eq!(milestone(Some(100_400), Some(900)), Some(100_000));
+        assert_eq!(milestone(Some(100_000), Some(1)), Some(100_000));
+        assert_eq!(milestone(Some(99_999), Some(5_000)), None);
+        assert_eq!(milestone(Some(260_000), Some(200_000)), Some(250_000));
+        assert_eq!(milestone(Some(5_100), Some(50)), None);
+        assert_eq!(milestone(None, Some(5)), None);
     }
 
     /// Ranks and movement over a real snapshot, filtered by language, inside a
@@ -564,8 +629,9 @@ mod tests {
         ] {
             sqlx::query(
                 "INSERT INTO leaderboard_entries \
-                    (repo, stars, language, gained_1, gained_7, gained_30, gained_365, spark) \
-                 VALUES ($1, $2, $3, $4, $4, $4, $4, ARRAY[$4::int])",
+                    (repo, stars, language, gained_1, gained_7, gained_30, gained_365, \
+                     stars_through, spark) \
+                 VALUES ($1, $2, $3, $4, $4, $4, $4, $2, ARRAY[$4::int])",
             )
             .bind(repo)
             .bind(stars as i64)

@@ -130,6 +130,7 @@ const SNAPSHOT_SQL: &str = "WITH eligible AS MATERIALIZED (\
          WHERE e.measured\
      ), gains AS (\
          SELECT repo, \
+                MAX(stars_through) FILTER (WHERE days_back = 0) AS stars_through, \
                 MAX(stars_through) FILTER (WHERE days_back = 0) \
                   - MAX(stars_through) FILTER (WHERE days_back = 1) AS gained_1, \
                 MAX(stars_through) FILTER (WHERE days_back = 0) \
@@ -149,9 +150,10 @@ const SNAPSHOT_SQL: &str = "WITH eligible AS MATERIALIZED (\
          GROUP BY e.repo\
      ) \
      INSERT INTO leaderboard_entries \
-         (repo, stars, language, created_at, gained_1, gained_7, gained_30, gained_365, spark) \
+         (repo, stars, language, created_at, gained_1, gained_7, gained_30, gained_365, \
+          stars_through, spark) \
      SELECT e.repo, e.stars, e.language, e.created_at, \
-            g.gained_1, g.gained_7, g.gained_30, g.gained_365, s.spark \
+            g.gained_1, g.gained_7, g.gained_30, g.gained_365, g.stars_through, s.spark \
      FROM eligible e \
      LEFT JOIN gains g ON g.repo = e.repo \
      LEFT JOIN spark s ON s.repo = e.repo";
@@ -356,8 +358,8 @@ mod tests {
         build(&mut tx, Some(as_of)).await.unwrap();
 
         let row = sqlx::query(
-            "SELECT gained_1, gained_7, gained_30, gained_365, spark FROM leaderboard_entries \
-             WHERE repo = $1",
+            "SELECT gained_1, gained_7, gained_30, gained_365, stars_through, spark \
+             FROM leaderboard_entries WHERE repo = $1",
         )
         .bind(format!("{prefix}measured"))
         .fetch_one(&mut *tx)
@@ -370,6 +372,11 @@ mod tests {
             row.get("gained_365"),
         ];
         assert_eq!(gains, [7, 12, 12, 112]);
+        assert_eq!(
+            row.get::<i64, _>("stars_through"),
+            112,
+            "Dec 11 is not counted"
+        );
         let spark: Vec<i32> = row.get("spark");
         assert_eq!(spark.len(), SPARK_DAYS as usize);
         assert_eq!(spark[spark.len() - 1], 7, "the spark ends on as_of");

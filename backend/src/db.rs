@@ -400,20 +400,22 @@ CREATE INDEX IF NOT EXISTS idx_repos_history_star_count
 -- transaction, so readers see one complete snapshot or the next, never a mix.
 --
 -- `gained_*` are stars on the calendar dates ending at the snapshot's `as_of`
--- date, and `spark` is the stars on each of the 30 dates ending there, oldest
--- first. A series that does not reach `as_of` has none of them: NULL means
--- "not measured", never zero, and the CHECK keeps the five in step.
+-- date, `stars_through` is the series' total through that date, and `spark` is
+-- the stars on each of the 30 dates ending there, oldest first. A series that
+-- does not reach `as_of` has none of them: NULL means "not measured", never
+-- zero, and the CHECK keeps the six in step.
 CREATE TABLE IF NOT EXISTS leaderboard_entries (
-    repo        TEXT PRIMARY KEY NOT NULL,
-    stars       BIGINT NOT NULL,
-    language    TEXT,
-    created_at  TIMESTAMPTZ,
-    gained_1    BIGINT,
-    gained_7    BIGINT,
-    gained_30   BIGINT,
-    gained_365  BIGINT,
-    spark       INTEGER[],
-    CHECK (num_nulls(gained_1, gained_7, gained_30, gained_365, spark) IN (0, 5))
+    repo          TEXT PRIMARY KEY NOT NULL,
+    stars         BIGINT NOT NULL,
+    language      TEXT,
+    created_at    TIMESTAMPTZ,
+    gained_1      BIGINT,
+    gained_7      BIGINT,
+    gained_30     BIGINT,
+    gained_365    BIGINT,
+    stars_through BIGINT,
+    spark         INTEGER[],
+    CHECK (num_nulls(gained_1, gained_7, gained_30, gained_365, stars_through, spark) IN (0, 6))
 );
 -- The snapshot before the last time `as_of` advanced, kept for rank movement.
 CREATE TABLE IF NOT EXISTS leaderboard_previous (
@@ -2082,17 +2084,17 @@ mod tests {
 
         let measured = sqlx::query(
             "INSERT INTO leaderboard_entries \
-                (repo, stars, gained_1, gained_7, gained_30, gained_365, spark) \
-             VALUES ('schema-test/measured', 10, 1, 2, 3, 4, ARRAY[1,2]), \
-                    ('schema-test/unmeasured', 10, NULL, NULL, NULL, NULL, NULL)",
+                (repo, stars, gained_1, gained_7, gained_30, gained_365, stars_through, spark) \
+             VALUES ('schema-test/measured', 10, 1, 2, 3, 4, 10, ARRAY[1,2]), \
+                    ('schema-test/unmeasured', 10, NULL, NULL, NULL, NULL, NULL, NULL)",
         )
         .execute(&mut *tx)
         .await;
         assert!(measured.is_ok(), "all-or-none rows are accepted");
 
         for statement in [
-            "INSERT INTO leaderboard_entries (repo, stars, gained_1, gained_7, gained_30, gained_365, spark) \
-             VALUES ('schema-test/partial', 10, NULL, 2, 3, 4, ARRAY[1])",
+            "INSERT INTO leaderboard_entries (repo, stars, gained_1, gained_7, gained_30, gained_365, stars_through, spark) \
+             VALUES ('schema-test/partial', 10, NULL, 2, 3, 4, 10, ARRAY[1])",
             "INSERT INTO repo_github_ranks (repo, stars, rank, checked_at) \
              VALUES ('schema-test/zero', 10, 0, NOW())",
             "INSERT INTO github_star_tiers (min_stars, repos, checked_at) VALUES (0, 5, NOW())",

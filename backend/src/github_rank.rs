@@ -29,6 +29,16 @@ use crate::github_search::{SearchClient, SearchError};
 /// The star counts a tier starts at.
 pub const TIER_THRESHOLDS: [i64; 6] = [10, 100, 1_000, 10_000, 50_000, 100_000];
 
+/// The deepest rank a display surface prints. gitdebt never shows a figure
+/// that can only read against a repository, and a rank in the millions is one;
+/// surfaces leave it out rather than print it. `rank.json` still returns it.
+pub const SHOWN_RANK_MAX: i64 = 100_000;
+
+/// A rank fit to print, or `None` when it is past [`SHOWN_RANK_MAX`].
+pub fn shown_rank(rank: i64) -> Option<i64> {
+    (1..=SHOWN_RANK_MAX).contains(&rank).then_some(rank)
+}
+
 /// Searches one leader may spend each minute, below GitHub's 30 so another
 /// reader of the same token's search bucket still has room.
 const SEARCHES_PER_MINUTE: u64 = 12;
@@ -258,6 +268,14 @@ mod tests {
         // A day of budget re-checks every tracked repository with room to
         // spare: 17,280 searches against roughly 11,400 repositories.
         const { assert!(SEARCHES_PER_MINUTE * 60 * 24 > 15_000) };
+    }
+
+    #[test]
+    fn only_a_rank_a_repository_would_show_is_shown() {
+        assert_eq!(shown_rank(1), Some(1));
+        assert_eq!(shown_rank(SHOWN_RANK_MAX), Some(SHOWN_RANK_MAX));
+        assert_eq!(shown_rank(SHOWN_RANK_MAX + 1), None);
+        assert_eq!(shown_rank(0), None);
     }
 
     #[test]

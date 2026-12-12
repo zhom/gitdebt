@@ -440,6 +440,7 @@ async fn warm_authenticated_account(
             state.analyzer.cache.db(),
             repo,
             repo_analysis::WARM_PRIORITY,
+            crate::queue::Demand::Background,
         )
         .await
         {

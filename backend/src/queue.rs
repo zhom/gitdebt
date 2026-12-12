@@ -68,6 +68,19 @@ pub struct RepoQueueStatus {
     pub restricted: bool,
 }
 
+/// Who is asking for a star-history read, which decides where it lands in
+/// [`CLAIM_ORDER`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Demand {
+    /// A request that came from someone looking at the repository now: a
+    /// report view, a poll, an embed impression, an extension ping. Moves the
+    /// job's `wanted_at` to now.
+    Live,
+    /// Speculative or housekeeping work nobody is waiting on. Never moves
+    /// `wanted_at`, so it can never outrank a live request.
+    Background,
+}
+
 /// Enqueue a repo for a star-history fetch at the given priority.
 ///
 /// Dedup: if a row already exists and is `in_progress`, it's left alone
@@ -77,21 +90,22 @@ pub struct RepoQueueStatus {
 /// or finished and the row was deleted) gets a fresh `pending` row.
 ///
 /// `priority` is the caller's popularity snapshot (typically the repo's
-/// `view_count`); higher drains first.
+/// `view_count`); higher drains first among jobs of the same kind (see
+/// [`CLAIM_ORDER`]).
 ///
 /// A repository whose GitHub star history was read within
 /// [`crate::analyzer::STARGAZER_REFRESH_TTL`] is not enqueued at all: some
 /// callers (sign-in warm-up, the metadata backfill) offer repositories without
 /// checking freshness first, and re-reading a history that cannot have moved
 /// would spend budget for nothing.
-pub async fn enqueue(db: &Db, repo: &str, priority: i64) -> Result<()> {
+pub async fn enqueue(db: &Db, repo: &str, priority: i64, demand: Demand) -> Result<()> {
     let now = Utc::now();
     // A `dead` row is reserved for a confirmed permanent condition (a 404
     // tombstone, or a private repository parked restricted). Transient
     // failures stay pending with a durable `next_attempt_at`.
     sqlx::query(
-        "INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at) \
-         SELECT $1, 'pending', $2, $3 \
+        "INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at, wanted_at) \
+         SELECT $1, 'pending', $2, $3, CASE WHEN $5 THEN $3 ELSE '-infinity'::TIMESTAMPTZ END \
          WHERE NOT EXISTS ( \
              SELECT 1 FROM repos \
              WHERE repo = $1 AND history_complete = TRUE \
@@ -101,6 +115,7 @@ pub async fn enqueue(db: &Db, repo: &str, priority: i64) -> Result<()> {
          ) \
          ON CONFLICT (repo) DO UPDATE SET \
             priority = GREATEST(star_fetch_queue.priority, EXCLUDED.priority), \
+            wanted_at = GREATEST(star_fetch_queue.wanted_at, EXCLUDED.wanted_at), \
             status = CASE WHEN star_fetch_queue.status IN ('in_progress', 'dead') \
                           THEN star_fetch_queue.status ELSE 'pending' END",
     )
@@ -108,9 +123,86 @@ pub async fn enqueue(db: &Db, repo: &str, priority: i64) -> Result<()> {
     .bind(priority)
     .bind(now)
     .bind(now - crate::analyzer::STARGAZER_REFRESH_TTL)
+    .bind(demand == Demand::Live)
     .execute(&db.pool)
     .await?;
     Ok(())
+}
+
+/// Record that someone is still waiting on `repo`, without enqueuing it.
+/// Progress polls call this so the job they watch keeps its place at the
+/// front of [`CLAIM_ORDER`]. Writes at most once every ten seconds per row.
+pub async fn touch_wanted(db: &Db, repo: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE star_fetch_queue SET wanted_at = NOW() \
+         WHERE repo = $1 AND status = 'pending' \
+           AND wanted_at < NOW() - INTERVAL '10 seconds'",
+    )
+    .bind(repo)
+    .execute(&db.pool)
+    .await?;
+    Ok(())
+}
+
+/// How recently a job must have been asked for to count as watched.
+///
+/// Progress polls move `wanted_at` every ten seconds at most, so a person
+/// with the page open stays inside this window and one who left drops out of
+/// it within a couple of minutes.
+const WATCHED_WITHIN: &str = "INTERVAL '2 minutes'";
+
+/// Sort key of a claimable job, as SQL over a queue alias and a `repos`
+/// alias, highest first. In order:
+///
+///  1. Watched cold jobs: no published history, asked for within
+///     [`WATCHED_WITHIN`]. A person is looking at an empty page.
+///  2. Other cold jobs. Somebody asked, nobody is watching now.
+///  3. `priority`: the requester's band (signed-in, warm-up, visitor) and
+///     popularity inside it.
+///  4. `wanted_at`: the most recently wanted first, so the person who asked a
+///     second ago is not queued behind a crawler that asked an hour ago and
+///     left.
+///
+/// A refresh of a history that is already published is never urgent: its
+/// readers already see the last read. That is why kind outranks priority.
+fn claim_key(queue: &str, repos: &str) -> [String; 4] {
+    let cold = format!("NOT COALESCE({repos}.history_complete, FALSE)");
+    [
+        format!("({cold} AND {queue}.wanted_at > NOW() - {WATCHED_WITHIN})"),
+        cold,
+        format!("{queue}.priority"),
+        format!("{queue}.wanted_at"),
+    ]
+}
+
+/// `ORDER BY` for claiming, over `q` (queue) and `r` (repos). FIFO breaks the
+/// remaining ties.
+fn claim_order() -> String {
+    let key = claim_key("q", "r")
+        .map(|part| format!("{part} DESC"))
+        .join(", ");
+    format!("{key}, q.enqueued_at")
+}
+
+const CLAIMABLE: &str = "((q.status = 'pending' AND q.next_attempt_at <= NOW()) \
+     OR (q.status = 'in_progress' AND q.claimed_at < NOW() - INTERVAL '15 minutes'))";
+
+/// Rank of repository `$1`'s pending job among the jobs a worker can claim
+/// right now, in claim order, as a scalar subquery: 1 means next. NULL when
+/// `$1` has no pending job. Built from the same key as the claim itself, so
+/// the position a page reports is the order the workers really follow.
+pub(crate) fn position_sql() -> String {
+    format!(
+        "(SELECT COUNT(*)::BIGINT + 1 \
+          FROM star_fetch_queue q LEFT JOIN repos r ON r.repo = q.repo, \
+               (SELECT {mine} FROM star_fetch_queue mq \
+                LEFT JOIN repos mr ON mr.repo = mq.repo \
+                WHERE mq.repo = $1 AND mq.status = 'pending') AS mine(w, c, p, t) \
+          WHERE q.status = 'pending' AND q.next_attempt_at <= NOW() AND q.repo <> $1 \
+            AND ({ahead}) > (mine.w, mine.c, mine.p, mine.t))",
+        mine = claim_key("mq", "mr").join(", "),
+        ahead = claim_key("q", "r").join(", "),
+    )
 }
 
 /// Set-based deployment bootstrap for a trusted, already-validated list of
@@ -137,8 +229,8 @@ pub async fn enqueue_cold_or_stale_many(db: &Db, repos: &[String], priority: i64
                     OR cached.stargazers_fetched_at < NOW() - INTERVAL '6 hours' \
                 )) \
          ) \
-         INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at) \
-         SELECT repo, 'pending', $2, NOW() FROM eligible \
+         INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at, wanted_at) \
+         SELECT repo, 'pending', $2, NOW(), '-infinity'::TIMESTAMPTZ FROM eligible \
          ON CONFLICT (repo) DO UPDATE SET \
             priority = GREATEST(star_fetch_queue.priority, EXCLUDED.priority) \
          WHERE star_fetch_queue.status = 'pending' \
@@ -184,8 +276,8 @@ const STAR_HISTORY_SWEEP_SQL: &str = "WITH eligible AS ( \
                   view_count DESC, stargazers_fetched_at NULLS FIRST, repo \
          LIMIT $1 \
      ) \
-     INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at) \
-     SELECT repo, 'pending', 0, NOW() FROM eligible \
+     INSERT INTO star_fetch_queue (repo, status, priority, enqueued_at, wanted_at) \
+     SELECT repo, 'pending', 0, NOW(), '-infinity'::TIMESTAMPTZ FROM eligible \
      ON CONFLICT (repo) DO NOTHING \
      RETURNING repo";
 
@@ -318,27 +410,33 @@ pub async fn reset_inflight_on_startup(db: &Db) -> Result<u64> {
     Ok(res.rows_affected())
 }
 
-/// Atomically claim the highest-priority pending job for `worker_id`.
+/// Atomically claim the next job in [`claim_key`] order for `worker_id`.
 /// `FOR UPDATE SKIP LOCKED` lets multiple workers claim distinct rows
-/// without blocking each other. Ordered popularity-first then FIFO.
-pub async fn claim_one(db: &Db, worker_id: &str) -> Result<Option<Job>> {
+/// without blocking each other. With `cold_only`, refreshes of published
+/// histories are skipped: the worker keeps the last of its budget for
+/// repositories that have no history at all.
+pub async fn claim_one(db: &Db, worker_id: &str, cold_only: bool) -> Result<Option<Job>> {
     let now = Utc::now();
-    let row = sqlx::query(
+    let sql = format!(
         "UPDATE star_fetch_queue \
          SET status = 'in_progress', worker_id = $1, claimed_at = $2 \
          WHERE repo = ( \
-            SELECT repo FROM star_fetch_queue \
-            WHERE (status = 'pending' AND next_attempt_at <= NOW()) \
-               OR (status = 'in_progress' AND claimed_at < NOW() - INTERVAL '15 minutes') \
-            ORDER BY priority DESC, enqueued_at \
-            FOR UPDATE SKIP LOCKED LIMIT 1 \
+            SELECT q.repo FROM star_fetch_queue q \
+            LEFT JOIN repos r ON r.repo = q.repo \
+            WHERE {CLAIMABLE} \
+              AND (NOT $3 OR NOT COALESCE(r.history_complete, FALSE)) \
+            ORDER BY {order} \
+            FOR UPDATE OF q SKIP LOCKED LIMIT 1 \
          ) \
          RETURNING repo, partial, next_page",
-    )
-    .bind(worker_id)
-    .bind(now)
-    .fetch_optional(&db.pool)
-    .await?;
+        order = claim_order(),
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(worker_id)
+        .bind(now)
+        .bind(cold_only)
+        .fetch_optional(&db.pool)
+        .await?;
     Ok(row.map(|r| Job {
         repo: r.try_get::<String, _>("repo").unwrap_or_default(),
         partial: r.try_get::<bool, _>("partial").unwrap_or(false),
@@ -735,8 +833,8 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        enqueue(&db, &fresh, 1).await.unwrap();
-        enqueue(&db, &frozen, 1).await.unwrap();
+        enqueue(&db, &fresh, 1, Demand::Background).await.unwrap();
+        enqueue(&db, &frozen, 1, Demand::Background).await.unwrap();
         let offered: Vec<String> =
             sqlx::query_scalar("SELECT repo FROM star_fetch_queue WHERE repo = ANY($1)")
                 .bind(&all[..])
@@ -744,6 +842,110 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(offered, vec![frozen.clone()]);
+
+        clear_migration_fixture(&db, &all).await;
+    }
+
+    /// A person waiting on a repository with no history is served before
+    /// everything else, then other cold repositories, and refreshes of
+    /// published histories last, whatever their priority. The reported
+    /// position follows the same order, and a worker short of budget takes
+    /// cold work only.
+    #[tokio::test]
+    async fn claim_order_serves_watched_cold_repos_first() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let prefix = format!("gitdebt-claim-order-{}", std::process::id());
+        let watched = format!("{prefix}/watched");
+        let unwatched = format!("{prefix}/unwatched");
+        let refresh = format!("{prefix}/refresh");
+        let all = vec![watched.clone(), unwatched.clone(), refresh.clone()];
+        clear_migration_fixture(&db, &all).await;
+
+        // A published history, stale, with a large popularity bonus.
+        sqlx::query(
+            "INSERT INTO repos (repo, history_complete, history_source, \
+                stargazers_fetched_at, metadata_fetched_at) \
+             VALUES ($1, TRUE, 'github_history', NOW() - INTERVAL '2 days', NOW())",
+        )
+        .bind(&refresh)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        enqueue(&db, &refresh, 9_000_000, Demand::Live)
+            .await
+            .unwrap();
+        // Cold, asked for by background work an hour ago.
+        enqueue(&db, &unwatched, 5_000, Demand::Background)
+            .await
+            .unwrap();
+        // Cold, and somebody is looking at it now.
+        enqueue(&db, &watched, 0, Demand::Live).await.unwrap();
+
+        let position = |repo: String| {
+            let db = db.clone();
+            async move {
+                let sql = format!("SELECT {}", position_sql());
+                sqlx::query_scalar::<_, Option<i64>>(sqlx::AssertSqlSafe(sql))
+                    .bind(repo)
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        let watched_at = position(watched.clone()).await;
+        let unwatched_at = position(unwatched.clone()).await;
+        let refresh_at = position(refresh.clone()).await;
+        assert!(watched_at < unwatched_at, "{watched_at} < {unwatched_at}");
+        assert!(unwatched_at < refresh_at, "{unwatched_at} < {refresh_at}");
+
+        // A poll keeps the watched job in front without enqueuing anything.
+        touch_wanted(&db, &watched).await.unwrap();
+
+        // Other tests share this database, and their cold rows may sit ahead
+        // of these. Hold every foreign claim until the end so the loops end,
+        // then hand them back.
+        let mut foreign = Vec::new();
+        let mut cold = Vec::new();
+        while cold.len() < 2 {
+            let job = claim_one(&db, "order-test", true).await.unwrap().unwrap();
+            assert_ne!(
+                job.repo, refresh,
+                "a refresh is never claimed short of budget"
+            );
+            if all.contains(&job.repo) {
+                cold.push(job.repo);
+            } else {
+                foreign.push(job.repo);
+            }
+        }
+        assert_eq!(cold, vec![watched.clone(), unwatched.clone()]);
+        while let Some(job) = claim_one(&db, "order-test", true).await.unwrap() {
+            assert_ne!(
+                job.repo, refresh,
+                "a refresh is never claimed short of budget"
+            );
+            foreign.push(job.repo);
+        }
+        let refreshed = loop {
+            let job = claim_one(&db, "order-test", false).await.unwrap().unwrap();
+            if job.repo == refresh {
+                break job.repo;
+            }
+            foreign.push(job.repo);
+        };
+        assert_eq!(refreshed, refresh);
+        sqlx::query(
+            "UPDATE star_fetch_queue SET status = 'pending', worker_id = NULL, claimed_at = NULL \
+             WHERE repo = ANY($1)",
+        )
+        .bind(&foreign)
+        .execute(&db.pool)
+        .await
+        .unwrap();
 
         clear_migration_fixture(&db, &all).await;
     }

@@ -68,6 +68,7 @@ const jsonLd = {
   url: `${(Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "")}/terms`,
   description,
 };
+import { CONTACT_EMAIL } from "@/lib/contact";
 ---
 
 <Sheet
@@ -133,10 +134,13 @@ const jsonLd = {
     <div class="mx-auto w-full max-w-6xl px-6 py-16">
       <h2 class={HEADING}>Contact</h2>
       <p class:list={["mt-4", BODY, MEASURE]}>
-        Questions about these terms? Open a <a
+        Questions about these terms? Email <a
+          href={`mailto:${CONTACT_EMAIL}`}
+          class={PROSE_LINK}>{CONTACT_EMAIL}</a
+        > or open a <a
           href="https://github.com/zhom/gitdebt/issues"
           class={PROSE_LINK}>GitHub issue</a
-        > without including private information.
+        >. Do not put private information in a public issue.
       </p>
     </div>
   </section>

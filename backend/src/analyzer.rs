@@ -72,13 +72,17 @@ pub fn repo_key(owner: &str, repo: &str) -> String {
     )
 }
 
-const STAR_MILESTONES: [u32; 4] = [100, 1_000, 10_000, 100_000];
+const STAR_MILESTONES: [u32; 4] = crate::milestone_speed::MILESTONES;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StarMilestone {
     pub stars: u32,
     pub reached_at: Option<NaiveDate>,
     pub days_from_creation: Option<u32>,
+    /// How this climb compares with every tracked repository that reached
+    /// the same milestone, present only when it is favourable
+    /// ([`crate::milestone_speed`]).
+    pub faster_than: Option<crate::milestone_speed::FasterThan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -104,6 +108,8 @@ pub struct StarHistoryInsights {
     /// Present only while stars are arriving; see
     /// [`crate::star_insights::next_milestone`].
     pub next_milestone: Option<crate::star_insights::NextMilestone>,
+    /// Hacker News stories that linked the repository, most points first.
+    pub moments: Vec<crate::star_insights::MomentRecord>,
 }
 
 /// Pure milestone and growth-record derivation over a complete cumulative
@@ -112,6 +118,7 @@ pub struct StarHistoryInsights {
 pub fn derive_star_history_insights(
     created_at: Option<DateTime<Utc>>,
     points: &[Point],
+    moments: &[crate::moments::Moment],
     today: NaiveDate,
 ) -> StarHistoryInsights {
     let mut cumulative_by_day: BTreeMap<NaiveDate, u32> = BTreeMap::new();
@@ -136,6 +143,7 @@ pub fn derive_star_history_insights(
                 stars: threshold,
                 reached_at,
                 days_from_creation,
+                faster_than: None,
             }
         })
         .collect();
@@ -160,6 +168,7 @@ pub fn derive_star_history_insights(
         longest_streak: crate::star_insights::longest_streak(&daily),
         best_year: crate::star_insights::best_year(&daily),
         next_milestone: crate::star_insights::next_milestone(&daily, total, today),
+        moments: crate::star_insights::moment_records(&daily, moments),
     }
 }
 
@@ -402,9 +411,28 @@ async fn analyze_repo_with_enqueue(
         .as_ref()
         .filter(|_| public)
         .and_then(|s| s.created_at);
-    let star_history_insights = cached
-        .as_deref()
-        .map(|points| derive_star_history_insights(created_at, points, Utc::now().date_naive()));
+    let speeds = crate::milestone_speed::current(ctx.cache.db());
+    let moments = match &cached {
+        Some(_) => crate::moments::get(ctx.cache.db(), &repo_full)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(repo = %repo_full, %error, "moments read failed");
+                Vec::new()
+            }),
+        None => Vec::new(),
+    };
+    let star_history_insights = cached.as_deref().map(|points| {
+        let mut insights =
+            derive_star_history_insights(created_at, points, &moments, Utc::now().date_naive());
+        if let Some(speeds) = &speeds {
+            for milestone in &mut insights.milestones {
+                milestone.faster_than = milestone
+                    .days_from_creation
+                    .and_then(|days| speeds.faster_than(milestone.stars, days));
+            }
+        }
+        insights
+    });
 
     Ok(AnalysisResult {
         repo: repo_full,
@@ -746,6 +774,7 @@ mod tests {
                     at: Utc.timestamp_opt(1_614_556_800, 0).unwrap(),
                     stars: 10,
                 }],
+                &[],
                 test_today(),
             )),
             history: vec![Point {
@@ -848,7 +877,7 @@ mod tests {
             history_status: "queued",
             history_unavailable: false,
             not_found: false,
-            star_history_insights: Some(derive_star_history_insights(None, &[], test_today())),
+            star_history_insights: Some(derive_star_history_insights(None, &[], &[], test_today())),
             history: vec![],
         };
         let v: serde_json::Value = serde_json::to_value(&result).unwrap();
@@ -919,7 +948,7 @@ mod tests {
             history_status: "queued",
             history_unavailable: false,
             not_found: false,
-            star_history_insights: Some(derive_star_history_insights(None, &[], test_today())),
+            star_history_insights: Some(derive_star_history_insights(None, &[], &[], test_today())),
             history: vec![],
         };
         let v: serde_json::Value = serde_json::to_value(&result).unwrap();
@@ -936,7 +965,7 @@ mod tests {
                 stars,
             })
             .collect::<Vec<_>>();
-        let insights = derive_star_history_insights(Some(created), &points, test_today());
+        let insights = derive_star_history_insights(Some(created), &points, &[], test_today());
         assert_eq!(
             insights
                 .milestones
@@ -993,7 +1022,7 @@ mod tests {
                 stars: 175,
             },
         ];
-        let insights = derive_star_history_insights(None, &points, test_today());
+        let insights = derive_star_history_insights(None, &points, &[], test_today());
         let day = insights.largest_day.unwrap();
         assert_eq!(day.stars_gained, 100);
         assert_eq!(day.from, at(8).date_naive());
@@ -1031,6 +1060,7 @@ mod tests {
                     stars: 80,
                 },
             ],
+            &[],
             test_today(),
         );
         assert_eq!(

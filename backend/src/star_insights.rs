@@ -51,6 +51,53 @@ pub struct NextMilestone {
     pub stars_last_90_days: u64,
 }
 
+/// A story that linked the repository, with the stars that arrived around it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MomentRecord {
+    pub source: &'static str,
+    pub title: String,
+    pub url: String,
+    pub points: i64,
+    pub comments: i64,
+    pub posted_on: NaiveDate,
+    /// Stars on the day of the story and the [`MOMENT_TAIL_DAYS`] after it.
+    pub stars_gained: u64,
+}
+
+/// Days after a story whose stars still count toward it.
+pub const MOMENT_TAIL_DAYS: u64 = 2;
+
+/// Stories, each with the stars its day and the next [`MOMENT_TAIL_DAYS`]
+/// brought, in the order given. A story before the series begins keeps a
+/// count of zero rather than being dropped: the link is still a fact.
+pub fn moment_records(
+    daily: &[(NaiveDate, u64)],
+    moments: &[crate::moments::Moment],
+) -> Vec<MomentRecord> {
+    moments
+        .iter()
+        .map(|moment| {
+            let posted_on = moment.posted_at.date_naive();
+            let until = posted_on
+                .checked_add_days(Days::new(MOMENT_TAIL_DAYS))
+                .unwrap_or(posted_on);
+            MomentRecord {
+                source: "hacker_news",
+                title: moment.title.clone(),
+                url: moment.url.clone(),
+                points: moment.points,
+                comments: moment.comments,
+                posted_on,
+                stars_gained: daily
+                    .iter()
+                    .filter(|(day, _)| *day >= posted_on && *day <= until)
+                    .map(|(_, gained)| *gained)
+                    .sum(),
+            }
+        })
+        .collect()
+}
+
 /// Days that brought at least one star.
 pub fn days_with_stars(daily: &[(NaiveDate, u64)]) -> u32 {
     let days = daily.iter().filter(|(_, stars)| *stars > 0).count();
@@ -187,6 +234,29 @@ mod tests {
         // A single starred day is not a streak worth stating.
         assert_eq!(longest_streak(&[(d("2026-01-01"), 9)]), None);
         assert_eq!(longest_streak(&[]), None);
+    }
+
+    #[test]
+    fn a_moment_counts_its_day_and_the_two_after() {
+        let daily = vec![
+            (d("2026-03-01"), 5),
+            (d("2026-03-02"), 40),
+            (d("2026-03-03"), 30),
+            (d("2026-03-04"), 20),
+            (d("2026-03-05"), 9),
+        ];
+        let story = crate::moments::Moment {
+            external_id: "1".into(),
+            title: "Show HN".into(),
+            url: "https://github.com/o/r".into(),
+            points: 300,
+            comments: 80,
+            posted_at: chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 3, 2, 15, 0, 0)
+                .unwrap(),
+        };
+        let records = moment_records(&daily, &[story]);
+        assert_eq!(records[0].posted_on, d("2026-03-02"));
+        assert_eq!(records[0].stars_gained, 90);
     }
 
     #[test]

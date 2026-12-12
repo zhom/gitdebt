@@ -105,31 +105,32 @@ function validDays(days: ComparisonDay[]): { at: number; value: number }[] {
     .sort((a, b) => a.at - b.at);
 }
 
-/** Sum an inclusive trailing window, anchored to the newest recorded day. */
+/**
+ * Sum an inclusive trailing window, anchored to the newest recorded day.
+ *
+ * It states the window alone, never its change against the window before:
+ * a comparison sheet states each repository's facts as they stand, and a
+ * negative delta beside a project's name is a claim that it is declining.
+ */
 export function trailingActivity(
   days: ComparisonDay[],
   windowDays: number,
-): { commits: number; activeDays: number; previousCommits: number } {
+): { commits: number; activeDays: number } {
   const rows = validDays(days);
   if (rows.length === 0 || windowDays <= 0) {
-    return { commits: 0, activeDays: 0, previousCommits: 0 };
+    return { commits: 0, activeDays: 0 };
   }
-  const dayMs = 86_400_000;
   const end = rows.at(-1)!.at;
-  const start = end - (windowDays - 1) * dayMs;
-  const previousStart = start - windowDays * dayMs;
+  const start = end - (windowDays - 1) * 86_400_000;
   let commits = 0;
   let activeDays = 0;
-  let previousCommits = 0;
   for (const row of rows) {
     if (row.at >= start && row.at <= end) {
       commits += row.value;
       if (row.value > 0) activeDays += 1;
-    } else if (row.at >= previousStart && row.at < start) {
-      previousCommits += row.value;
     }
   }
-  return { commits, activeDays, previousCommits };
+  return { commits, activeDays };
 }
 
 export function dominantLanguage(
@@ -224,6 +225,14 @@ function packageReach(usage: ComparisonUsage | null): {
     : null;
 }
 
+/** What happened to the markers in the trailing window, stated as a count
+ *  of markers added or resolved: never as a signed delta. */
+export function markerMovement(delta: number): string {
+  if (delta > 0) return `${delta.toLocaleString("en")} added in 90d`;
+  if (delta < 0) return `${(-delta).toLocaleString("en")} resolved in 90d`;
+  return "unchanged in 90d";
+}
+
 function todoSignal(days: ComparisonDay[]): {
   total: number;
   trailingDelta: number;
@@ -265,7 +274,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "Stars gained · trailing 90d",
-      description: "Change in the newest 90 days covered by each cached series.",
+      description: "Stars added in the newest 90 days covered by each cached series.",
       higherIsBetter: true,
       values: repos.map((repo) => {
         const value = starGain(repo.history, 90);
@@ -388,17 +397,10 @@ export function buildComparisonMetrics(
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
           const activity = trailingActivity(stats.commit_days, 90);
-          const trend =
-            activity.previousCommits > 0
-              ? activity.commits / activity.previousCommits - 1
-              : null;
           return {
             display: activity.commits.toLocaleString("en"),
             numeric: activity.commits,
-            note:
-              trend === null
-                ? `${activity.activeDays} active days`
-                : `${activity.activeDays} active days · ${trend >= 0 ? "+" : ""}${Math.round(trend * 100)}% vs prior`,
+            note: `${activity.activeDays} active days`,
           };
         }),
       ),
@@ -454,8 +456,8 @@ export function buildComparisonMetrics(
     },
     {
       group: "Change signals",
-      label: "Recent TODO/FIXME movement",
-      description: "Latest cumulative marker count and its change over the trailing 90 days.",
+      label: "TODO/FIXME markers",
+      description: "Latest marker count, with markers added or resolved over the trailing 90 days.",
       higherIsBetter: false,
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
@@ -464,7 +466,7 @@ export function buildComparisonMetrics(
             ? {
                 display: signal.total.toLocaleString("en"),
                 numeric: signal.total,
-                note: `${signal.trailingDelta >= 0 ? "+" : ""}${signal.trailingDelta} in 90d`,
+                note: markerMovement(signal.trailingDelta),
               }
             : { display: "No marker history", numeric: null };
         }),

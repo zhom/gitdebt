@@ -824,16 +824,19 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
                             stars: 100,
                             reached_at: Some(day(2016, 5, 11)),
                             days_from_creation: Some(44),
+                            faster_than: None,
                         },
                         StarMilestone {
                             stars: 1_000,
                             reached_at: Some(day(2017, 2, 2)),
                             days_from_creation: Some(311),
+                            faster_than: None,
                         },
                         StarMilestone {
                             stars: 100_000,
                             reached_at: None,
                             days_from_creation: None,
+                            faster_than: None,
                         },
                     ],
                     largest_day: Some(StarWindowRecord {
@@ -853,6 +856,7 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
                     longest_streak: None,
                     best_year: None,
                     next_milestone: None,
+                    moments: Vec::new(),
                 }),
             },
             health: ReportHealthSection::Measured(Box::new(ReportHealth {

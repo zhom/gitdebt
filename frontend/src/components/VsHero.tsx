@@ -1,3 +1,4 @@
+import { CountingFigure } from "@/components/CountingFigure";
 import { CAPTION, FIGURE, FIELD, TITLE } from "@/components/style-tokens";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +52,7 @@ function RepoReading({ summary }: { summary: RepoSummary }) {
       </p>
       <p className={cn(FIELD, "mt-4")}>Stars</p>
       <p className={cn(FIGURE, "mt-1.5 text-ink")}>
-        {summary.totalStars.toLocaleString()}
+        <CountingFigure value={summary.totalStars} />
       </p>
       <p className={cn(CAPTION, "mt-2")}>{since}</p>
     </li>

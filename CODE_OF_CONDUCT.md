@@ -1,47 +1,29 @@
 # Code of Conduct
 
-All participants of the gitdebt project (referred to as "the project") are
-expected to abide by this Code of Conduct, both online and during in-person
-events that are hosted and/or associated with the project.
+This Code of Conduct applies to each person in the gitdebt project: in issues, pull requests, commits, reviews and other project spaces, and at events about the project.
 
-## The Pledge
+## The pledge
 
-In the interest of fostering an open and welcoming environment, the
-maintainers pledge to make participation in the project and the community a
-harassment-free experience for everyone, regardless of age, body size,
-disability, ethnicity, gender identity and expression, level of experience,
-nationality, personal appearance, race, religion, or sexual identity and
-orientation.
+The maintainers make participation in the project free of harassment for each person. Age, body size, disability, ethnicity, gender identity and expression, level of experience, nationality, personal appearance, race, religion and sexual identity and orientation do not change this.
 
-## The Standards
+## The standards
 
-Examples of behavior that contributes to creating a positive environment
-include:
+Examples of good behavior:
 
-- Using welcoming and inclusive language
-- Being respectful of differing viewpoints and experiences
-- Gracefully accepting constructive criticism
+- Use welcoming and inclusive language.
+- Respect different viewpoints and experiences.
+- Accept constructive criticism calmly.
 
-Examples of unacceptable behavior by participants include:
+Examples of unacceptable behavior:
 
-- Trolling, insulting/derogatory comments, public or private harassment
-- Publishing others' private information, such as a physical or electronic
-  address, without explicit permission
-- Not being respectful to reasonable communication boundaries, such as 'leave
-  me alone,' 'go away,' or 'I'm not discussing this with you.'
-- Other conduct which you know could reasonably be considered inappropriate in
-  a professional setting.
+- Trolling, insults and personal attacks.
+- Harassment in public or in private.
+- Publishing the private information of other people, such as a home or email address, without their permission.
+- Ignoring a request to stop contact, such as "leave me alone" or "I do not want to discuss this with you".
+- Other behavior that is not correct in a professional setting.
 
 ## Enforcement
 
-Violations of the Code of Conduct may be reported privately to the maintainer
-([@zhom](https://github.com/zhom)) on GitHub, or through GitHub's own
-[report abuse](https://github.com/contact/report-abuse) tooling. All reports
-will be reviewed and investigated and will result in a response that is deemed
-necessary and appropriate to the circumstances. Further details of specific
-enforcement policies may be posted separately.
+Report a violation to contact@gitdebt.com, or with GitHub's [report abuse](https://github.com/contact/report-abuse) form. The maintainers examine each report and reply as the case requires.
 
-The maintainers hold the right and responsibility to remove comments or other
-contributions that are not aligned to this Code of Conduct, or to ban
-temporarily or permanently any members for other behaviors that are deemed
-inappropriate, threatening, offensive, or harmful.
+The maintainers can remove comments, commits, code and other contributions that do not obey this Code of Conduct. They can ban a person from the project for a period or permanently for behavior that is not correct, that threatens or that hurts.

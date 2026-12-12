@@ -1,122 +1,64 @@
 # Contributing to gitdebt
 
-Contributions are welcome! Please do not create PRs for the sake of being
-added to the contributors list. Reviewing PRs takes time, so please create PRs
-only if you believe your change will improve gitdebt for yourself and others.
-If you are thinking of making a significant change, please get in touch with
-the maintainer first by opening an issue.
+Contributions are welcome. Open a pull request only when the change makes gitdebt better for you and for other people. Do not open one only to be on the contributors list. For a large change, open an issue first and agree on the plan.
 
-## Before Starting
+## Before you start
 
-- Search existing issues and PRs related to your change
-- Confirm no other contributors are working on the same issue
-- Check that the change fits the project's goals (see the product boundary in
-  [`AGENTS.md`](AGENTS.md))
+- Search the open issues and pull requests.
+- Make sure that nobody else works on the same issue.
+- Make sure that the change obeys the [product rules](#product-rules).
 
-## License
+## Set up
 
-By contributing, you agree that your contributions are licensed under the
-project's [MIT license](LICENSE). You retain all rights to use your
-contributions elsewhere.
+Follow [Self-host and develop](README.md#self-host-and-develop) in the README. For the extension, read [extension/README.md](extension/README.md).
 
-## Development Setup
+## Checks
 
-Requirements:
-
-- Rust 1.100 (see `rust-toolchain.toml`)
-- Node.js 22.23.4+ (Astro 7.4 minimum)
-- pnpm
-- Docker
-- git
+Run the checks for each part that you change. CI runs all of them. A compiler, Clippy, Astro or lint warning fails the build.
 
 ```bash
-git checkout -b feature/my-feature-name
-
-# Database (Postgres + Redis in Docker)
-scripts/db.sh up
-
-# Backend API
-export DATABASE_URL=postgres://gitdebt:gitdebt@localhost:5432/gitdebt
-export GITHUB_TOKEN=ghp_...
-cargo run -p backend --bin gitdebt-api
-
-# Worker (second shell, same env) — drains ingestion and analysis queues;
-# without it, analyses stay pending forever
-cargo run -p backend --bin gitdebt-worker
-
-# Frontend (third shell)
-pnpm install --frozen-lockfile
-PUBLIC_API_BASE=http://localhost:8787 pnpm --filter gitdebt-frontend dev
-
-# Extension
-npm --prefix extension ci
-npm --prefix extension run start:firefox   # or start:chrome
-```
-
-Remaining configuration is documented in `backend/.env.example`.
-
-## Quality Checks
-
-Run before every commit:
-
-```bash
-# Backend
+# Backend (the tests need scripts/db.sh up)
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 GITDEBT_TEST_DATABASE_URL=postgres://gitdebt:gitdebt@localhost:5432/gitdebt \
   cargo test --workspace
-cargo build --workspace --all-targets
 
 # Frontend
-pnpm --filter gitdebt-frontend test:seo
-pnpm --filter gitdebt-frontend build
+pnpm --filter gitdebt-frontend test
+PUBLIC_API_BASE=https://api.gitdebt.com pnpm --filter gitdebt-frontend build
 
 # Extension
 npm --prefix extension ci
 npm --prefix extension run package
 ```
 
-This runs:
+## Product rules
 
-- **rustfmt + Clippy**: Rust formatting and linting; warnings are errors
-- **cargo test**: unit and Postgres-backed integration tests (needs the local
-  database from `scripts/db.sh up`)
-- **test:seo**: static-routing, sitemap, and SEO audits
-- **Astro build**: warning-free static production build
-- **Extension package**: extension tests plus `addons-linter`, then writes the
-  store archives to `extension/dist/`
+Maintainers link gitdebt from the READMEs of the repositories that it shows. These rules keep that safe:
 
-## Key Rules
+- Each statement about a repository is neutral or positive. When a fact can only read badly for a repository, leave it out for that repository. Tests reject the words in `frontend/src/lib/safe-copy.ts` and `backend/src/safe_copy.rs`.
+- No fake-star detection, no labels for stargazer accounts and no score for a stargazer.
+- Store star counts per day. Do not collect who starred, their profiles or event payloads.
+- Read star history only from GitHub's star-history endpoint, in the worker. Never read the stargazer list (`/stargazers` without `/history`).
+- A request never pages through GitHub. Cold work goes into the durable queue in Postgres.
+- A reader never serves partial data. A `*_complete` flag gates each read, and a writer replaces the data and sets the flag in one transaction. A change to `backend/src/db.rs` or `backend/src/cache.rs` needs a test for the invariant.
+- Renderers are deterministic: the same input gives the same bytes.
+- The site stays fully static: no server adapter, no Pages Functions and no `prerender = false`.
+- A visual change follows [frontend/DESIGN.md](frontend/DESIGN.md).
 
-- **Product boundary**: star analytics stay factual and repo-focused. Never
-  add fake-star detection, account scoring, suspicious-user labels, or
-  stargazer profiles
-- **Star reads use Postgres**: star history comes from GitHub's star-history
-  endpoint through the background worker; never read GitHub's stargazer list
-- **Completeness transactions**: writers replace entity data and flip the
-  `*_complete` flag atomically; readers never see partial data. Changes to
-  `backend/src/db.rs` or `backend/src/cache.rs` require an invariant test
-- **Deterministic renderers**: identical inputs must produce identical SVG and
-  raster bytes, and SVGs must stay correct when rendered as a single frame
-- **Warning-free builds**: compiler, Clippy, Astro, and lint warnings fail CI
-- **No lock file changes**: don't update `Cargo.lock`, `pnpm-lock.yaml`, or
-  `extension/package-lock.json` unless updating dependencies is the purpose of
-  the PR
+[AGENTS.md](AGENTS.md) has the full list.
 
-## Pull Request Guidelines
+## Pull requests
 
-- Reference related issues (`Fixes #123` or `Refs #123`)
-- Include screenshots or recordings for UI changes
-- Ensure "Allow edits from maintainers" is checked
+- Link the issue: `Fixes #123`.
+- Add screenshots in light and dark for a visual change.
+- Do not change `Cargo.lock`, `pnpm-lock.yaml` or `extension/package-lock.json`, unless the pull request updates dependencies.
+- Let maintainers edit the pull request.
 
-## Architecture
+## AI use
 
-- **Backend**: Rust API and ingestion workers, `backend/` (`gitdebt-api`
-  serves HTTP, `gitdebt-worker` runs ingestion and analysis)
-- **Frontend**: Astro 7 static site with React islands, `frontend/`
-- **Extension**: browser-native MV3 extension, `extension/`
+You can use AI to write code. Say in the pull request if you used it and what it did. Do not add an AI tool as a co-author, and remove "Generated with" lines from commits. Write the commit messages, the pull request text and your review replies yourself. Simple English is welcome.
 
-## Getting Help
+## License
 
-- **Issues**: Bug reports and feature requests
-- **Discussions**: Questions and general discussion
+When you contribute, you agree that your contribution is licensed under the [MIT license](LICENSE) of the project. You keep all rights to use your contribution in other places.

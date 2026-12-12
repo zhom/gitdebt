@@ -479,19 +479,26 @@ export function InteractiveRepoSignals(props: Props) {
           }
         >
           <div className={cn("grid gap-6 sm:grid-cols-[9rem_1fr]", FIELD_ROWS)}>
+            {/* A summary cached before the contributor count shipped states
+                the commit total in its place. */}
             <FieldBlock
               label={stats.contributors ? "Contributors" : "Commits"}
               value={compact(stats.contributors || stats.total_commits)}
               caption={
-                <>
-                  {sharedBy !== null && (
-                    <>
-                      <span className="measured">{sharedBy}</span> write half
-                      the commits ·{" "}
-                    </>
-                  )}
-                  {compact(stats.total_commits)} total commits
-                </>
+                sharedBy !== null || stats.contributors ? (
+                  <>
+                    {sharedBy !== null && (
+                      <>
+                        <span className="measured">{sharedBy}</span> write half
+                        the commits
+                      </>
+                    )}
+                    {sharedBy !== null && stats.contributors ? " · " : null}
+                    {stats.contributors
+                      ? `${compact(stats.total_commits)} total commits`
+                      : null}
+                  </>
+                ) : undefined
               }
             />
             <ul

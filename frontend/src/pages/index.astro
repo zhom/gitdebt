@@ -5,7 +5,7 @@ import Sheet from "@/layouts/Sheet.astro";
 import { ButtonLink } from "@/components/ButtonLink";
 import { ComparisonSheet } from "@/components/ComparisonSheet";
 import { LandingRepoLookup } from "@/components/LandingRepoLookup";
-import { MomentumBoard } from "@/components/MomentumBoard";
+import { Leaderboard } from "@/components/leaderboard/Leaderboard";
 import { CommitColumns } from "@/components/CommitColumns";
 import { StarSheet } from "@/components/StarSheet";
 import { ThemeEmbedPreview } from "@/components/ThemeEmbedPreview";
@@ -24,7 +24,7 @@ import {
 } from "@/components/style-tokens";
 import { CATEGORIES } from "@/data/categories";
 import { loadBuildRepoSnapshot } from "@/lib/build-repo-snapshot";
-import { heroMomentumRows, type LeaderboardResponse } from "@/lib/hero-momentum";
+import { loadBuildBoard } from "@/lib/build-leaderboard";
 import {
   commitMonthPoints,
   healthReadings,
@@ -100,11 +100,6 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   return null;
 }
 
-const fetchBoard = (days: 1 | 7 | 30) =>
-  fetchJson<LeaderboardResponse>(
-    `${apiBase}/api/leaderboard.json?metric=velocity&window=${days}&per=100&page=0`,
-  );
-
 /**
  * The hero draws a real repository's real star history.
  *
@@ -115,17 +110,10 @@ const fetchBoard = (days: 1 | 7 | 30) =>
  */
 const HERO_REPO = "facebook/react";
 
-const [analyzedRepos, monthBoard, weekBoard, dayBoard, heroSnapshot, heroHealth] =
+const HERO_BOARD_ROWS = 8;
+const [movingBoard, heroSnapshot, heroHealth] =
   await Promise.all([
-    (async () => {
-      const result = await fetchJson<{ total?: number }>(
-        `${apiBase}/api/sitemap/repos?page=0&per=1`,
-      );
-      return typeof result?.total === "number" ? result.total : null;
-    })(),
-    fetchBoard(30),
-    fetchBoard(7),
-    fetchBoard(1),
+    loadBuildBoard("month", HERO_BOARD_ROWS),
     loadBuildRepoSnapshot(HERO_REPO),
     fetchJson<RepoHealth>(`${apiBase}/api/repos/${HERO_REPO}/health.json`),
   ]);
@@ -142,27 +130,11 @@ const heroProvenance =
       }
     : undefined;
 
-const HERO_BOARD_ROWS = 8;
-const heroRows = heroMomentumRows(
-  {
-    d30: monthBoard?.repos ?? null,
-    d7: weekBoard?.repos ?? null,
-    d1: dayBoard?.repos ?? null,
-  },
-  HERO_BOARD_ROWS,
-);
-
 const embedAssets = repoEmbedAssets(HERO_REPO);
 const healthChartCount = embedAssets.filter((a) => a.group === "health").length;
 const embedAssetCount = embedAssets.length;
 
 const nf = new Intl.NumberFormat("en-US");
-const boardUpdated = new Date().toLocaleDateString("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 const featuredCategories = [
   "frontend-frameworks",
@@ -369,20 +341,21 @@ const readings = [
   </section>
 
   {/* ── Moving now ───────────────────────────────────────────────────────── */}
-  {heroRows.length > 0 && (
+  {movingBoard && movingBoard.rows.length > 0 && (
     <section class="border-b border-rule bg-paper">
       <div class="mx-auto max-w-6xl px-6 py-16">
         <div class={SECTION_HEADER}>
           <h2 class={HEADING}>Moving now</h2>
           <a href="/leaderboard" class={SECTION_ACTION}>full leaderboard</a>
         </div>
-        <p class:list={["mt-3", CAPTION]}>
-          Ranked by stars gained in the last 30 days
-          {analyzedRepos !== null && ` across ${nf.format(analyzedRepos)} analyzed repositories`}
-          {` · updated ${boardUpdated}`}
-        </p>
         <div class="mt-6">
-          <MomentumBoard client:visible variant="compact" rows={heroRows} />
+          <Leaderboard
+            client:visible
+            variant="compact"
+            perPage={HERO_BOARD_ROWS}
+            apiBase={apiBase}
+            initial={movingBoard}
+          />
         </div>
       </div>
     </section>

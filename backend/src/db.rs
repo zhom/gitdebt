@@ -121,7 +121,9 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 ///
 /// v9 adds `repos.language`, the leaderboard entry tables, GitHub ranks and
 /// star tiers.
-pub const CURRENT_SCHEMA_VERSION: i32 = 9;
+///
+/// v10 adds `repos.description` (the report's subtitle).
+pub const CURRENT_SCHEMA_VERSION: i32 = 10;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -350,6 +352,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_position BIGINT;
 -- reads replaces only page 1's weeks, after proving every older day unchanged
 -- (`star_history::tail_refresh_is_exact`).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
+-- The repository's own one-line description, from its public metadata.
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS description TEXT;
 -- When `moments.rs` last looked for Hacker News stories about the repository.
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS moments_checked_at TIMESTAMPTZ;
 -- Every GitHub star history read before this column existed was a whole read.
@@ -1108,8 +1112,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 9, applied_at = NOW()
-WHERE id = 1 AND version < 9;
+SET version = 10, applied_at = NOW()
+WHERE id = 1 AND version < 10;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the

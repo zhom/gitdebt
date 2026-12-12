@@ -370,7 +370,7 @@ impl GithubClient {
         repo: &str,
     ) -> Result<Option<RepoMetadata>, GithubError> {
         Ok(match self.repo_visibility(owner, repo).await? {
-            RepoVisibility::Public(metadata) => Some(metadata),
+            RepoVisibility::Public(metadata) => Some(*metadata),
             RepoVisibility::Private | RepoVisibility::Absent => None,
         })
     }
@@ -407,7 +407,7 @@ impl GithubClient {
                 Ok(if metadata.private {
                     RepoVisibility::Private
                 } else {
-                    RepoVisibility::Public(metadata)
+                    RepoVisibility::Public(Box::new(metadata))
                 })
             }
             404 => Ok(RepoVisibility::Absent),
@@ -690,7 +690,7 @@ pub struct RepoList {
 #[derive(Debug, Clone)]
 pub enum RepoVisibility {
     /// Exists and is public: the only case gitdebt may publish.
-    Public(RepoMetadata),
+    Public(Box<RepoMetadata>),
     /// Exists, but is private. Readable only because the caller's credential
     /// has access — never publishable, and never a tombstone.
     Private,
@@ -728,6 +728,9 @@ pub struct RepoMetadata {
     pub topics: Vec<String>,
     #[serde(default)]
     pub language: Option<String>,
+    /// The repository's own one-line description, as its owner wrote it.
+    #[serde(default)]
+    pub description: Option<String>,
     #[serde(default)]
     pub has_issues: bool,
     #[serde(default)]

@@ -208,6 +208,8 @@ pub struct AnalysisResult {
     /// Repo creation date from GitHub metadata, if known. May be null
     /// until the fire-and-forget metadata refresh lands.
     pub created_at: Option<DateTime<Utc>>,
+    /// The repository's own one-line description, when it has one.
+    pub description: Option<String>,
     /// Star-history fetch jobs not yet finished (queue depth). Lets the
     /// frontend show progress while a cold/stale fetch drains.
     pub queued: u32,
@@ -320,6 +322,7 @@ async fn analyze_repo_with_enqueue(
             repo: repo_full,
             total_stars: 0,
             created_at: None,
+            description: None,
             queued: queued.clamp(0, u32::MAX as i64) as u32,
             history_complete: false,
             history_kind: "unavailable",
@@ -438,6 +441,10 @@ async fn analyze_repo_with_enqueue(
         repo: repo_full,
         total_stars,
         created_at,
+        description: summary
+            .as_ref()
+            .filter(|_| public)
+            .and_then(|value| value.description.clone()),
         queued: queue_status.queued.clamp(0, u32::MAX as i64) as u32,
         history_complete,
         history_kind: history_kind(summary.as_ref(), public, history_complete),
@@ -755,6 +762,7 @@ mod tests {
             repo: "owner/repo".into(),
             total_stars: 12345,
             created_at: Some(Utc.timestamp_opt(1_546_300_800, 0).unwrap()),
+            description: None,
             queued: 0,
             history_complete: true,
             history_kind: "current_stargazers",
@@ -832,6 +840,7 @@ mod tests {
             repo: "o/r".into(),
             total_stars: 0,
             created_at: None,
+            description: None,
             queued: 3,
             history_complete: false,
             history_kind: "unavailable",
@@ -864,6 +873,7 @@ mod tests {
             repo: "o/r".into(),
             total_stars: 40_000,
             created_at: None,
+            description: None,
             queued: 1,
             history_complete: true,
             history_kind: "current_stargazers",
@@ -892,6 +902,7 @@ mod tests {
             repo: "ghost/repo".into(),
             total_stars: 0,
             created_at: None,
+            description: None,
             queued: 0,
             history_complete: false,
             history_kind: "unavailable",
@@ -935,6 +946,7 @@ mod tests {
             repo: "o/r".into(),
             total_stars: 0,
             created_at: None,
+            description: None,
             queued: 0,
             history_complete: true,
             history_kind: "current_stargazers",

@@ -687,7 +687,7 @@ mod tests {
             "private": false
         }))
         .unwrap();
-        let public = settle_visibility("o/r", &RepoVisibility::Public(metadata)).unwrap();
+        let public = settle_visibility("o/r", &RepoVisibility::Public(Box::new(metadata))).unwrap();
         assert_eq!(public, None, "a public repository goes ahead to the read");
     }
 }

@@ -128,6 +128,7 @@ pub struct RepoSummary {
     /// [`Self::history_splice_at_if_spliced`]).
     pub history_splice_at: Option<DateTime<Utc>>,
     pub created_at: Option<DateTime<Utc>>,
+    pub description: Option<String>,
     pub archived: bool,
     pub pushed_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
@@ -159,6 +160,7 @@ impl<'row> sqlx::FromRow<'row, sqlx::postgres::PgRow> for RepoSummary {
             history_coverage_end: row.try_get("history_coverage_end")?,
             history_splice_at: row.try_get("history_splice_at")?,
             created_at: row.try_get("created_at")?,
+            description: row.try_get("description")?,
             archived: row.try_get("archived")?,
             pushed_at: row.try_get("pushed_at")?,
             updated_at: row.try_get("updated_at")?,
@@ -595,7 +597,7 @@ impl Cache {
                     metadata_fetched_at, star_count, history_source, \
                     history_observed_count, history_coverage_start, history_coverage_end, \
                     history_splice_at, \
-                    created_at, archived, pushed_at, updated_at, default_branch, \
+                    created_at, description, archived, pushed_at, updated_at, default_branch, \
                     license_spdx, topics, has_issues, has_discussions, has_pages, \
                     is_template, subscribers_count, open_issues_count, view_count \
              FROM repos WHERE repo = $1",
@@ -742,9 +744,10 @@ impl Cache {
                 (repo, github_id, star_count, forks_count, created_at, archived, \
                  pushed_at, updated_at, default_branch, license_spdx, topics, \
                  has_issues, has_discussions, has_pages, is_template, \
-                 subscribers_count, open_issues_count, metadata_fetched_at, language) \
+                 subscribers_count, open_issues_count, metadata_fetched_at, language, \
+                 description) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
-                     $13, $14, $15, $16, $17, $18, $19) \
+                     $13, $14, $15, $16, $17, $18, $19, $20) \
              ON CONFLICT (repo) DO UPDATE SET \
                 github_id = COALESCE(EXCLUDED.github_id, repos.github_id), \
                 star_count = EXCLUDED.star_count, \
@@ -764,6 +767,7 @@ impl Cache {
                 open_issues_count = EXCLUDED.open_issues_count, \
                 metadata_fetched_at = EXCLUDED.metadata_fetched_at, \
                 language = EXCLUDED.language, \
+                description = EXCLUDED.description, \
                 missing = FALSE",
         )
         .bind(repo)
@@ -785,6 +789,14 @@ impl Cache {
         .bind(open_issues)
         .bind(now)
         .bind(metadata.language.as_deref())
+        .bind(
+            metadata
+                .description
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(|text| text.chars().take(500).collect::<String>()),
+        )
         .execute(&self.db.pool)
         .await
         .context("put_repo_metadata")?;
@@ -1635,6 +1647,30 @@ mod tests {
             None
         );
 
+        cleanup_splice_fixture(&db, &repo).await;
+    }
+
+    /// A repository's own description is stored with its public metadata,
+    /// trimmed, and read back by the summary the report uses.
+    #[tokio::test]
+    async fn description_round_trips_with_metadata() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let cache = super::Cache::new(db.clone());
+        let repo = format!("gitdebt-description-test/{}", std::process::id());
+        cleanup_splice_fixture(&db, &repo).await;
+        let metadata: crate::github::RepoMetadata = serde_json::from_value(serde_json::json!({
+            "stargazers_count": 3,
+            "forks_count": 0,
+            "private": false,
+            "description": "  A small tool.  "
+        }))
+        .unwrap();
+        cache.put_repo_metadata(&repo, &metadata).await.unwrap();
+        let summary = cache.get_repo_summary(&repo).await.unwrap().unwrap();
+        assert_eq!(summary.description.as_deref(), Some("A small tool."));
         cleanup_splice_fixture(&db, &repo).await;
     }
 

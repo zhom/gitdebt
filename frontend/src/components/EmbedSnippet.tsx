@@ -6,6 +6,13 @@ import { CAPTION, FIELD, PANEL } from "@/components/style-tokens";
 import { Button } from "@/components/ui/button";
 import { POPOVER, Segmented, Switch } from "@/components/ui/controls";
 import { Leader } from "@/components/ui/marks";
+import {
+  appendParams,
+  stateParams,
+  withFormat,
+  type AssetFormat,
+  type EmbedState,
+} from "@/lib/embed-url";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,12 +31,7 @@ import { cn } from "@/lib/utils";
  * by the figure it belongs to is worse than no menu.
  */
 
-export type EmbedState = {
-  type?: "date" | "timeline";
-  log?: boolean;
-  from?: string;
-  to?: string;
-};
+export type { EmbedState } from "@/lib/embed-url";
 
 type Props = {
   apiBase: string;
@@ -38,11 +40,13 @@ type Props = {
   label: string;
   altText?: string;
   state?: EmbedState;
+  /** Parameters the GIF variant carries and no other format does. */
+  gifParams?: string[];
   variant?: "panel" | "menu";
 };
 
 type Mode = "markdown" | "html";
-type Format = "svg" | "gif" | "png" | "webp";
+type Format = AssetFormat;
 type ThemeChoice = "auto" | "light" | "dark";
 
 /**
@@ -71,8 +75,6 @@ const MODES: { value: Mode; label: string }[] = [
   { value: "html", label: "HTML" },
 ];
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * A panel title in the drawing's hand, one step below `HEADING`.
  *
@@ -82,35 +84,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * exactly the tell the type scale exists to prevent.
  */
 const SUBHEAD = "font-draft text-[1.0625rem] leading-[1.2] text-ink";
-
-function withFormat(path: string, format: Format): string {
-  const qi = path.indexOf("?");
-  const base = qi === -1 ? path : path.slice(0, qi);
-  const query = qi === -1 ? "" : path.slice(qi);
-  return base.replace(/\.svg$/, `.${format}`) + query;
-}
-
-function appendParams(url: string, params: string[]): string {
-  if (params.length === 0) return url;
-  const [base, query = ""] = url.split("?", 2);
-  const search = new URLSearchParams(query);
-  for (const param of params) {
-    const [key, value = ""] = param.split("=", 2);
-    search.set(key, value);
-  }
-  const next = search.toString();
-  return next ? `${base}?${next}` : base;
-}
-
-function stateParams(state: EmbedState | undefined): string[] {
-  if (!state) return [];
-  const params: string[] = [];
-  if (state.type) params.push(`type=${state.type}`);
-  if (state.log) params.push("log=1");
-  if (state.from && DATE_RE.test(state.from)) params.push(`from=${state.from}`);
-  if (state.to && DATE_RE.test(state.to)) params.push(`to=${state.to}`);
-  return params;
-}
 
 function withRef(href: string, ref: string): string {
   return href + (href.includes("?") ? "&" : "?") + `ref=${ref}`;
@@ -139,6 +112,7 @@ export function EmbedSnippet({
   label,
   altText,
   state,
+  gifParams = [],
   variant = "panel",
 }: Props) {
   const [mode, setMode] = useState<Mode>("markdown");
@@ -214,7 +188,14 @@ export function EmbedSnippet({
   // `animate=1` rides only an explicitly requested SVG. The published catalog
   // stays static by default, so this parameter exists here and nowhere else:
   // it is a choice this visitor made, in this builder, for their own README.
-  const formatParams = selectedFormat === "svg" && animate ? ["animate=1"] : [];
+  // A GIF is already a request for motion, so a caller may name the motion its
+  // GIF plays: the comparison asks for its star race.
+  const formatParams =
+    selectedFormat === "svg" && animate
+      ? ["animate=1"]
+      : selectedFormat === "gif"
+        ? gifParams
+        : [];
   // No `render=` here. Every URL this component builds is published into
   // somebody's README and nowhere else — there is no on-page preview to bust a
   // cache for — so a revision parameter would pin a permanent README to one

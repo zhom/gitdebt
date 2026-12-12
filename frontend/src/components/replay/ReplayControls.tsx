@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { setTextNode } from "@/components/ChartFrame";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/controls";
 import { SPEEDS, type Speed } from "@/lib/replay-clock";
 
@@ -25,19 +25,23 @@ const toSpeed = (value: `${Speed}`): Speed =>
  * The station is lettered as the drawing letters a measured value and is
  * rewritten by the frame loop, never by a render. Under reduced motion only
  * the station and the scrubber remain, because a replay that resolves
- * instantly is the finished drawing already on the sheet.
+ * instantly is the finished drawing already on the sheet. `download` is the
+ * same race as a GIF file, offered as a plain link; it stays under reduced
+ * motion, because saving a file plays nothing here.
  */
 export function ReplayControls({
   replay,
   spanMs,
   station,
   scrubLabel,
+  download,
 }: {
   replay: Replay;
   spanMs: number;
   /** The playhead's position as the sheet states it: a date, or an age. */
   station: (progress: number) => string;
   scrubLabel: string;
+  download?: string;
 }) {
   const readoutRef = useRef<HTMLSpanElement>(null);
   const { subscribe } = replay;
@@ -88,6 +92,11 @@ export function ReplayControls({
           />
         )}
       </div>
+      {download && (
+        <a href={download} download className={buttonVariants({ variant: "link" })}>
+          Download GIF
+        </a>
+      )}
     </div>
   );
 }

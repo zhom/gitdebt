@@ -89,11 +89,14 @@ export function ComparisonPlot({
   axis,
   logScale,
   height,
+  gifHref,
 }: {
   series: ComparisonChartSeries[];
   axis: ChartAxis;
   logScale: boolean;
   height: number;
+  /** The same race as a GIF file, for the controls to offer. */
+  gifHref?: string;
 }) {
   const uid = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -491,6 +494,7 @@ export function ComparisonPlot({
         spanMs={axisSpan(domain, axis).span}
         station={station}
         scrubLabel={axis === "date" ? "Replay date" : "Replay time since first star"}
+        download={gifHref}
       />
 
       <p className="sr-only" aria-live="polite">

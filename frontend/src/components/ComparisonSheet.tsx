@@ -4,6 +4,7 @@ import { ChartFrame, DATE_RE, type ChartAxis } from "@/components/ChartFrame";
 import { ComparisonPlot } from "@/components/comparison/ComparisonPlot";
 import type { ComparisonChartSeries } from "@/components/comparison/geometry";
 import { EmbedSnippet } from "@/components/EmbedSnippet";
+import { RACE_PARAMS, raceGifUrl, type EmbedState } from "@/lib/embed-url";
 
 export type {
   ComparisonChartPoint,
@@ -70,6 +71,13 @@ export function ComparisonSheet({
       .filter((item) => item.points.length >= 2);
   }, [appliedFrom, appliedTo, series]);
 
+  const state: EmbedState = {
+    type: axis,
+    log: logScale,
+    from: appliedFrom,
+    to: appliedTo,
+  };
+
   return (
     <ChartFrame
       title={caption}
@@ -92,12 +100,8 @@ export function ComparisonSheet({
           chartPath={path}
           linkHref={embedLink}
           label={label}
-          state={{
-            type: axis,
-            log: logScale,
-            from: appliedFrom,
-            to: appliedTo,
-          }}
+          state={state}
+          gifParams={RACE_PARAMS}
           variant="menu"
         />
       }
@@ -109,6 +113,7 @@ export function ComparisonSheet({
         axis={axis}
         logScale={logScale}
         height={height}
+        gifHref={raceGifUrl(apiBase, path, state)}
       />
     </ChartFrame>
   );

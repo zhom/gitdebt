@@ -339,6 +339,10 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_position BIGINT;
 -- reads replaces only page 1's weeks, after proving every older day unchanged
 -- (`star_history::tail_refresh_is_exact`).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
+-- Every GitHub star history read before this column existed was a whole read.
+UPDATE repos SET stargazers_full_read_at = stargazers_fetched_at
+WHERE stargazers_full_read_at IS NULL AND history_source = 'github_history'
+  AND history_complete AND stargazers_fetched_at IS NOT NULL;
 -- A spliced row without a boundary selects nothing from either half of the
 -- view, which would present a complete repository as having no history at all.
 -- The writer can only ever set both together (`cache::commit_archive_backfill_

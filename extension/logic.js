@@ -157,7 +157,9 @@ var gitdebtLogic = (() => {
   /**
    * Geometry for a cumulative star sparkline, `width` x `height` user units
    * at 1:1. x is time, y runs from zero stars to the highest total, so the
-   * curve keeps its true proportions. Null with fewer than two dated points.
+   * curve keeps its true proportions. Null with fewer than two dated points,
+   * and null when the curve ends more than 1% below its own peak: the panel
+   * never draws a repository's growth as a decline.
    */
   function sparkline(history, width, height, inset) {
     if (!Array.isArray(history) || !(width > 0) || !(height > 0)) return null;
@@ -173,6 +175,7 @@ var gitdebtLogic = (() => {
     const first = points[0].at;
     const span = points[points.length - 1].at - first || 1;
     const top = Math.max(1, ...points.map((p) => p.stars));
+    if (points[points.length - 1].stars < top * 0.99) return null;
     const w = width - pad * 2;
     const h = height - pad * 2;
     const round = (v) => Math.round(v * 10) / 10;

@@ -95,6 +95,16 @@ test("the sparkline spans time on x and zero to the peak on y", () => {
   assert.equal(L.sparkline("x", 100, 50), null);
 });
 
+test("a sparkline that would end in a decline is not drawn", () => {
+  const ending = (last) => L.sparkline([
+    { date: "2020-01-01T00:00:00Z", stars: 0 },
+    { date: "2022-01-01T00:00:00Z", stars: 1000 },
+    { date: "2024-01-01T00:00:00Z", stars: last }
+  ], 104, 54, 2);
+  assert.equal(ending(900), null);
+  assert.notEqual(ending(995), null, "a dip under 1% is invisible and kept");
+});
+
 test("health readings state only favourable or neutral facts", () => {
   const base = { ready: true, window_days: 90, contributors: 2034, bus_factor: 10 };
   const read = (extra) => plain(L.healthReadings({ ...base, ...extra }));

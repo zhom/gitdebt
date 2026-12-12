@@ -72,13 +72,17 @@ pub fn repo_key(owner: &str, repo: &str) -> String {
     )
 }
 
-const STAR_MILESTONES: [u32; 4] = [100, 1_000, 10_000, 100_000];
+const STAR_MILESTONES: [u32; 4] = crate::milestone_speed::MILESTONES;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StarMilestone {
     pub stars: u32,
     pub reached_at: Option<NaiveDate>,
     pub days_from_creation: Option<u32>,
+    /// How this climb compares with every tracked repository that reached
+    /// the same milestone, present only when it is favourable
+    /// ([`crate::milestone_speed`]).
+    pub faster_than: Option<crate::milestone_speed::FasterThan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -136,6 +140,7 @@ pub fn derive_star_history_insights(
                 stars: threshold,
                 reached_at,
                 days_from_creation,
+                faster_than: None,
             }
         })
         .collect();
@@ -402,9 +407,19 @@ async fn analyze_repo_with_enqueue(
         .as_ref()
         .filter(|_| public)
         .and_then(|s| s.created_at);
-    let star_history_insights = cached
-        .as_deref()
-        .map(|points| derive_star_history_insights(created_at, points, Utc::now().date_naive()));
+    let speeds = crate::milestone_speed::current(ctx.cache.db());
+    let star_history_insights = cached.as_deref().map(|points| {
+        let mut insights =
+            derive_star_history_insights(created_at, points, Utc::now().date_naive());
+        if let Some(speeds) = &speeds {
+            for milestone in &mut insights.milestones {
+                milestone.faster_than = milestone
+                    .days_from_creation
+                    .and_then(|days| speeds.faster_than(milestone.stars, days));
+            }
+        }
+        insights
+    });
 
     Ok(AnalysisResult {
         repo: repo_full,

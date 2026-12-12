@@ -37,10 +37,10 @@ rand = "0.10"
 cookie = "0.18"
 md-5 = "0.11"
 tempfile = "3"
-resvg = { version = "0.50", default-features = false, features = ["text", "raster-images"] }
+resvg = { version = "0.51", default-features = false, features = ["text", "fontdb", "raster-images"] }
 image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
 aes-gcm = "0.11"
 base64 = "0.23"
 redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }
-gcp_auth = { version = "0.13.0", default-features = false, features = ["aws-lc-rs"] }
+gcp_auth = { version = "0.13.1", default-features = false, features = ["aws-lc-rs"] }
 flate2 = "1"

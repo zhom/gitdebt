@@ -24,9 +24,13 @@ async fn main() -> Result<()> {
     let db = services.db.clone();
     bootstrap::spawn_service_heartbeat(db.clone(), "worker");
 
-    // Daily leaderboard snapshots. Already replica-safe: the refresh takes a
-    // transaction-scoped advisory lock and non-winners return immediately.
+    // Leaderboard snapshots, rebuilt when the last complete star date moves.
+    // Replica-safe: the refresh takes a transaction-scoped advisory lock and
+    // non-winners return immediately.
     gitdebt::leaderboard::spawn(db.clone());
+    // GitHub-wide rank and star tiers from search counts, paced inside the
+    // separate search budget. One leader across replicas.
+    gitdebt::github_rank::spawn(database_url.clone(), db.clone(), services.github.clone());
 
     // Repo-history analysis pool. Separate queue, separate workload shape:
     // clones are disk-heavy + CPU-heavy, not GitHub-API-bound. Interactive

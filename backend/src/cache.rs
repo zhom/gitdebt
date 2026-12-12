@@ -742,9 +742,9 @@ impl Cache {
                 (repo, github_id, star_count, forks_count, created_at, archived, \
                  pushed_at, updated_at, default_branch, license_spdx, topics, \
                  has_issues, has_discussions, has_pages, is_template, \
-                 subscribers_count, open_issues_count, metadata_fetched_at) \
+                 subscribers_count, open_issues_count, metadata_fetched_at, language) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
-                     $13, $14, $15, $16, $17, $18) \
+                     $13, $14, $15, $16, $17, $18, $19) \
              ON CONFLICT (repo) DO UPDATE SET \
                 github_id = COALESCE(EXCLUDED.github_id, repos.github_id), \
                 star_count = EXCLUDED.star_count, \
@@ -763,6 +763,7 @@ impl Cache {
                 subscribers_count = EXCLUDED.subscribers_count, \
                 open_issues_count = EXCLUDED.open_issues_count, \
                 metadata_fetched_at = EXCLUDED.metadata_fetched_at, \
+                language = EXCLUDED.language, \
                 missing = FALSE",
         )
         .bind(repo)
@@ -783,6 +784,7 @@ impl Cache {
         .bind(subscribers)
         .bind(open_issues)
         .bind(now)
+        .bind(metadata.language.as_deref())
         .execute(&self.db.pool)
         .await
         .context("put_repo_metadata")?;

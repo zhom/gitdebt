@@ -108,6 +108,12 @@ Read the relevant module before changing it. Important backend modules:
   stale, and the sweep moves them onto GitHub's star history.
 - `chart.rs`, `repo_charts.rs`, `cards.rs`, `badge.rs`, `og.rs`: rendering
 - `export.rs`, `aggregate.rs`, `usage.rs`: Postgres-backed data surfaces
+- `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
+- `github_search.rs`, `github_rank.rs`: GitHub rank and star tiers from search
+  counts, paced in the separate search budget
+- `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
+- `github_search.rs`, `github_rank.rs`: GitHub rank and star tiers from search
+  counts, paced in the separate search budget
 - `repo_endpoints.rs`, `api.rs`: routing and response policy
 
 ## Commands

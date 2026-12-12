@@ -124,7 +124,8 @@ asset).
 Real, and usable in the design:
 
 - Live repository data for every analyzed repository, from the product's own API.
-- A real leaderboard of star velocity across 1/7/30-day windows.
+- A real leaderboard of stars gained in a day, 7 days, 30 days and a year, and
+  of total stars, with GitHub rank and star tiers from GitHub search counts.
 - A real count of analyzed repositories (`/api/sitemap/repos`).
 - The product's own star count on its own nav.
 - Curated category sets in `frontend/src/data/categories.ts`.

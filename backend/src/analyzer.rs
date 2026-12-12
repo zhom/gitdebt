@@ -97,6 +97,13 @@ pub struct StarHistoryInsights {
     pub largest_day: Option<StarWindowRecord>,
     pub largest_week: Option<StarWindowRecord>,
     pub largest_month: Option<StarWindowRecord>,
+    /// Days that brought at least one star.
+    pub days_with_stars: u32,
+    pub longest_streak: Option<crate::star_insights::StarStreak>,
+    pub best_year: Option<crate::star_insights::BestYear>,
+    /// Present only while stars are arriving; see
+    /// [`crate::star_insights::next_milestone`].
+    pub next_milestone: Option<crate::star_insights::NextMilestone>,
 }
 
 /// Pure milestone and growth-record derivation over a complete cumulative
@@ -105,6 +112,7 @@ pub struct StarHistoryInsights {
 pub fn derive_star_history_insights(
     created_at: Option<DateTime<Utc>>,
     points: &[Point],
+    today: NaiveDate,
 ) -> StarHistoryInsights {
     let mut cumulative_by_day: BTreeMap<NaiveDate, u32> = BTreeMap::new();
     for point in points {
@@ -142,11 +150,16 @@ pub fn derive_star_history_insights(
         })
         .collect();
 
+    let total: u64 = daily.iter().map(|(_, gained)| *gained).sum();
     StarHistoryInsights {
         milestones,
         largest_day: largest_star_window(&daily, 1),
         largest_week: largest_star_window(&daily, 7),
         largest_month: largest_star_window(&daily, 30),
+        days_with_stars: crate::star_insights::days_with_stars(&daily),
+        longest_streak: crate::star_insights::longest_streak(&daily),
+        best_year: crate::star_insights::best_year(&daily),
+        next_milestone: crate::star_insights::next_milestone(&daily, total, today),
     }
 }
 
@@ -391,7 +404,7 @@ async fn analyze_repo_with_enqueue(
         .and_then(|s| s.created_at);
     let star_history_insights = cached
         .as_deref()
-        .map(|points| derive_star_history_insights(created_at, points));
+        .map(|points| derive_star_history_insights(created_at, points, Utc::now().date_naive()));
 
     Ok(AnalysisResult {
         repo: repo_full,
@@ -645,6 +658,11 @@ fn maybe_refresh_metadata(owner: &str, repo: &str, ctx: &AnalyzerCtx) {
 
 #[cfg(test)]
 mod tests {
+    /// A fixed today, so date-relative insights are deterministic.
+    fn test_today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 12).unwrap()
+    }
+
     use super::*;
     use chrono::TimeZone;
 
@@ -728,6 +746,7 @@ mod tests {
                     at: Utc.timestamp_opt(1_614_556_800, 0).unwrap(),
                     stars: 10,
                 }],
+                test_today(),
             )),
             history: vec![Point {
                 at: Utc.timestamp_opt(1_614_556_800, 0).unwrap(),
@@ -829,7 +848,7 @@ mod tests {
             history_status: "queued",
             history_unavailable: false,
             not_found: false,
-            star_history_insights: Some(derive_star_history_insights(None, &[])),
+            star_history_insights: Some(derive_star_history_insights(None, &[], test_today())),
             history: vec![],
         };
         let v: serde_json::Value = serde_json::to_value(&result).unwrap();
@@ -900,7 +919,7 @@ mod tests {
             history_status: "queued",
             history_unavailable: false,
             not_found: false,
-            star_history_insights: Some(derive_star_history_insights(None, &[])),
+            star_history_insights: Some(derive_star_history_insights(None, &[], test_today())),
             history: vec![],
         };
         let v: serde_json::Value = serde_json::to_value(&result).unwrap();
@@ -917,7 +936,7 @@ mod tests {
                 stars,
             })
             .collect::<Vec<_>>();
-        let insights = derive_star_history_insights(Some(created), &points);
+        let insights = derive_star_history_insights(Some(created), &points, test_today());
         assert_eq!(
             insights
                 .milestones
@@ -974,7 +993,7 @@ mod tests {
                 stars: 175,
             },
         ];
-        let insights = derive_star_history_insights(None, &points);
+        let insights = derive_star_history_insights(None, &points, test_today());
         let day = insights.largest_day.unwrap();
         assert_eq!(day.stars_gained, 100);
         assert_eq!(day.from, at(8).date_naive());
@@ -1012,6 +1031,7 @@ mod tests {
                     stars: 80,
                 },
             ],
+            test_today(),
         );
         assert_eq!(
             insights

@@ -50,6 +50,9 @@ use crate::usage::{self, Resolved, UsageDownloads, UsageOverrides};
 #[derive(Clone)]
 pub struct ApiState {
     pub analyzer: AnalyzerCtx,
+    /// Reports requests from crawlers and AI agents to Micaforge; `None`
+    /// when no ingest key is configured.
+    pub agent_log: Option<crate::agent_log::AgentLog>,
     /// Hot in-memory cache of rendered SVGs, keyed by `owner/repo|theme`.
     /// 24h TTL matches star-history's CDN strategy: bytes-deterministic
     /// SVGs collapse repeated embed traffic into one origin render per day.
@@ -298,6 +301,7 @@ impl ApiState {
             .build();
         Ok(Self {
             analyzer,
+            agent_log: crate::agent_log::AgentLog::from_env(),
             svg_cache,
             analyze_cache,
             stat_svg_cache,
@@ -545,9 +549,11 @@ pub fn router(state: ApiState) -> Router {
         // analyze body on every repository page a user opens.
         .layer(CompressionLayer::new());
 
+    let agent_log = axum::middleware::from_fn_with_state(state.clone(), crate::agent_log::record);
     Router::new()
         .merge(timed)
         .merge(progress)
+        .layer(agent_log)
         .with_state(state)
         // Shed load instead of queueing it. A saturated raster path otherwise
         // accumulates accepted requests for the full 60-second timeout, each

@@ -31,7 +31,7 @@ const description =
   "How gitdebt handles optional GitHub sign-in, anonymous extension activity, public repository data, and operational logs.";
 const ogImage = `${apiBase}/api/og.png`;
 
-const updated = "2026-08-11";
+const updated = "2026-12-12";
 
 const collected = [
   {
@@ -47,6 +47,10 @@ const collected = [
     desc: "If you choose to sign in, GitHub gives us your public profile identity and an OAuth token. We store the token encrypted at rest and use an HTTP-only signed session cookie to keep you signed in. Sign-in provides a one-click link to your profile-wide report and queues your own public repositories for analysis; public repository reports do not require it. gitdebt has no repository connection flow, and star history does not need one: it comes from GitHub's public star history, which every public repository has. Sign-in does not change what gitdebt reads. We never write to your repositories, and we never request account-management access.",
   },
   {
+    term: "Visit counts",
+    desc: "We count page views with Micaforge, a cookieless analytics service from the same publisher as gitdebt. It sets no cookie and stores no IP address. It keeps the page, the referrer, a coarse location and a visitor digest that changes every day. Our API also reports requests from crawlers and AI agents (user agent, route, status and time) to Micaforge, so we can see which machines read gitdebt. Requests from ordinary browsers are not reported.",
+  },
+  {
     term: "Operational logs",
     desc: "Our hosting providers and server may process request metadata such as IP address, user agent, route, timestamp, and response status to operate, secure, and troubleshoot the service. We do not use this data for advertising.",
   },
@@ -55,7 +59,7 @@ const collected = [
 const principles = [
   {
     term: "We don't sell your data",
-    desc: "gitdebt does not sell, rent, or trade personal data to anyone, and we don't run third-party advertising or analytics trackers.",
+    desc: "gitdebt does not sell, rent, or trade personal data to anyone, and runs no advertising trackers.",
   },
   {
     term: "Public data only",

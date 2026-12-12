@@ -40,10 +40,21 @@ use crate::github::{GithubClient, GithubError, RepoVisibility};
 use crate::queue;
 use crate::star_history;
 
-/// Longest a published history goes between whole reads. Page-1 refreshes
-/// are exact on their own (see the module docs); the whole read is a backstop
-/// against a count and a page read from two different GitHub cache moments.
+/// Shortest time a published history goes between whole reads. Page-1
+/// refreshes are exact on their own (see the module docs); the whole read is
+/// a backstop against a count and a page read from two different GitHub cache
+/// moments. Each repository adds its own [`full_read_spread`] on top, so a
+/// corpus read in one day does not come due for whole reads in one day.
 const FULL_READ_EVERY: chrono::Duration = chrono::Duration::days(30);
+
+/// A stable per-repository delay of 0 to 29 days added to [`FULL_READ_EVERY`].
+fn full_read_spread(repo: &str) -> chrono::Duration {
+    // FNV-1a: stable across processes and releases, unlike the std hasher.
+    let hash = repo.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    chrono::Duration::days((hash % 30) as i64)
+}
 
 /// Share of the hourly budget kept for repositories with no history at all.
 /// Below it a worker claims only cold jobs, and background GitHub work
@@ -552,7 +563,7 @@ async fn refresh_from_head(
     };
     let recently_whole = prefix
         .full_read_at
-        .is_some_and(|at| Utc::now() - at < FULL_READ_EVERY);
+        .is_some_and(|at| Utc::now() - at < FULL_READ_EVERY + full_read_spread(repo_full));
     if !recently_whole {
         return Ok(None);
     }
@@ -595,6 +606,19 @@ mod tests {
                 "star fetching has no deadline; analysis does"
             )
         };
+    }
+
+    #[test]
+    fn whole_reads_spread_over_a_month_and_stay_put() {
+        let spreads: std::collections::HashSet<i64> = (0..500)
+            .map(|n| full_read_spread(&format!("owner/repo-{n}")).num_days())
+            .collect();
+        assert!(spreads.iter().all(|days| (0..30).contains(days)));
+        assert!(
+            spreads.len() > 20,
+            "repositories land on many different days"
+        );
+        assert_eq!(full_read_spread("a/b"), full_read_spread("a/b"));
     }
 
     #[test]

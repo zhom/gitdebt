@@ -23,7 +23,8 @@
 //!     when [`ChartOpts::animate`] is explicitly enabled.
 //!   * [`render_multi_svg`] — N repos on shared axes, each in its own
 //!     plotter pen AND labelled at its own line end, so hue is never the
-//!     sole carrier of meaning.
+//!     sole carrier of meaning. [`render_multi_race`] letters the same sheet
+//!     with every series cut at one playhead, for the star-race GIF.
 //!   * [`render_overlay_svg`] — stars against package downloads on two
 //!     ordinates. Always static: an embed's motion is the reader's call.
 //!

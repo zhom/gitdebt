@@ -120,7 +120,7 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
   const highlights = useMemo(
     () =>
       read && data
-        ? starHighlights(data.star_history_insights, data.history, data.total_stars)
+        ? starHighlights(data.star_history_insights)
         : [],
     [data, read],
   );

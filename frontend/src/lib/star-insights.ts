@@ -148,16 +148,26 @@ export function growthTrend(
 
 /* ── Highlights ─────────────────────────────────────────────────────────── */
 
-/** `star_history_insights` from the analyze payload. */
+type GainWindow = { stars_gained: number; from: string; to: string; window_days: number };
+
+/**
+ * `star_history_insights` from the analyze payload, read from the full daily
+ * series. Every field is optional: an older payload simply has fewer facts.
+ */
 export type StarHistoryInsights = {
   /** Every round number up to the next unreached one, which has nulls. */
   milestones?: { stars: number; reached_at: string | null; days_from_creation: number | null }[];
   largest_day?: GainWindow | null;
   largest_week?: GainWindow | null;
   largest_month?: GainWindow | null;
+  /** Days on which any star arrived. */
+  days_with_stars?: number;
+  /** The longest run of consecutive starred days; only runs of two or more. */
+  longest_streak?: { days: number; from: string; to: string } | null;
+  best_year?: { year: number; stars_gained: number } | null;
+  /** Present only while stars arrive and the date is within three years. */
+  next_milestone?: { stars: number; expected_on: string; stars_last_90_days: number } | null;
 };
-
-type GainWindow = { stars_gained: number; from: string; to: string; window_days: number };
 
 export type StarHighlight = { label: string; value: string; note: string };
 
@@ -180,41 +190,23 @@ function duration(days: number): string {
   return `${(days / 365.25).toFixed(1)} years`;
 }
 
-/** The next round figure: 40K after 36,632, 300K after 252,548. */
-export function nextMilestone(total: number): number {
-  const step = 10 ** Math.floor(Math.log10(Math.max(10, total)));
-  return (Math.floor(total / step) + 1) * step;
-}
-
-/** A projection further out than this is not a highlight, so it is not stated. */
-const HORIZON_DAYS = 5 * 365;
-
 /**
- * The few facts worth a glance beside the chart, each one in a positive or
- * neutral frame: the best day and month, the latest round number reached and
- * how long it took, and the next one when the current pace reaches it soon.
+ * The facts worth a glance beside the chart, each in a positive or neutral
+ * frame: the latest round number reached and how long it took, the next one
+ * when stars are arriving, the best day, month and year, and the longest run
+ * of starred days.
  *
  * A figure that could only read as bad news for the repository is left out,
- * never softened: no slowdown, no decline, no projection years away. The
- * page is linked from the repository's own README, and a stat that reads
- * against it there is a stat the owner cannot safely link to.
+ * never softened: no slowdown, no decline, no zero. The page is linked from
+ * the repository's own README, and a stat that reads against it there is one
+ * the owner cannot safely link to. The backend already withholds a next
+ * milestone that is not in sight, so this states it whenever it is given.
  */
-export function starHighlights(
-  insights: StarHistoryInsights | null | undefined,
-  history: HistoryPoint[],
-  total: number,
-): StarHighlight[] {
+export function starHighlights(insights: StarHistoryInsights | null | undefined): StarHighlight[] {
+  if (!insights) return [];
   const out: StarHighlight[] = [];
-  const window = (label: string, gain: GainWindow | null | undefined, prefix: string) => {
-    const day = gain ? shortDay(gain.from) : null;
-    if (gain && day && gain.stars_gained > 0) {
-      out.push({ label, value: `+${thousands(gain.stars_gained)}`, note: `${prefix}${day}` });
-    }
-  };
-  window("Best day", insights?.largest_day, "");
-  window("Best month", insights?.largest_month, "30 days from ");
 
-  const reached = insights?.milestones?.filter((m) => m.reached_at !== null).at(-1);
+  const reached = insights.milestones?.filter((m) => m.reached_at !== null).at(-1);
   const reachedOn = formatMonthYear(reached?.reached_at);
   const took = reached?.days_from_creation;
   if (reached && reachedOn && typeof took === "number" && took >= 0) {
@@ -225,19 +217,44 @@ export function starHighlights(
     });
   }
 
-  const last = history[history.length - 1];
-  const recent = gainedInTrailingDays(history, 90);
-  if (last && recent !== null && recent > 0 && total > 0) {
-    const next = nextMilestone(total);
-    const days = (next - total) / (recent / 90);
-    const when = formatMonthYear(new Date(ts(last.date) + days * DAY_MS).toISOString());
-    if (days <= HORIZON_DAYS && when) {
-      out.push({
-        label: `Next ${formatCompact(next)}`,
-        value: when,
-        note: "at the pace of the last 90 days",
-      });
+  const next = insights.next_milestone;
+  const expected = formatMonthYear(next?.expected_on);
+  if (next && expected && next.stars_last_90_days > 0) {
+    out.push({
+      label: `Next ${formatCompact(next.stars)}`,
+      value: expected,
+      note: "at the pace of the last 90 days",
+    });
+  }
+
+  const gain = (label: string, window: GainWindow | null | undefined, prefix: string) => {
+    const day = window ? shortDay(window.from) : null;
+    if (window && day && window.stars_gained > 0) {
+      out.push({ label, value: `+${thousands(window.stars_gained)}`, note: `${prefix}${day}` });
     }
+  };
+  gain("Best day", insights.largest_day, "");
+  gain("Best month", insights.largest_month, "30 days from ");
+
+  const year = insights.best_year;
+  if (year && year.stars_gained > 0) {
+    out.push({ label: "Best year", value: `+${thousands(year.stars_gained)}`, note: String(year.year) });
+  }
+
+  const streak = insights.longest_streak;
+  const streakFrom = streak ? shortDay(streak.from) : null;
+  const streakTo = streak ? shortDay(streak.to) : null;
+  if (streak && streak.days >= 2 && streakFrom && streakTo) {
+    out.push({
+      label: "Longest streak",
+      value: `${thousands(streak.days)} days`,
+      note: `${streakFrom} to ${streakTo}`,
+    });
+  }
+
+  const starred = insights.days_with_stars;
+  if (typeof starred === "number" && starred > 0) {
+    out.push({ label: "Starred days", value: thousands(starred), note: "days with a new star" });
   }
   return out;
 }

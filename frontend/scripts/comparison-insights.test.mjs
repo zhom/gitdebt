@@ -6,6 +6,7 @@ import {
   contributorConcentration,
   dominantLanguage,
   hotFileFixShare,
+  markerMovement,
   trailingActivity,
 } from "../src/lib/comparison-insights.ts";
 
@@ -49,8 +50,40 @@ test("trailing activity uses the newest recorded date instead of wall clock", ()
   assert.deepEqual(trailingActivity(stats.commit_days, 90), {
     commits: 7,
     activeDays: 2,
-    previousCommits: 0,
   });
+});
+
+test("marker movement is stated as markers added or resolved, never a signed delta", () => {
+  assert.equal(markerMovement(12), "12 added in 90d");
+  assert.equal(markerMovement(-1200), "1,200 resolved in 90d");
+  assert.equal(markerMovement(0), "unchanged in 90d");
+});
+
+test("no comparison figure carries a negative delta", () => {
+  const notes = buildComparisonMetrics([
+    {
+      slug: "a/b",
+      totalStars: 10,
+      createdAt: null,
+      history: [
+        { date: "2026-01-01T00:00:00Z", stars: 500 },
+        { date: "2026-06-01T00:00:00Z", stars: 400 },
+      ],
+      stats: {
+        ...stats,
+        commit_days: [
+          { date: "2026-01-01", value: 50 },
+          { date: "2026-06-01", value: 1 },
+        ],
+        todo_days: [
+          { date: "2026-01-01", value: 90 },
+          { date: "2026-06-01", value: 10 },
+        ],
+      },
+      usage: null,
+    },
+  ]).flatMap((metric) => metric.values.flatMap((value) => [value.display, value.note ?? ""]));
+  assert.ok(notes.every((text) => !/(^|\s)[-−]\d/.test(text) && !/vs prior/.test(text)), notes.join(" | "));
 });
 
 test("ownership and hot-file signals preserve their documented denominators", () => {

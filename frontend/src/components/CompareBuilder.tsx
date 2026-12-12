@@ -50,9 +50,7 @@ function seedRows(initial: string[], prefix: string): CompareRow[] {
   return values.map((value, index) => ({ id: `${prefix}-${index}`, value }));
 }
 
-function resolveSeed(initialRepos: string[]): string[] {
-  if (initialRepos.length > 0) return initialRepos;
-  if (typeof window === "undefined") return [];
+function urlSeed(): string[] {
   const param = new URLSearchParams(window.location.search).get("repos");
   if (!param) return [];
   return param
@@ -61,19 +59,34 @@ function resolveSeed(initialRepos: string[]): string[] {
     .filter(Boolean);
 }
 
-export function CompareBuilder({ apiBase, initialRepos = [] }: Props) {
-  const seed = resolveSeed(initialRepos);
-  const idPrefix = useId().replaceAll(":", "");
-  const nextRowId = useRef(Math.max(seed.length, MIN_ROWS));
-  const [rows, setRows] = useState<CompareRow[]>(() => seedRows(seed, idPrefix));
-  const [error, setError] = useState<string | null>(null);
-  const [active, setActive] = useState<string[] | null>(() => {
-    const valid = seed.flatMap((s) => {
-      const slug = parseRepoSlug(s);
-      return slug ? [slug.toLowerCase()] : [];
-    });
-    return valid.length >= MIN_ROWS ? valid.slice(0, MAX_REPOS) : null;
+function validSelection(seed: string[]): string[] | null {
+  const valid = seed.flatMap((s) => {
+    const slug = parseRepoSlug(s);
+    return slug ? [slug.toLowerCase()] : [];
   });
+  return valid.length >= MIN_ROWS ? valid.slice(0, MAX_REPOS) : null;
+}
+
+export function CompareBuilder({ apiBase, initialRepos = [] }: Props) {
+  const idPrefix = useId().replaceAll(":", "");
+  const nextRowId = useRef(Math.max(initialRepos.length, MIN_ROWS));
+  const [rows, setRows] = useState<CompareRow[]>(() => seedRows(initialRepos, idPrefix));
+  const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState<string[] | null>(() => validSelection(initialRepos));
+
+  // A shared link carries its selection in `?repos=`, which the static page
+  // cannot know. It is read after hydration, so the first client render is
+  // the server's and React keeps the markup instead of rebuilding it.
+  const seeded = useRef(initialRepos.length > 0);
+  useEffect(() => {
+    if (seeded.current) return;
+    seeded.current = true;
+    const seed = urlSeed();
+    if (seed.length === 0) return;
+    nextRowId.current = Math.max(seed.length, MIN_ROWS);
+    setRows(seedRows(seed, idPrefix));
+    setActive(validSelection(seed));
+  }, [idPrefix]);
   const pendingFocusId = useRef<string | null>(null);
   const inputRefs = useRef(new Map<string, HTMLInputElement>());
 
@@ -262,9 +275,10 @@ function BuilderComparisonResults({
   const [data, setData] = useState<ComparisonInitialRepo[]>([]);
   const [settled, setSettled] = useState(false);
 
+  // The overlay already drawn stays on the sheet until the new selection
+  // lands, so adding a repository changes the drawing rather than blanking it.
   useEffect(() => {
     let cancelled = false;
-    setData([]);
     setSettled(false);
     Promise.all(
       repos.map(async (slug): Promise<ComparisonInitialRepo | null> => {
@@ -296,7 +310,7 @@ function BuilderComparisonResults({
   }, [apiBase, repos]);
 
   const chartSeries = data
-    .filter((repo) => repo.history.length >= 2)
+    .filter((repo) => repos.includes(repo.slug) && repo.history.length >= 2)
     .map((repo) => ({ slug: repo.slug, points: repo.history }));
 
   return (

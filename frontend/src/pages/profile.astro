@@ -152,6 +152,8 @@ const contents = [
     origin rides a `data-` attribute instead, the same way SiteHeader
     passes it. */}
 <script>
+  import { fetchSessionUser } from "@/lib/session";
+
   const root = document.querySelector("[data-session]");
   const status = document.querySelector("[data-profile-status]");
   const rail = document.querySelector(".session-rail");
@@ -194,11 +196,7 @@ const contents = [
   syncMotion();
   document.addEventListener("visibilitychange", syncMotion);
 
-  fetch(`${apiBase}/api/me`, {
-    credentials: "include",
-    headers: { accept: "application/json" },
-  })
-    .then(async (response) => (response.ok ? await response.json() : null))
+  fetchSessionUser(apiBase)
     .then((user) => {
       const login =
         typeof user?.login === "string" &&

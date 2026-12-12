@@ -569,12 +569,15 @@ async fn my_live_repos(
     Ok(no_store(Json(LiveReposResponse { repos }).into_response()))
 }
 
+/// The signed-in account, or 204 No Content for a visitor without a live
+/// session. Anonymous is the ordinary answer on every page view, so it is not
+/// an error status that each anonymous visit would log.
 async fn me(State(state): State<ApiState>, jar: CookieJar) -> Result<Response, AuthError> {
     let Some(cfg) = state.gh_app.as_ref() else {
-        return Ok(no_store((StatusCode::UNAUTHORIZED).into_response()));
+        return Ok(no_store(StatusCode::NO_CONTENT.into_response()));
     };
     let Some(user_id) = current_user_id(cfg, &jar) else {
-        return Ok(no_store((StatusCode::UNAUTHORIZED).into_response()));
+        return Ok(no_store(StatusCode::NO_CONTENT.into_response()));
     };
     let row = sqlx::query("SELECT id, login, name, avatar_url, email FROM app_users WHERE id = $1")
         .bind(user_id)
@@ -591,7 +594,7 @@ async fn me(State(state): State<ApiState>, jar: CookieJar) -> Result<Response, A
             };
             Ok(no_store(Json(me).into_response()))
         }
-        None => Ok(no_store((StatusCode::UNAUTHORIZED).into_response())),
+        None => Ok(no_store(StatusCode::NO_CONTENT.into_response())),
     }
 }
 

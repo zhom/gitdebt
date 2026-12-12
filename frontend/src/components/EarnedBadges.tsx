@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
  */
 
 type EarnedBadge = {
-  id: "active" | "community" | "momentum";
+  id: "active" | "community" | "momentum" | "contributor-ready";
   label: string;
   detail: string;
   earned: boolean;
@@ -103,7 +103,7 @@ export function EarnedBadges({
       <p className={cn(BODY, MEASURE)}>
         {pending
           ? "Badges are computed when analysis finishes. This section updates on its own."
-          : "No badge earned yet. Badges require measured maintenance, distributed ownership, or recent star momentum."}
+          : "Signal badges show here when one applies. The metrics badge, with stars and forks, works for every repository."}
       </p>
     );
   }

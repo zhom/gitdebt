@@ -313,16 +313,15 @@ fn comparison_row(leg: &ComparisonLeg) -> Vec<String> {
             .map(|gained| format!("+{}", thousands(gained)))
             .unwrap_or_else(withheld),
     );
+    // A slower pace is not stated: either repository's maintainer may link
+    // this comparison, and the cell reads the same as a pace too new to call.
     row.push(
         stars
             .trend
-            .map(|trend| {
-                match trend {
-                    StarTrend::Accelerating => "ahead of lifetime pace",
-                    StarTrend::Steady => "in line with lifetime pace",
-                    StarTrend::Slowing => "below lifetime pace",
-                }
-                .to_string()
+            .and_then(|trend| match trend {
+                StarTrend::Accelerating => Some("ahead of lifetime pace".to_string()),
+                StarTrend::Steady => Some("in line with lifetime pace".to_string()),
+                StarTrend::Slowing => None,
             })
             .unwrap_or_else(withheld),
     );
@@ -732,7 +731,7 @@ Star history and growth for two public GitHub repositories on one timeline, from
 | Repository | Stars | Trailing 90d | Trailing 30d | Pace | History from |
 | --- | --- | --- | --- | --- | --- |
 | `facebook/react` | 12,043 | +1,204 | +410 | ahead of lifetime pace | Mar 2013 |
-| `vuejs/vue` | 207,900 | +300 | +120 | below lifetime pace | Feb 2014 |
+| `vuejs/vue` | 207,900 | +300 | +120 | — | Feb 2014 |
 
 At least one series is public GH Archive star *activity*: it records star actions and cannot see unstars, so it is an attention signal rather than a net-star curve. Say so before comparing it to an exact stargazer count.
 
@@ -765,6 +764,10 @@ One chart, both series. Append `&rebase=1` to start each series at zero when the
 - A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
 "##;
         assert_eq!(rendered, expected);
+        assert_eq!(
+            crate::safe_copy::banned_words(&rendered),
+            Vec::<&str>::new()
+        );
     }
 
     /// The defect this whole change set exists to remove: the TypeScript

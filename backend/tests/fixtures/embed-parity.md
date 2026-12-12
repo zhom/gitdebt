@@ -187,8 +187,8 @@ Format, deliberately trivial to reproduce in any language:
 
 ## commit-trend
 
-- name: Maintenance pulse
-- purpose: Commit volume over time, so a slowdown is visible rather than implied.
+- name: Commits per month
+- purpose: Commits per month across the analyzed history, busiest month marked.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -231,8 +231,8 @@ Format, deliberately trivial to reproduce in any language:
 
 ## bus-factor
 
-- name: Ownership concentration
-- purpose: How few people write half the commits.
+- name: Top contributors
+- purpose: The people who write the most commits, each with their share.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -246,7 +246,7 @@ Format, deliberately trivial to reproduce in any language:
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark" />
-    <img alt="OWNER/REPO bus factor" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light" />
+    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light" />
   </picture>
 </a>
 ```
@@ -320,7 +320,7 @@ Format, deliberately trivial to reproduce in any language:
 ## todo-trend
 
 - name: TODO/FIXME movement
-- purpose: Whether known debt markers are being added or paid down.
+- purpose: The running count of TODO and FIXME markers across the analyzed commits.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true

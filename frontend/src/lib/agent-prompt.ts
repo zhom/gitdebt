@@ -137,20 +137,20 @@ function repoEvidence(input: RepoPromptInput): string[] {
 
   if (stars?.totalStars !== null && stars?.totalStars !== undefined) {
     const window: string[] = [];
-    if (stars.gained90 !== null) {
+    if (stars.gained90) {
       window.push(`+${thousands(stars.gained90)} in 90 days`);
     }
-    if (stars.gained30 !== null) {
+    if (stars.gained30) {
       window.push(`+${thousands(stars.gained30)} in 30`);
     }
+    // A slower recent pace is left unsaid: this brief is pasted into the
+    // repository's own README work, and states nothing that reads against it.
     const pace =
       stars.trend === "accelerating"
         ? ", running ahead of its lifetime pace"
-        : stars.trend === "slowing"
-          ? ", below its lifetime pace"
-          : stars.trend === "steady"
-            ? ", in line with its lifetime pace"
-            : "";
+        : stars.trend === "steady"
+          ? ", in line with its lifetime pace"
+          : "";
     facts.push(
       `${thousands(stars.totalStars)} GitHub stars${
         window.length > 0 ? ` (${window.join(", ")})` : ""
@@ -294,8 +294,8 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
     "### 5. Earned signal badge (optional)\n\n" +
       `Fetch \`${apiBase}/api/repos/${slug}/earned-badges.json\` first. It returns ` +
       "one entry per signal with an `earned` boolean. Publish only the signals " +
-      "where `earned` is `true` — an unearned signal renders greyed out and " +
-      "claims nothing.\n\n" +
+      "where `earned` is `true` — a signal the repository does not hold " +
+      "renders the metrics badge, which would repeat the badge row.\n\n" +
       `Badge URL shape: \`${apiBase}/api/repos/${slug}/badge.svg?signal=SIGNAL&theme=dark\`, ` +
       "where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.",
   );

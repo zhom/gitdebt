@@ -92,7 +92,7 @@ You can run the count four ways:
 - **Open-source tools:** moderate setup, usually file level. Settings differ per tool, so record the version you ran.
 - **Commercial tools:** least effort, but the method may be hidden. Ask what counts as an author before comparing numbers.
 
-For a quick reading of any public repository, the [gitdebt report](https://gitdebt.com/report) shows how many contributors write half the commits, with no sign-in. It is the 50% method on commits, not a knowledge audit, and the [gitdebt methodology page](https://gitdebt.com/about) lists its limits. gitdebt never analyzes private repositories.
+For a quick reading of any public repository, the [gitdebt report](https://gitdebt.com/report) shows the top contributors and each one's share of the commits, with no sign-in. It is the 50% method on commits, not a knowledge audit, and the [gitdebt methodology page](https://gitdebt.com/about) lists its limits. gitdebt never analyzes private repositories.
 
 ## When does a git-history count mislead you?
 
@@ -126,7 +126,7 @@ Three adjustments make the number meaningful:
 
 If you cite a paper's typical values, take them from the paper itself. Check how it defines authorship, which repositories it sampled and what year it ran, because those choices change the numbers more than team size does.
 
-To get your own reading per repository, [run a gitdebt report](https://gitdebt.com/report) and compare the ownership reading with the contributor count. The ownership reading shows where knowledge has pooled in a codebase; it is not a judgement about any person.
+To get your own reading per repository, [run a gitdebt report](https://gitdebt.com/report) and read the top contributors chart beside the contributor count. The chart shows each author's share of the commits; it is not a judgement about any person.
 
 ## What do real key-person losses look like, from left-pad onward?
 
@@ -148,7 +148,7 @@ Three situations get lumped together, and the number treats them the same:
 
 Only the first matches the textbook definition. The other two still show up as a low count, but the fix differs: documentation helps a departure, while a withdrawal calls for a pinned or mirrored copy.
 
-To see where commits pool in a project you rely on, enter its `owner/repo` in [the gitdebt report](https://gitdebt.com/report) and read the ownership reading.
+To see where commits pool in a project you rely on, enter its `owner/repo` in [the gitdebt report](https://gitdebt.com/report) and read the top contributors chart.
 
 ## How do you raise the bus factor, and in what order?
 
@@ -170,7 +170,7 @@ You raise the bus factor by getting a second person to review, change and unders
 
 6. **Fold the topics into onboarding.** Effort: medium, one hiring cycle. Add the mapped modules and runbooks to the new-hire checklist. *Verify:* the next hire finishes a starter task in a mapped area without the original owner.
 
-Re-measure per module after each step, not once for the whole repository. The [gitdebt report page](https://gitdebt.com/report) shows an ownership reading for any public repository if you want a second view beside your own script.
+Re-measure per module after each step, not once for the whole repository. The [gitdebt report page](https://gitdebt.com/report) shows the top contributors of any public repository if you want a second view beside your own script.
 
 ## How do you map bus factor per module and outside software?
 
@@ -184,7 +184,7 @@ You map bus factor per module by replacing one repository-wide number with a gri
 git shortlog -sn --no-merges -- src/billing/
 ```
 
- Count the fewest authors whose commits reach half of that directory's total. Bulk edits and moved files distort small directories most, and git can't see who can operate anything. To read ownership concentration on a large project, open the [apache/airflow report](https://gitdebt.com/apache/airflow).
+ Count the fewest authors whose commits reach half of that directory's total. Bulk edits and moved files distort small directories most, and git can't see who can operate anything. To see the top contributors of a large project, open the [apache/airflow report](https://gitdebt.com/apache/airflow).
 4. **Reuse the grid outside software.** Swap commits for who handles which accounts, runbooks, queues or on-call rotations. The definition holds: the minimum people whose absence stalls the work.
 
  [ActiveCollab](https://activecollab.com/blog/project-management/bus-factor) describes star performers as "People who, if they were to leave, would cause your entire business or project to fall apart." The grid goes further by naming every row where that is true.
@@ -220,9 +220,9 @@ You can, but not from commits. List each task (support queue, deployments, clien
 - **This month:** build the per-module ownership map and name a backup for every module with a bus factor of 1.
 - **This quarter:** recompute the **bus factor** on a trailing window, then confirm a second author is committing to the files you targeted.
 
-Start with the repository you depend on. Look up a dependency or your own public repository on [gitdebt](https://gitdebt.com/) to read its ownership reading beside its commit trend. The [repository report](https://gitdebt.com/report) is free, and no account is needed.
+Start with the repository you depend on. Look up a dependency or your own public repository on [gitdebt](https://gitdebt.com/) to read its top contributors beside its commits per month. The [repository report](https://gitdebt.com/report) is free, and no account is needed.
 
-Treat the result as a directional signal, not a verdict. Once your own numbers improve, [add the health charts to your README](https://gitdebt.com/badges).
+Treat the result as a directional signal, not a verdict. To show the people behind your project, [add the health charts to your README](https://gitdebt.com/badges).
 
 ## Sources
 

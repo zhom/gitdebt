@@ -558,8 +558,10 @@ pub(crate) fn signal_layout(label: &str, detail: &str) -> SignalLayout {
 /// The signal is drawn as one leader: a terminator landing on the field, the
 /// signal's name in ink, then the evidence that earned it. Earned spends the
 /// drafting red on the terminator and on the evidence — the measured value
-/// and its arrow, which is the one thing red is for. Unearned draws the same
-/// geometry in construction ink, so the two states never reflow.
+/// and its arrow, which is the one thing red is for. `earned: false` is a
+/// signal whose evidence is still being read: the same geometry in
+/// construction ink, so the two states never reflow. A signal the repository
+/// does not hold is never drawn; the API serves the metrics badge instead.
 pub fn render_signal_badge(
     label: &str,
     detail: &str,
@@ -568,7 +570,7 @@ pub fn render_signal_badge(
     animate: bool,
 ) -> String {
     let l = signal_layout(label, detail);
-    let status = if earned { "earned" } else { "not earned" };
+    let status = if earned { "earned" } else { "pending" };
     let signal = if earned { theme.accent } else { theme.ink_3 };
     let detail_ink = if earned { theme.accent } else { theme.muted };
 
@@ -744,16 +746,17 @@ mod tests {
         assert!(first.contains("additive=\"sum\""));
         assert!(!first.contains("var("));
 
-        let dark = render_signal_badge("community powered", "8 contributors", false, &DARK, false);
-        assert!(dark.contains("not earned"));
+        let dark =
+            render_signal_badge("community powered", "analysis pending", false, &DARK, false);
+        assert!(dark.contains("analysis pending, pending\""));
         assert!(!dark.contains("<animate"));
         assert!(dark.contains(DARK.fg));
-        // Unearned measured nothing, so it spends no signal.
+        // Pending measured nothing, so it spends no signal.
         assert!(!dark.contains(DARK.accent));
     }
 
-    /// Earned and unearned draw the same geometry in different ink, so the
-    /// badge never reflows when a repository crosses the threshold.
+    /// Earned and pending draw the same geometry in different ink, so the
+    /// badge never reflows when the evidence lands.
     #[test]
     fn earned_and_unearned_share_one_geometry() {
         let strip = |svg: String, theme: &Theme| {
@@ -771,7 +774,7 @@ mod tests {
         );
         assert_eq!(
             on.replace(", earned", ", STATE"),
-            off.replace(", not earned", ", STATE")
+            off.replace(", pending", ", STATE")
         );
     }
 
@@ -804,7 +807,7 @@ mod tests {
 
     #[test]
     fn signal_layout_truncates_with_ellipsis_instead_of_underlapping() {
-        let long_detail = "bus factor 3 / 1847 contributors across every tracked module";
+        let long_detail = "1847 contributors across every tracked module and every branch";
         let l = signal_layout("community powered", long_detail);
         assert!(l.width <= SIGNAL_MAX_W);
         assert!(

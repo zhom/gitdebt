@@ -86,17 +86,17 @@ Give it a `## Star history` heading of its own if the README does not already ha
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg` — Maintenance pulse: Commit volume over time, so a slowdown is visible rather than implied.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg` — Ownership concentration: How few people write half the commits.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg` — TODO/FIXME movement: Whether known debt markers are being added or paid down.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg` — TODO/FIXME movement: The running count of TODO and FIXME markers across the analyzed commits.
 
 ### 5. Earned signal badge (optional)
 
-Fetch `https://api.gitdebt.com/api/repos/OWNER/REPO/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — an unearned signal renders greyed out and claims nothing.
+Fetch `https://api.gitdebt.com/api/repos/OWNER/REPO/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — a signal the repository does not hold renders the metrics badge, which would repeat the badge row.
 
 Badge URL shape: `https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?signal=SIGNAL&theme=dark`, where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.
 
@@ -142,7 +142,7 @@ Query parameters, if the defaults do not fit:
 - `log=1` (star-history charts) — Logarithmic y axis.
 - `repos=owner/repo,owner/repo` (/api/chart.svg) — Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg) — Chooses the chips and their order. `downloads` needs a published package.
-- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics.
+- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.
 - `hide_border=1, hide_title=1, card_width=N` (/card.svg) — Trims the card for tight layouts.
 
 ## Finish
@@ -209,17 +209,17 @@ Give it a `## Star history` heading of its own if the README does not already ha
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Maintenance pulse: Commit volume over time, so a slowdown is visible rather than implied.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Ownership concentration: How few people write half the commits.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: Whether known debt markers are being added or paid down.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: The running count of TODO and FIXME markers across the analyzed commits.
 
 ### 5. Earned signal badge (optional)
 
-Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — an unearned signal renders greyed out and claims nothing.
+Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — a signal the repository does not hold renders the metrics badge, which would repeat the badge row.
 
 Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=SIGNAL&theme=dark`, where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.
 
@@ -265,7 +265,7 @@ Query parameters, if the defaults do not fit:
 - `log=1` (star-history charts) — Logarithmic y axis.
 - `repos=owner/repo,owner/repo` (/api/chart.svg) — Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg) — Chooses the chips and their order. `downloads` needs a published package.
-- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics.
+- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.
 - `hide_border=1, hide_title=1, card_width=N` (/card.svg) — Trims the card for tight layouts.
 
 ## Finish
@@ -333,17 +333,17 @@ Give it a `## Star history` heading of its own if the README does not already ha
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Maintenance pulse: Commit volume over time, so a slowdown is visible rather than implied.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Ownership concentration: How few people write half the commits.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: Whether known debt markers are being added or paid down.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: The running count of TODO and FIXME markers across the analyzed commits.
 
 ### 5. Earned signal badge (optional)
 
-Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — an unearned signal renders greyed out and claims nothing.
+Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — a signal the repository does not hold renders the metrics badge, which would repeat the badge row.
 
 Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=SIGNAL&theme=dark`, where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.
 
@@ -389,7 +389,7 @@ Query parameters, if the defaults do not fit:
 - `log=1` (star-history charts) — Logarithmic y axis.
 - `repos=owner/repo,owner/repo` (/api/chart.svg) — Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg) — Chooses the chips and their order. `downloads` needs a published package.
-- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics.
+- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.
 - `hide_border=1, hide_title=1, card_width=N` (/card.svg) — Trims the card for tight layouts.
 
 ## Finish
@@ -456,17 +456,17 @@ Give it a `## Star history` heading of its own if the README does not already ha
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Maintenance pulse: Commit volume over time, so a slowdown is visible rather than implied.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Ownership concentration: How few people write half the commits.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: Whether known debt markers are being added or paid down.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/todo-trend.svg` — TODO/FIXME movement: The running count of TODO and FIXME markers across the analyzed commits.
 
 ### 5. Earned signal badge (optional)
 
-Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — an unearned signal renders greyed out and claims nothing.
+Fetch `https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json` first. It returns one entry per signal with an `earned` boolean. Publish only the signals where `earned` is `true` — a signal the repository does not hold renders the metrics badge, which would repeat the badge row.
 
 Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=SIGNAL&theme=dark`, where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.
 
@@ -512,7 +512,7 @@ Query parameters, if the defaults do not fit:
 - `log=1` (star-history charts) — Logarithmic y axis.
 - `repos=owner/repo,owner/repo` (/api/chart.svg) — Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg) — Chooses the chips and their order. `downloads` needs a published package.
-- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics.
+- `signal=active|community|momentum|contributor-ready` (/badge.svg) — Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.
 - `hide_border=1, hide_title=1, card_width=N` (/card.svg) — Trims the card for tight layouts.
 
 ## Finish

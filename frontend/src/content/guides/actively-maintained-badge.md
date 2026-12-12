@@ -1,8 +1,8 @@
 ---
 title: "How to add an actively maintained badge to your README"
 metaTitle: "Add an actively maintained badge to a README"
-description: "Add a README badge that says actively maintained only while recent commits prove it, check whether your repository earns it, and see what greys it out."
-updatedDate: "2026-10-30"
+description: "Add a README badge that says actively maintained only while recent commits prove it, check whether your repository earns it, and see what it shows when it does not."
+updatedDate: "2026-12-12"
 order: 6
 related:
   - contributor-ready-repository
@@ -10,7 +10,7 @@ related:
   - repository-stats-api
 ---
 
-A hand-written "maintained: yes" badge stays green after the last maintainer leaves. You can add a badge that gitdebt checks against the commit history every day, so it turns grey when the work stops. You need a public GitHub repository and permission to edit its README.
+A hand-written "maintained: yes" badge stays green after the last maintainer leaves. You can add a badge that gitdebt checks against the commit history every day, so it makes the claim only while the commits prove it. You need a public GitHub repository and permission to edit its README.
 
 ## 1. Check whether the repository earns it today
 
@@ -80,13 +80,13 @@ Replace `OWNER/REPO` with your lowercase slug:
 
 Put it in the badge row under the project title, next to your CI and license badges. The badge prints the label and the commit count from `detail`. The `.png` and `.webp` extensions give the same badge as a raster image.
 
-## 3. Know what happens when the work slows down
+## 3. Know what happens when a condition stops holding
 
-When a repository stops meeting a condition, the same URL draws the badge in grey ink and its accessible label ends in "not earned".
+When a repository stops meeting a condition, the same URL serves the metrics badge, with stars and forks, until the repository meets both conditions again. The image never shows a lapsed claim.
 
 The verdict uses a moving 30-day window and changes on its own in either direction. The README does not need an edit.
 
-The badge has nothing to say about a project that is finished on purpose. A stable library with three commits a month greys out even when it is in good hands. For such a project, write the status in the README text instead, for example "Stable. Security fixes only.", and leave this badge out.
+The badge has nothing to say about a project that is finished on purpose. A stable library with three commits a month shows the metrics badge even when it is in good hands. For such a project, write the status in the README text instead, for example "Stable. Security fixes only.", and leave this badge out.
 
 ## 4. Add the other signal badges
 
@@ -98,9 +98,9 @@ The same endpoint has three more signals. Change `signal=active` to one of these
 | `momentum` | star momentum | 25 or more new stars in 30 days, and either 100 or more or at least 1% of the total |
 | `contributor-ready` | contributor ready | The project files a new contributor needs are present. See [How to make a GitHub repository ready for contributors](/guides/contributor-ready-repository) |
 
-`earned-badges.json` reports `active`, `community` and `momentum`. The `contributor-ready` badge prints its own count, such as `5/13 project guides`.
+`earned-badges.json` reports all four. The `contributor-ready` badge prints its own count, such as `11/13 project guides`.
 
-Add only the badges the repository earns. An unearned badge is grey and makes the badge row longer without telling the reader anything.
+Add only the badges the repository earns. A signal it does not hold shows the metrics badge, so a second one in the badge row repeats the first.
 
 ## 5. Wait for the first analysis
 
@@ -116,8 +116,7 @@ The verdict is ready when the `analysis` object shows `"complete":true`. After t
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| Grey badge with `0 commits / 30d` | No commits on the default branch in 30 days | Expected. Work on other branches counts once it is merged |
-| Grey badge with 3 or 4 commits | Fewer than 5 commits in the window | Expected. The badge turns back on its own |
+| The metrics badge instead of the signal | Fewer than 5 commits on the default branch in 30 days | Expected. Work on other branches counts once it is merged, and the signal returns on its own |
 | "analysis pending" for hours | The slug is wrong, or the repository is private | Check the slug. gitdebt reads public repositories only |
 | HTTP 400 `{"error":"unknown badge signal"}` | A misspelled `signal` value | Use one of `active`, `community`, `momentum`, `contributor-ready` |
 

@@ -93,71 +93,15 @@ pub const HISTORY_SOURCE_EXACT: &str = "github_api";
 /// complete from the creation week and net of unstars (`repo_star_days`).
 /// Exact, and kept current by re-reading it whole.
 pub const HISTORY_SOURCE_DAILY: &str = "github_history";
-/// Approximate public star activity reconstructed from the GH Archive corpus.
+/// Approximate public star activity reconstructed from historical event data.
+/// Nothing writes it any more. Rows still carrying it read as stale, so the
+/// sweep moves them onto [`HISTORY_SOURCE_DAILY`].
 pub const HISTORY_SOURCE_ARCHIVE: &str = "gh_archive";
 /// The exact segment through `repos.history_splice_at`, then archive activity
 /// strictly after it. Approximate in its tail and exact everywhere else, which
-/// is why it is a third source rather than a flavour of either.
+/// is why it is a third source rather than a flavour of either. Nothing writes
+/// it any more either.
 pub const HISTORY_SOURCE_SPLICED: &str = "spliced";
-
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub struct ArchiveStarEvent {
-    pub source_event_id: Option<String>,
-    pub starred_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone)]
-pub struct ArchiveBackfillState {
-    pub github_id: Option<i64>,
-    pub cursor: Option<NaiveDate>,
-    pub complete: bool,
-    pub authoritative_total: Option<i64>,
-    pub exact_history_complete: bool,
-    /// `metadata_fetched_at IS NULL`. Every public read surface gates on
-    /// that timestamp, so a repo with complete history but missing
-    /// metadata is invisible until a metadata fetch heals it — the archive
-    /// coordinator must not settle such a job without writing metadata.
-    pub metadata_missing: bool,
-}
-
-type ArchiveBackfillRow = (
-    Option<i64>,
-    Option<NaiveDate>,
-    bool,
-    Option<i64>,
-    bool,
-    bool,
-);
-
-async fn upsert_archive_events(
-    conn: &mut PgConnection,
-    repo: &str,
-    start_position: i64,
-    items: &[ArchiveStarEvent],
-) -> Result<()> {
-    let positions: Vec<i64> = (0..items.len())
-        .map(|index| start_position.saturating_add(index as i64))
-        .collect();
-    let source_event_ids: Vec<Option<String>> = items
-        .iter()
-        .map(|item| item.source_event_id.clone())
-        .collect();
-    let timestamps: Vec<DateTime<Utc>> = items.iter().map(|item| item.starred_at).collect();
-    sqlx::query(
-        "INSERT INTO repo_star_arrivals (repo, position, source_event_id, starred_at) \
-         SELECT $1, events.position, events.source_event_id, events.starred_at \
-         FROM UNNEST($2::BIGINT[], $3::TEXT[], $4::TIMESTAMPTZ[]) \
-              AS events(position, source_event_id, starred_at) \
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(repo)
-    .bind(positions)
-    .bind(source_event_ids)
-    .bind(timestamps)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
 
 /// The single-row `repos` fields the `/analyze` hot path reads, fetched in
 /// one query (see [`Cache::get_repo_summary`]).
@@ -483,9 +427,8 @@ impl Cache {
     /// transaction. GitHub's history is complete back to the creation week, so
     /// it supersedes both a frozen stargazer-list snapshot and archive activity,
     /// and keeping either would leave rows no reader selects that a later
-    /// writer could splice onto. The archive columns are reset with them: the
-    /// hourly follower only advances archive-backed sources, so archive state
-    /// left behind would describe a follow that has stopped.
+    /// writer could splice onto. The archive columns are reset with them, so
+    /// no archive state outlives the series it described.
     ///
     /// COVERAGE DATE is the instant of the read, not the last starred day. The
     /// history is complete through the moment GitHub answered, including any
@@ -506,7 +449,7 @@ impl Cache {
             .bind(repo)
             .execute(&mut *tx)
             .await?;
-        // Serialize with the hourly follower and any other writer of this row.
+        // Serialize with any other writer of this row.
         sqlx::query("SELECT repo FROM repos WHERE repo = $1 FOR UPDATE")
             .bind(repo)
             .fetch_one(&mut *tx)
@@ -719,215 +662,6 @@ impl Cache {
         .await?
         .flatten();
         Ok(n)
-    }
-
-    /// Read cached timestamps at or after `since`, regardless of completeness.
-    /// The GH Archive refresh path uses this small overlap window to remove
-    /// events it already stored without retaining actor identities or event
-    /// payloads.
-    pub async fn get_repo_stargazers_since(
-        &self,
-        repo: &str,
-        since: DateTime<Utc>,
-    ) -> Result<Vec<DateTime<Utc>>> {
-        let rows = sqlx::query_scalar(
-            "SELECT starred_at FROM active_repo_star_history \
-             WHERE repo = $1 AND starred_at >= $2 ORDER BY starred_at, position",
-        )
-        .bind(repo)
-        .bind(since)
-        .fetch_all(&self.db.pool)
-        .await?;
-        Ok(rows)
-    }
-
-    /// Durable state for a historical GH Archive backfill. `cursor` is the
-    /// first day that has not yet been committed.
-    pub async fn get_archive_backfill_state(
-        &self,
-        repo: &str,
-    ) -> Result<Option<ArchiveBackfillState>> {
-        let row: Option<ArchiveBackfillRow> = sqlx::query_as(
-            "SELECT github_id, archive_cursor, archive_complete, star_count, \
-                        stargazers_complete, metadata_fetched_at IS NULL \
-                 FROM repos WHERE repo = $1",
-        )
-        .bind(repo)
-        .fetch_optional(&self.db.pool)
-        .await?;
-        Ok(row.map(
-            |(
-                github_id,
-                cursor,
-                complete,
-                authoritative_total,
-                exact_history_complete,
-                metadata_missing,
-            )| {
-                ArchiveBackfillState {
-                    github_id,
-                    cursor,
-                    complete,
-                    authoritative_total,
-                    exact_history_complete,
-                    metadata_missing,
-                }
-            },
-        ))
-    }
-
-    /// Settle the source of a completed archive backfill, and with it the
-    /// splice boundary.
-    ///
-    /// Three cases, decided from the row's own state inside the writer's
-    /// transaction rather than by the caller:
-    ///
-    ///   * The repository already carries a COMPLETE exact stargazer-list
-    ///     snapshot. Replacing it with archive activity is a strict loss — the
-    ///     exact curve is non-approximate, and the corpus lost most of its
-    ///     WatchEvent volume in 2026, so the replacement would be both
-    ///     approximate and badly undercounted over exactly the recent window
-    ///     people look at. The exact rows are kept and the archive rows become
-    ///     the tail: `spliced`, boundary at the exact segment's last star.
-    ///   * No exact segment (or a partial one, which no reader may trust):
-    ///     the ordinary cold-repository result, `gh_archive`, unchanged.
-    ///   * Mid-backfill (`complete = FALSE`): the source is left exactly as it
-    ///     was. That is what lets a repository being migrated keep serving its
-    ///     old, complete, exact series until the last window lands — the
-    ///     accumulating `repo_star_arrivals` rows are not selected by
-    ///     `active_repo_star_history` while the source still says `github_api`.
-    ///
-    /// `history_complete` follows the same rule for the same reason: flipping
-    /// it false mid-migration would blank a repository that is currently
-    /// serving a complete series, so it only falls for sources whose rows the
-    /// view is already selecting.
-    const ARCHIVE_WINDOW_SETTLE_SQL: &str = "UPDATE repos SET archive_cursor = $1, \
-            archive_complete = $2, \
-            archive_fetched_at = CASE WHEN $2 THEN $3 ELSE archive_fetched_at END, \
-            archive_truncated_before = TRUE, \
-            history_complete = CASE \
-                WHEN $2 THEN TRUE \
-                WHEN repos.history_source = 'github_api' THEN repos.history_complete \
-                ELSE FALSE END, \
-            history_source = CASE \
-                WHEN NOT $2 THEN repos.history_source \
-                WHEN exact_segment.splice_at IS NOT NULL THEN 'spliced' \
-                ELSE 'gh_archive' END, \
-            history_splice_at = CASE \
-                WHEN NOT $2 THEN repos.history_splice_at \
-                WHEN exact_segment.splice_at IS NOT NULL THEN exact_segment.splice_at \
-                ELSE NULL END, \
-            history_splice_position = CASE \
-                WHEN NOT $2 THEN repos.history_splice_position \
-                WHEN exact_segment.splice_at IS NOT NULL THEN exact_segment.splice_position \
-                ELSE NULL END, \
-            missing = FALSE \
-         FROM ( \
-             SELECT MAX(stars.starred_at) AS splice_at, \
-                    MAX(stars.position) AS splice_position \
-             FROM repo_stargazers stars \
-             JOIN repos exact_repo ON exact_repo.repo = stars.repo \
-             WHERE stars.repo = $4 AND exact_repo.stargazers_complete \
-         ) AS exact_segment \
-         WHERE repos.repo = $4";
-
-    /// Restate a repository's provenance from the series a reader actually
-    /// gets. Runs after [`Self::ARCHIVE_WINDOW_SETTLE_SQL`] in the same
-    /// transaction, because it reads `active_repo_star_history` and therefore
-    /// needs the new `history_source` and boundary to already be in place — a
-    /// subquery inside the settle statement would still see the old row.
-    ///
-    /// Reading the view rather than `repo_star_arrivals` is what keeps these
-    /// three figures true for a splice: that table holds the archive's full
-    /// history back to 2011, but a spliced series uses only the part after the
-    /// boundary. Counting the table would inflate the event count and drag
-    /// COVERAGE START back to a date the published series does not begin on.
-    const ARCHIVE_WINDOW_PROVENANCE_SQL: &str = "UPDATE repos SET \
-            history_observed_count = series.observed, \
-            history_coverage_start = series.coverage_start, \
-            history_coverage_end = series.coverage_end \
-         FROM ( \
-             SELECT COUNT(*)::BIGINT AS observed, \
-                    MIN(starred_at) AS coverage_start, \
-                    MAX(starred_at) AS coverage_end \
-             FROM active_repo_star_history WHERE repo = $1 \
-         ) AS series \
-         WHERE repos.repo = $1";
-
-    /// Commit one fully-fetched BigQuery date window and advance the cursor
-    /// in the same transaction. Archive rows stay invisible until `complete`
-    /// is true, so readers never observe a half-backfilled series.
-    pub async fn commit_archive_backfill_window(
-        &self,
-        repo: &str,
-        window_start: NaiveDate,
-        next_cursor: NaiveDate,
-        items: &[ArchiveStarEvent],
-        complete: bool,
-    ) -> Result<i64> {
-        let mut tx = self.db.pool.begin().await?;
-        sqlx::query("INSERT INTO repos (repo) VALUES ($1) ON CONFLICT DO NOTHING")
-            .bind(repo)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("SELECT repo FROM repos WHERE repo = $1 FOR UPDATE")
-            .bind(repo)
-            .fetch_one(&mut *tx)
-            .await?;
-
-        let stored_cursor: Option<NaiveDate> =
-            sqlx::query_scalar("SELECT archive_cursor FROM repos WHERE repo = $1")
-                .bind(repo)
-                .fetch_one(&mut *tx)
-                .await?;
-        if let Some(stored_cursor) = stored_cursor {
-            if stored_cursor != window_start {
-                anyhow::bail!(
-                    "archive cursor changed for {repo}: expected {window_start}, found {stored_cursor}"
-                );
-            }
-        } else {
-            sqlx::query("DELETE FROM repo_star_arrivals WHERE repo = $1")
-                .bind(repo)
-                .execute(&mut *tx)
-                .await?;
-        }
-
-        let base: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(position), 0)::BIGINT \
-             FROM repo_star_arrivals WHERE repo = $1",
-        )
-        .bind(repo)
-        .fetch_one(&mut *tx)
-        .await?;
-        upsert_archive_events(&mut tx, repo, base.saturating_add(1), items).await?;
-
-        // Settle the source (and, for an exact segment, the splice boundary)
-        // first: the provenance figures below read the view, which selects on
-        // exactly the columns this statement writes.
-        sqlx::query(Self::ARCHIVE_WINDOW_SETTLE_SQL)
-            .bind(next_cursor)
-            .bind(complete)
-            .bind(Utc::now())
-            .bind(repo)
-            .execute(&mut *tx)
-            .await?;
-        if complete {
-            sqlx::query(Self::ARCHIVE_WINDOW_PROVENANCE_SQL)
-                .bind(repo)
-                .execute(&mut *tx)
-                .await?;
-        }
-        // What the caller logs and the coordinator reports as progress: the
-        // rows now stored for this repository, not the subset the published
-        // series draws from.
-        let observed: i64 =
-            sqlx::query_scalar("SELECT COUNT(*)::BIGINT FROM repo_star_arrivals WHERE repo = $1")
-                .bind(repo)
-                .fetch_one(&mut *tx)
-                .await?;
-        tx.commit().await?;
-        Ok(observed)
     }
 
     /// Best-effort popularity bump: increment `view_count` and stamp
@@ -1445,71 +1179,6 @@ mod tests {
         assert!(crate::db::schema_sql().contains("idx_repos_last_viewed"));
     }
 
-    /// A migration must not blank a repository that is currently serving a
-    /// complete exact series.
-    ///
-    /// The archive rows accumulate over many windows, and the view only starts
-    /// selecting them when `history_source` flips at the end. So the source
-    /// and the completeness flag must both be left alone while a `github_api`
-    /// row is being migrated — writing `history_complete = FALSE` per window
-    /// (as the archive path does for its own rows, which the view *is*
-    /// selecting) would take a working chart offline for the length of a
-    /// full-history backfill.
-    #[test]
-    fn migrating_an_exact_series_keeps_it_readable_until_the_flip() {
-        let sql = super::Cache::ARCHIVE_WINDOW_SETTLE_SQL;
-        assert!(
-            sql.contains("WHEN repos.history_source = 'github_api' THEN repos.history_complete"),
-            "an exact series stays complete across the windows of its migration"
-        );
-        assert!(
-            sql.contains("WHEN NOT $2 THEN repos.history_source"),
-            "an unfinished window must not move the source"
-        );
-    }
-
-    /// The splice is decided from the row, not from the caller.
-    ///
-    /// A completed archive backfill lands on a repository that either has a
-    /// trustworthy exact segment or does not, and only the writer's
-    /// transaction can read that without racing. `stargazers_complete` is the
-    /// gate: a capped, partial stargazer fetch also leaves rows behind, and
-    /// splicing onto those would publish exactly the partial data the
-    /// completeness invariant exists to hide.
-    #[test]
-    fn splice_requires_a_complete_exact_segment() {
-        let sql = super::Cache::ARCHIVE_WINDOW_SETTLE_SQL;
-        assert!(sql.contains("AND exact_repo.stargazers_complete"));
-        assert!(sql.contains("WHEN exact_segment.splice_at IS NOT NULL THEN 'spliced'"));
-        assert!(
-            sql.contains("ELSE 'gh_archive' END"),
-            "a repository that was never on the exact path must behave as it does today"
-        );
-        // Boundary and offset are written together — the view needs both, and
-        // `repos_spliced_needs_boundary` rejects the row without them.
-        assert!(sql.contains("history_splice_at = CASE"));
-        assert!(sql.contains("history_splice_position = CASE"));
-    }
-
-    /// Provenance is restated from the published series, never from the table
-    /// underneath it. `repo_star_arrivals` holds the archive's full history
-    /// back to 2011; a spliced series publishes only the part after the
-    /// boundary, so counting the table would inflate the event count and
-    /// report a COVERAGE START the series does not have.
-    #[test]
-    fn spliced_provenance_is_measured_from_the_published_series() {
-        let sql = super::Cache::ARCHIVE_WINDOW_PROVENANCE_SQL;
-        assert!(sql.contains("FROM active_repo_star_history WHERE repo = $1"));
-        assert!(!sql.contains("repo_star_arrivals"));
-        for column in [
-            "history_observed_count",
-            "history_coverage_start",
-            "history_coverage_end",
-        ] {
-            assert!(sql.contains(column), "{column} must be restated");
-        }
-    }
-
     /// Only GitHub's star history is ever fresh, and only within the TTL.
     ///
     /// A frozen stargazer-list snapshot used to be permanently fresh, which
@@ -1598,12 +1267,12 @@ mod tests {
         );
     }
 
-    /// End to end against Postgres: an archive backfill landing on a complete
-    /// exact snapshot must keep every exact point, append only archive
-    /// activity from strictly after the boundary, and leave the view a single
-    /// ordered series with no duplicated or lost point where the two meet.
+    /// End to end against Postgres: a spliced row left by an older release
+    /// still reads as one ordered series. Every exact point through the
+    /// boundary, archive activity only strictly after it, and no duplicated or
+    /// lost point where the two meet.
     #[tokio::test]
-    async fn archive_backfill_splices_onto_a_frozen_exact_series() {
+    async fn a_legacy_spliced_series_reads_as_one_ordered_series() {
         let Some(db) = crate::test_db::shared().await else {
             eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
             return;
@@ -1618,10 +1287,12 @@ mod tests {
         cleanup_splice_fixture(&db, &repo).await;
         sqlx::query(
             "INSERT INTO repos (repo, github_id, star_count, metadata_fetched_at, \
-                stargazers_complete, history_complete, history_source) \
-             VALUES ($1, 4242, 3, NOW(), TRUE, TRUE, 'github_api')",
+                stargazers_complete, history_complete, history_source, \
+                history_splice_at, history_splice_position) \
+             VALUES ($1, 4242, 3, NOW(), TRUE, TRUE, 'spliced', $2, 3)",
         )
         .bind(&repo)
+        .bind(boundary)
         .execute(&db.pool)
         .await
         .unwrap();
@@ -1637,48 +1308,23 @@ mod tests {
             .await
             .unwrap();
         }
-
-        // The archive's own view of this repository: it covers the whole
-        // history, including the part the exact segment already describes, and
-        // one event lands exactly ON the boundary.
-        let events: Vec<super::ArchiveStarEvent> =
-            [at(2, 0), at(11, 0), boundary, at(21, 9), at(22, 9)]
-                .into_iter()
-                .enumerate()
-                .map(|(index, starred_at)| super::ArchiveStarEvent {
-                    source_event_id: Some(format!("splice-{index}")),
-                    starred_at,
-                })
-                .collect();
-        let window_start = NaiveDate::from_ymd_opt(2011, 2, 12).unwrap();
-        let next_cursor = NaiveDate::from_ymd_opt(2026, 8, 1).unwrap();
-        cache
-            .commit_archive_backfill_window(&repo, window_start, next_cursor, &events, true)
+        // The archive's own rows cover the whole history, including the part
+        // the exact segment already describes, and one lands exactly ON the
+        // boundary.
+        let arrivals = [at(2, 0), at(11, 0), boundary, at(21, 9), at(22, 9)];
+        for (index, starred_at) in arrivals.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO repo_star_arrivals (repo, position, source_event_id, starred_at) \
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(&repo)
+            .bind(index as i64 + 1)
+            .bind(format!("splice-{index}"))
+            .bind(starred_at)
+            .execute(&db.pool)
             .await
             .unwrap();
-
-        /// `(history_source, splice_at, splice_position, observed_count,
-        /// coverage_start, coverage_end)` as the statement below selects them.
-        type SplicedRow = (
-            Option<String>,
-            Option<DateTime<Utc>>,
-            Option<i64>,
-            Option<i64>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
-        );
-        let (source, splice_at, splice_position, observed, coverage_start, coverage_end): SplicedRow = sqlx::query_as(
-            "SELECT history_source, history_splice_at, history_splice_position, \
-                    history_observed_count, history_coverage_start, history_coverage_end \
-             FROM repos WHERE repo = $1",
-        )
-        .bind(&repo)
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
-        assert_eq!(source.as_deref(), Some(super::HISTORY_SOURCE_SPLICED));
-        assert_eq!(splice_at, Some(boundary));
-        assert_eq!(splice_position, Some(3));
+        }
 
         let series: Vec<(i64, DateTime<Utc>)> = sqlx::query_as(
             "SELECT position, starred_at FROM active_repo_star_history \
@@ -1689,8 +1335,8 @@ mod tests {
         .await
         .unwrap();
         // Exact through the boundary, archive strictly after it. The archive's
-        // pre-boundary events are dropped (the exact segment already counted
-        // those stars) and its on-boundary event is dropped too — that is the
+        // pre-boundary rows are dropped (the exact segment already counted
+        // those stars) and its on-boundary row is dropped too: that is the
         // one instant both halves could otherwise claim.
         assert_eq!(
             series.iter().map(|(_, at)| *at).collect::<Vec<_>>(),
@@ -1701,12 +1347,6 @@ mod tests {
             positions.windows(2).all(|pair| pair[0] < pair[1]),
             "position must stay a single strictly-increasing order: {positions:?}"
         );
-
-        // Provenance describes the published series, not the arrivals table:
-        // the archive rows before the boundary are stored but not published.
-        assert_eq!(observed, Some(5));
-        assert_eq!(coverage_start, Some(at(1, 0)));
-        assert_eq!(coverage_end, Some(at(22, 9)));
         assert_eq!(
             cache.get_repo_stargazers(&repo).await.unwrap(),
             Some(series.iter().map(|(_, at)| *at).collect::<Vec<_>>()),
@@ -1723,8 +1363,7 @@ mod tests {
     /// The fixture starts from the worst case the upgrade meets in production:
     /// a spliced repository, with exact rows, archive rows, a boundary and
     /// archive follow state. After the write none of that may survive, because
-    /// a later writer could otherwise splice onto rows nobody reads, and the
-    /// hourly follower would keep stamping a follow that has stopped.
+    /// a later writer could otherwise splice onto rows nobody reads.
     #[tokio::test]
     async fn github_star_history_replaces_every_other_series() {
         let Some(db) = crate::test_db::shared().await else {

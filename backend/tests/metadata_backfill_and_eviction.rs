@@ -121,6 +121,16 @@ async fn user_card_visible_repos(db: &Db, login: &str) -> i64 {
     .expect("card visibility gate query")
 }
 
+/// `metadata_fetched_at IS NULL`: every public read surface gates on that
+/// stamp, so such a row is invisible until a metadata fetch heals it.
+async fn metadata_missing(db: &Db, repo: &str) -> bool {
+    sqlx::query_scalar("SELECT metadata_fetched_at IS NULL FROM repos WHERE repo = $1")
+        .bind(repo)
+        .fetch_one(&db.pool)
+        .await
+        .expect("repos row exists")
+}
+
 #[tokio::test]
 async fn metadata_backfill_sweep_heals_legacy_complete_repos() {
     let Some(db) = test_db().await else {
@@ -141,15 +151,9 @@ async fn metadata_backfill_sweep_heals_legacy_complete_repos() {
         .put_repo_star_days(&legacy, &days_of([at]))
         .await
         .unwrap();
-    let state = cache
-        .get_archive_backfill_state(&legacy)
-        .await
-        .unwrap()
-        .expect("repos row exists");
     assert!(
-        state.metadata_missing,
-        "legacy rows must surface the missing public-metadata stamp \
-         so the archive claim path knows to heal them"
+        metadata_missing(&db, &legacy).await,
+        "legacy rows carry no public-metadata stamp until the sweep heals them"
     );
 
     // Controls the sweep must NOT pick up.
@@ -238,14 +242,7 @@ async fn metadata_backfill_sweep_heals_legacy_complete_repos() {
     assert!(cache.repo_stargazers_complete(&legacy).await.unwrap());
     assert_eq!(cache.get_repo_star_count(&legacy).await.unwrap(), Some(1));
     assert_eq!(user_card_visible_repos(&db, owner).await, 2);
-    assert!(
-        !cache
-            .get_archive_backfill_state(&legacy)
-            .await
-            .unwrap()
-            .unwrap()
-            .metadata_missing
-    );
+    assert!(!metadata_missing(&db, &legacy).await);
 
     // A second pass no longer selects the healed repo.
     let second = worker::sweep_missing_metadata(&db).await.unwrap();

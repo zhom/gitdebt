@@ -179,7 +179,7 @@ const LEADER_PING_TIMEOUT: Duration = Duration::from_secs(10);
 const LEADER_REJOIN_DELAY: Duration = Duration::from_secs(5);
 
 /// Session-level advisory-lock leader election for singleton coordinators
-/// (GH Archive BigQuery coordinator, hourly follower). Any number of worker
+/// (the GitHub rank sweep in `github_rank.rs`). Any number of worker
 /// replicas may call this; exactly one holds the lock and runs the task
 /// built by `make_task`. The lock lives on a dedicated non-pool connection:
 /// dropping/closing that connection — including a Postgres restart — releases

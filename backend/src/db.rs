@@ -7,14 +7,14 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 /// Postgres connections a single gitdebt process may hold.
 ///
 /// Both binaries build their pool from this one number, so its real cost is
-/// `2 × POOL_MAX` plus the worker's two out-of-pool leader sessions (the GH
-/// Archive coordinator and the hourly follower each pin an advisory lock to a
-/// dedicated connection): 16 + 16 + 2 = 34 of the 60 the shared server allows.
+/// `2 × POOL_MAX` plus the worker's one out-of-pool leader session (the GitHub
+/// rank sweep pins an advisory lock to a dedicated connection): 16 + 16 + 1 =
+/// 33 of the 60 the shared server allows.
 ///
 /// 16, down from 24, because Postgres runs on the same 12-vCPU / 32 GB host as
 /// the api, the worker's git clones, and unrelated co-tenant services — gitdebt
 /// does not own the box. Production held 28 backends open while the analysis
-/// pool and a GH Archive backfill wrote at the same time, logging a statement
+/// pool and a star-history backfill wrote at the same time, logging a statement
 /// over the 1 s slow threshold every second or two: past that point more
 /// concurrent writers bought contention, not throughput. Postgres cannot
 /// usefully run more active queries than the host has cores, so a ceiling near
@@ -24,8 +24,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 ///
 /// 16 covers both binaries' real demand. The worker's simultaneous claimants
 /// are the repo-analysis pool (deliberately few, fat workers), the
-/// star/metadata pool, the two archive singletons, and a handful of periodic
-/// sweeps — under a dozen in the worst case. The api is bounded by
+/// star/metadata pool, the rank sweep, and a handful of periodic sweeps —
+/// under a dozen in the worst case. The api is bounded by
 /// `api::MAX_INFLIGHT_REQUESTS`, but only its Postgres-backed handlers hold a
 /// slot, and 16 statements in flight at single-digit-millisecond latency is an
 /// order of magnitude more read throughput than this host is asked for.
@@ -132,9 +132,10 @@ const SCHEMA_MIGRATION_ATTEMPTS: u32 = 4;
 ///
 /// Completeness invariant: a `repos` row's selected history is only readable
 /// when `history_complete = true`. `stargazers_complete` remains the stricter
-/// legacy flag for an exact GitHub-API membership snapshot; GH Archive
-/// WatchEvents are stored and labeled separately because they do not include
-/// unstars. Partial writes MUST leave both relevant flags false.
+/// legacy flag for an exact GitHub-API membership snapshot; archive
+/// WatchEvents (no longer written) are stored and labeled separately because
+/// they do not include unstars. Partial writes MUST leave both relevant flags
+/// false.
 ///
 /// `api_quota` persists each GitHub token's current rate-limit budget so
 /// restarts do not rediscover exhaustion through failed requests.
@@ -151,6 +152,8 @@ CREATE TABLE IF NOT EXISTS repo_stargazers (
 -- emitted and coverage begins on 2011-02-12. Keep them physically separate so
 -- source semantics cannot be confused. `active_repo_star_history` exposes the
 -- selected source to read surfaces without duplicating source-branching SQL.
+-- Nothing writes this table any more; `put_repo_star_days` deletes a
+-- repository's rows when it moves the repository onto GitHub's star history.
 CREATE TABLE IF NOT EXISTS repo_star_arrivals (
     repo            TEXT NOT NULL,
     position        BIGINT NOT NULL,
@@ -468,8 +471,8 @@ CREATE TABLE IF NOT EXISTS github_star_tiers (
 -- The selected star series per repository, as (repo, position, starred_at).
 --
 -- `position` is the series' own total order — `cache::get_repo_stargazers`
--- reads `ORDER BY position`, and `get_repo_stargazers_since` uses it as the
--- deterministic tiebreak between equal timestamps. Each physical table numbers
+-- reads `ORDER BY position`, the deterministic tiebreak between equal
+-- timestamps. Each physical table numbers
 -- its own rows from 1, so the third source below (which draws from both) must
 -- keep positions unique and increasing with time by offsetting the archive half
 -- past the exact half's last position. Nothing in the view may be allowed to
@@ -588,9 +591,8 @@ CREATE TABLE IF NOT EXISTS service_heartbeats (
 CREATE INDEX IF NOT EXISTS idx_service_heartbeats_service_seen
     ON service_heartbeats(service, seen_at DESC);
 
--- Durable checkpoint for the raw hourly GH Archive follower. An hour and all
--- of its matching tracked-repo events commit in one transaction, so replay
--- after a crash is idempotent without persisting actors or event payloads.
+-- Checkpoints of the former hourly GH Archive follower. Nothing reads or
+-- writes this table any more; it stays until its rows are dropped on purpose.
 CREATE TABLE IF NOT EXISTS gh_archive_hours (
     archive_hour TIMESTAMPTZ PRIMARY KEY,
     status       TEXT NOT NULL,
@@ -1471,9 +1473,9 @@ mod tests {
     fn pool_ceiling_budgets_the_whole_fleet_not_one_process() {
         /// gitdebt-api and gitdebt-worker.
         const PROCESSES: u32 = 2;
-        /// GH Archive coordinator + hourly follower: advisory-lock sessions
-        /// held on dedicated connections outside the pool.
-        const LEADER_SESSIONS: u32 = 2;
+        /// The GitHub rank sweep: an advisory-lock session held on a
+        /// dedicated connection outside the pool.
+        const LEADER_SESSIONS: u32 = 1;
         /// `max_connections` on the shared host's Postgres.
         const SERVER_LIMIT: u32 = 60;
         /// Left for the other services on the box plus an operator's psql.
@@ -1928,7 +1930,7 @@ mod tests {
                 s.contains("ON repo_star_arrivals(repo, source_event_id)")
                     && s.contains("WHERE source_event_id IS NOT NULL")
             }),
-            "hourly and BigQuery overlap must deduplicate by archive event ID"
+            "archive rows stay deduplicated by archive event ID"
         );
     }
 

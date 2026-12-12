@@ -1,5 +1,5 @@
 //! `gitdebt-api`: the HTTP tier. Router + ApiState + TCP serve only — every
-//! background pool (star-fetch, repo analysis, GH Archive, leaderboard)
+//! background pool (star-fetch, repo analysis, leaderboard)
 //! lives in the `gitdebt-worker` binary. Any number of api replicas can run
 //! against the same Postgres + Redis.
 

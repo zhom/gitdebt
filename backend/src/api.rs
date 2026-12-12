@@ -708,7 +708,6 @@ struct PipelineSignals {
     histories_pending: i64,
     star_jobs_active: i64,
     star_jobs_retrying: i64,
-    star_jobs_provider_delayed: i64,
     star_jobs_dead: i64,
     star_jobs_tombstoned: i64,
     analysis_jobs_active: i64,
@@ -717,13 +716,11 @@ struct PipelineSignals {
     analysis_jobs_tombstoned: i64,
     oldest_star_job_seconds: i64,
     oldest_analysis_job_seconds: i64,
-    last_archive_hour: Option<DateTime<Utc>>,
 }
 
 impl PipelineSignals {
     fn degraded(&self) -> bool {
         (!self.worker_online && (self.star_jobs_active > 0 || self.analysis_jobs_active > 0))
-            || self.star_jobs_provider_delayed > 0
             || self.star_jobs_dead > 0
             || self.analysis_jobs_dead > 0
     }
@@ -746,11 +743,8 @@ async fn load_pipeline_signals(db: &crate::db::Db) -> Result<PipelineSignals, sq
             (SELECT COUNT(*)::BIGINT FROM star_fetch_queue \
                 WHERE status IN ('pending', 'in_progress')) AS star_jobs_active, \
             (SELECT COUNT(*)::BIGINT FROM star_fetch_queue \
-                WHERE status IN ('pending', 'in_progress') \
-                  AND (attempts > 0 OR last_error LIKE 'provider:%')) AS star_jobs_retrying, \
-            (SELECT COUNT(*)::BIGINT FROM star_fetch_queue \
-                WHERE status IN ('pending', 'in_progress') \
-                  AND last_error LIKE 'provider:%') AS star_jobs_provider_delayed, \
+                WHERE status IN ('pending', 'in_progress') AND attempts > 0) \
+                AS star_jobs_retrying, \
             (SELECT COUNT(*)::BIGINT FROM star_fetch_queue queue \
                 WHERE status = 'dead' AND NOT EXISTS ( \
                     SELECT 1 FROM repos \
@@ -781,9 +775,7 @@ async fn load_pipeline_signals(db: &crate::db::Db) -> Result<PipelineSignals, sq
                 AS oldest_star_job_seconds, \
             COALESCE((SELECT EXTRACT(EPOCH FROM (NOW() - MIN(enqueued_at)))::BIGINT \
                 FROM repo_analysis_queue WHERE status IN ('pending', 'in_progress')), 0) \
-                AS oldest_analysis_job_seconds, \
-            (SELECT MAX(archive_hour) FROM gh_archive_hours WHERE status = 'complete') \
-                AS last_archive_hour",
+                AS oldest_analysis_job_seconds",
     )
     .fetch_one(&db.pool)
     .await?;
@@ -794,7 +786,6 @@ async fn load_pipeline_signals(db: &crate::db::Db) -> Result<PipelineSignals, sq
         histories_pending: row.try_get("histories_pending")?,
         star_jobs_active: row.try_get("star_jobs_active")?,
         star_jobs_retrying: row.try_get("star_jobs_retrying")?,
-        star_jobs_provider_delayed: row.try_get("star_jobs_provider_delayed")?,
         star_jobs_dead: row.try_get("star_jobs_dead")?,
         star_jobs_tombstoned: row.try_get("star_jobs_tombstoned")?,
         analysis_jobs_active: row.try_get("analysis_jobs_active")?,
@@ -803,7 +794,6 @@ async fn load_pipeline_signals(db: &crate::db::Db) -> Result<PipelineSignals, sq
         analysis_jobs_tombstoned: row.try_get("analysis_jobs_tombstoned")?,
         oldest_star_job_seconds: row.try_get::<i64, _>("oldest_star_job_seconds")?.max(0),
         oldest_analysis_job_seconds: row.try_get::<i64, _>("oldest_analysis_job_seconds")?.max(0),
-        last_archive_hour: row.try_get("last_archive_hour")?,
     })
 }
 
@@ -3963,9 +3953,9 @@ async fn ensure_chart_gif(
 /// invalidation bus reaches only the analyze/aggregate JSON caches — so a key
 /// that does not depend on the data pins a README embed at whatever the
 /// series looked like when it was first rendered. Each of these components
-/// moves in the same transaction that appends new stars
-/// (`archive_hourly_db::commit_hour`) or refreshes metadata, and none of them
-/// moves while the data is unchanged, so quiet repositories keep their memo.
+/// moves in the same transaction that writes new stars or refreshes
+/// metadata, and none of them moves while the data is unchanged, so quiet
+/// repositories keep their memo.
 fn star_data_revision(summary: Option<&crate::cache::RepoSummary>) -> String {
     match summary {
         Some(summary) => format!(
@@ -9260,7 +9250,6 @@ mod tests {
             histories_pending: 0,
             star_jobs_active: 0,
             star_jobs_retrying: 0,
-            star_jobs_provider_delayed: 0,
             star_jobs_dead: 0,
             star_jobs_tombstoned: 1,
             analysis_jobs_active: 0,
@@ -9269,7 +9258,6 @@ mod tests {
             analysis_jobs_tombstoned: 1,
             oldest_star_job_seconds: 0,
             oldest_analysis_job_seconds: 0,
-            last_archive_hour: None,
         };
         assert!(!pipeline.degraded());
 

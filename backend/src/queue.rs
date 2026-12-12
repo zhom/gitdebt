@@ -332,14 +332,13 @@ const REPO_STATUS_SQL: &str = "SELECT \
                AND status IN ('pending', 'in_progress')), \
             EXISTS(SELECT 1 FROM star_fetch_queue \
              WHERE repo = $1 AND status IN ('pending', 'in_progress') \
-               AND (attempts > 0 OR last_error LIKE $2)), \
+               AND attempts > 0), \
             EXISTS(SELECT 1 FROM star_fetch_queue \
-             WHERE repo = $1 AND status = 'dead' AND last_error LIKE $3)";
+             WHERE repo = $1 AND status = 'dead' AND last_error LIKE $2)";
 
 pub async fn repo_status(db: &Db, repo: &str) -> Result<RepoQueueStatus> {
     let row: (i64, bool, bool, bool) = sqlx::query_as(REPO_STATUS_SQL)
         .bind(repo)
-        .bind(format!("{PROVIDER_MARKER}%"))
         // The restricted park is `dead`, so it is deliberately NOT constrained to
         // the pending/in_progress statuses the three counters above use.
         .bind(format!("{RESTRICTED_MARKER}%"))
@@ -378,18 +377,16 @@ pub async fn is_backfilling(db: &Db, repo: &str) -> Result<bool> {
     Ok(n > 0)
 }
 
-/// True when an active job has already failed at least once or was released
-/// by the shared archive provider circuit breaker. Public responses use this
-/// to distinguish a normal queue wait from a delayed retry without exposing
-/// internal error text.
+/// True when an active job has already failed at least once. Public responses
+/// use this to distinguish a normal queue wait from a delayed retry without
+/// exposing internal error text.
 pub async fn is_retrying(db: &Db, repo: &str) -> Result<bool> {
     let retrying: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM star_fetch_queue \
          WHERE repo = $1 AND status IN ('pending', 'in_progress') \
-           AND (attempts > 0 OR last_error LIKE $2))",
+           AND attempts > 0)",
     )
     .bind(repo)
-    .bind(format!("{PROVIDER_MARKER}%"))
     .fetch_one(&db.pool)
     .await?;
     Ok(retrying)
@@ -447,63 +444,12 @@ pub async fn claim_one(db: &Db, worker_id: &str, cold_only: bool) -> Result<Opti
     }))
 }
 
-/// Claim a bounded batch for a GH Archive query. A single BigQuery scan can
-/// serve many repositories, so the archive coordinator uses this instead of
-/// multiplying identical corpus scans across `WORKER_COUNT` tasks.
-pub async fn claim_many(db: &Db, worker_id: &str, limit: usize) -> Result<Vec<Job>> {
-    let limit = i64::try_from(limit.clamp(1, 5_000)).unwrap_or(5_000);
-    let rows = sqlx::query(
-        "WITH selected AS ( \
-            SELECT repo FROM star_fetch_queue \
-            WHERE (status = 'pending' AND next_attempt_at <= NOW()) \
-               OR (status = 'in_progress' AND claimed_at < NOW() - INTERVAL '15 minutes') \
-            ORDER BY priority DESC, enqueued_at \
-            FOR UPDATE SKIP LOCKED LIMIT $1 \
-         ) \
-         UPDATE star_fetch_queue AS queue \
-         SET status = 'in_progress', worker_id = $2, claimed_at = $3 \
-         FROM selected WHERE queue.repo = selected.repo \
-         RETURNING queue.repo, queue.partial, queue.next_page",
-    )
-    .bind(limit)
-    .bind(worker_id)
-    .bind(Utc::now())
-    .fetch_all(&db.pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| Job {
-            repo: row.try_get::<String, _>("repo").unwrap_or_default(),
-            partial: row.try_get::<bool, _>("partial").unwrap_or(false),
-            next_page: row
-                .try_get::<i64, _>("next_page")
-                .unwrap_or(1)
-                .clamp(1, u32::MAX as i64) as u32,
-        })
-        .collect())
-}
-
-/// Release a successfully advanced archive backfill for its next date window.
-/// Unlike a transient failure, progress does not consume the retry budget.
-pub async fn requeue_archive_window(db: &Db, repo: &str) -> Result<()> {
-    sqlx::query(
-        "UPDATE star_fetch_queue SET partial = TRUE, worker_id = NULL, \
-            claimed_at = NULL, status = 'pending', attempts = 0, \
-            next_attempt_at = NOW(), last_error = NULL \
-         WHERE repo = $1",
-    )
-    .bind(repo)
-    .execute(&db.pool)
-    .await?;
-    Ok(())
-}
-
 /// Re-open every non-missing job parked `dead`, once per worker start.
 ///
 /// Almost every such park was made against a source that no longer decides
 /// anything: older releases parked repositories `restricted` when GitHub
-/// closed the stargazer list, and parked whole batches after shared BigQuery
-/// failures. GitHub's star history serves every public repository, so those
+/// closed the stargazer list, and parked whole batches after failures of a
+/// star source gitdebt no longer reads. GitHub's star history serves every public repository, so those
 /// jobs can now succeed. A private repository simply parks again after one
 /// metadata lookup; confirmed 404 tombstones remain terminal.
 pub async fn revive_parked_on_startup(db: &Db) -> Result<u64> {
@@ -517,34 +463,6 @@ pub async fn revive_parked_on_startup(db: &Db) -> Result<u64> {
                WHERE repos.repo = star_fetch_queue.repo AND repos.missing = TRUE \
            )",
     )
-    .execute(&db.pool)
-    .await?;
-    Ok(result.rows_affected())
-}
-
-/// Release a whole archive batch after a shared provider/query failure.
-///
-/// The failure is not repository-specific, so it must not consume per-repo
-/// attempts. Keeping the next attempt durable prevents a restart from turning a
-/// provider outage into a hot loop.
-pub async fn release_archive_provider_error(
-    db: &Db,
-    repos: &[String],
-    err: &str,
-    delay_seconds: i64,
-) -> Result<u64> {
-    if repos.is_empty() {
-        return Ok(0);
-    }
-    let result = sqlx::query(
-        "UPDATE star_fetch_queue SET status = 'pending', worker_id = NULL, \
-            claimed_at = NULL, last_error = $1, \
-            next_attempt_at = NOW() + $2 * INTERVAL '1 second' \
-         WHERE repo = ANY($3)",
-    )
-    .bind(format!("{PROVIDER_MARKER} {err}"))
-    .bind(delay_seconds.clamp(1, 3_600))
-    .bind(repos)
     .execute(&db.pool)
     .await?;
     Ok(result.rows_affected())
@@ -634,7 +552,6 @@ pub async fn mark_dead(db: &Db, repo: &str, err: &str) -> Result<()> {
 /// genuine 404 by matching this prefix on a `dead` row whose `repos.missing`
 /// is `FALSE`, and present it as "restricted, not missing".
 pub const RESTRICTED_MARKER: &str = "restricted:";
-pub const PROVIDER_MARKER: &str = "provider:";
 
 /// Park a repo `dead` because its stargazer list is unavailable (empty-200
 /// or durable 403). Same terminal effect as [`mark_dead`] — the job stops

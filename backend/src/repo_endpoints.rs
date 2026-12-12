@@ -813,9 +813,9 @@ async fn enqueue_analysis(
     // band rather than from a bare `view_count` — a repository a person is
     // looking at right now outranks the background backfill sweep in the star
     // queue for the same reason it outranks the catalog in the analysis queue.
-    // Star history continues through the existing Postgres-backed GH Archive
-    // path; an OAuth token is never pooled into unrelated repositories or
-    // persisted on the queue.
+    // Star history continues through the shared star-history queue; an OAuth
+    // token is never pooled into unrelated repositories or persisted on the
+    // queue.
     crate::analyzer::enqueue_fetch_known(&state.analyzer, &full, priority).await;
     let outcome =
         repo_analysis::enqueue_prioritized(state.analyzer.cache.db(), &full, priority, user_id)

@@ -1,9 +1,8 @@
 //! `gitdebt-worker`: every background pool — repo-history analysis,
-//! star-history acquisition (GitHub's star-history endpoint, plus the GH
-//! Archive hourly follower for series not yet moved onto it), and the
+//! star-history acquisition from GitHub's star-history endpoint, and the
 //! leaderboard refresher — plus a minimal health server. Any number of
 //! replicas is safe: queues claim with `FOR UPDATE SKIP LOCKED`, and the
-//! hourly follower elects a leader through a session-level advisory lock.
+//! GitHub rank sweep elects a leader through a session-level advisory lock.
 
 use std::sync::Arc;
 
@@ -66,8 +65,8 @@ async fn main() -> Result<()> {
     }
 
     // Jobs parked by older releases — `restricted` when GitHub closed the
-    // stargazer list, or whole batches after shared BigQuery failures — can
-    // all succeed against GitHub's star history. Revived before the pool
+    // stargazer list, or after failures of a source gitdebt no longer reads —
+    // can all succeed against GitHub's star history. Revived before the pool
     // starts so the first claims already see them.
     let revived = gitdebt::queue::revive_parked_on_startup(&db).await?;
     if revived > 0 {
@@ -129,9 +128,7 @@ async fn main() -> Result<()> {
     gitdebt::repo_stats::spawn_orphan_clone_sweep(db.clone(), storage.clone());
     // Star history comes from GitHub's own star-history endpoint: exact, net
     // of unstars, complete back to each repository's creation, and public.
-    // It is the only writer of new series, so the GH Archive backfill
-    // coordinator is no longer started: two writers draining one queue would
-    // race to publish different measurements of the same repository.
+    // It is the only writer of star series.
     gitdebt::worker::spawn_pool(
         gitdebt::worker::WorkerCtx::new(services.github.clone(), cache.clone()),
         STAR_WORKERS,
@@ -144,22 +141,14 @@ async fn main() -> Result<()> {
     // growth moments. Spends no GitHub budget.
     gitdebt::moments::spawn(db.clone())?;
     tracing::info!(star_workers = STAR_WORKERS, "star-history pool started");
-    // Archive-backed series keep advancing hour by hour until the sweep
-    // reaches them. Once none remain the follower tracks nothing and stops
-    // downloading (see `gh_archive_hourly`).
-    if gitdebt::gh_archive::is_configured() {
-        gitdebt::archive_hourly_db::spawn(db.clone(), database_url.clone())
-            .context("GH Archive hourly follower configuration failed")?;
-        tracing::info!("GH Archive hourly follower contending for leadership");
-    }
 
     // Minimal health server for orchestrator probes. Serving it with
     // graceful shutdown also gives the process its SIGTERM handling: when
     // the server stops, main returns, the runtime drops, and every worker
-    // task ends. Their state is durable in Postgres; repo-analysis leases
-    // heartbeat every 30 seconds and recover after two minutes, archive
-    // batch leases heartbeat and recover after 15 minutes, and advisory-lock
-    // leadership releases with the closed connections.
+    // task ends. Their state is durable in Postgres: repo-analysis leases
+    // heartbeat every 30 seconds and recover after two minutes, star-history
+    // leases recover after 15 minutes, and advisory-lock leadership releases
+    // with the closed connection.
     let addr = bootstrap::bind_addr(8788);
     let app = Router::new()
         .route("/health", get(health))

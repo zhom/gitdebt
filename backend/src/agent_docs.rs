@@ -381,6 +381,21 @@ Goes in the badge row, but only for signals the repository has actually earned.
 </a>
 ```
 
+### GitHub rank badge
+
+The repository's rank among all GitHub repositories by stars, or its star count until it is in the top 100,000.
+
+Goes in the badge row, next to the metrics badge.
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?type=rank&theme=dark" />
+    <img alt="OWNER/REPO GitHub star rank" src="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?type=rank&theme=light" />
+  </picture>
+</a>
+```
+
 ### Star history
 
 The full cumulative star curve, served from Postgres.

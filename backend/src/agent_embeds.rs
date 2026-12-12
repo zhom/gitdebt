@@ -193,6 +193,19 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             grid: None,
         },
         EmbedAsset {
+            id: "badge-rank",
+            name: "GitHub rank badge",
+            purpose: "The repository's rank among all GitHub repositories by stars, or its star \
+                      count until it is in the top 100,000.",
+            path: format!("{base}/badge.svg?type=rank"),
+            alt: format!("{slug} GitHub star rank"),
+            themed: true,
+            formats: STILL_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "the badge row, next to the metrics badge",
+            grid: None,
+        },
+        EmbedAsset {
             id: "chart",
             name: "Star history",
             purpose: "The full cumulative star curve, served from Postgres.",

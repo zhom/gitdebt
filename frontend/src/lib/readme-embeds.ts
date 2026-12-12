@@ -193,6 +193,18 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
         "the badge row, but only for signals the repository has actually earned",
     },
     {
+      id: "badge-rank",
+      name: "GitHub rank badge",
+      purpose:
+        "The repository's rank among all GitHub repositories by stars, or its star count until it is in the top 100,000.",
+      path: `${base}/badge.svg?type=rank`,
+      alt: `${slug} GitHub star rank`,
+      themed: true,
+      formats: ["svg", "png", "webp"],
+      group: "headline",
+      placement: "the badge row, next to the metrics badge",
+    },
+    {
       id: "chart",
       name: "Star history",
       purpose: "The full cumulative star curve, served from Postgres.",

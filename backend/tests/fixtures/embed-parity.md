@@ -70,6 +70,27 @@ Format, deliberately trivial to reproduce in any language:
 </a>
 ```
 
+## badge-rank
+
+- name: GitHub rank badge
+- purpose: The repository's rank among all GitHub repositories by stars, or its star count until it is in the top 100,000.
+- placement: the badge row, next to the metrics badge
+- group: headline
+- themed: true
+- formats: svg, png, webp
+- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?type=rank
+- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/badge.png?type=rank
+- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/badge.webp?type=rank
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?type=rank&theme=dark" />
+    <img alt="OWNER/REPO GitHub star rank" src="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?type=rank&theme=light" />
+  </picture>
+</a>
+```
+
 ## chart
 
 - name: Star history

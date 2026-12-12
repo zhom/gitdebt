@@ -5194,7 +5194,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r22";
+pub(crate) const RENDER_REVISION: &str = "r23";
 
 struct RepoRenderReadiness {
     stars: bool,

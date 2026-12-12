@@ -82,11 +82,38 @@ fn trusted_avatar_url(raw: &str) -> bool {
         )
 }
 
+/// Pixels an embedded avatar is fetched at: twice the 34-unit tile it fills,
+/// so it stays sharp on a retina screen. Unsized, GitHub serves 460 pixels,
+/// and a contributor grid of those runs to megabytes.
+const EMBEDDED_AVATAR_PIXELS: &str = "68";
+
+/// The same avatar at [`EMBEDDED_AVATAR_PIXELS`]: both trusted hosts take the
+/// size as an `s` query parameter.
+fn sized_avatar_url(raw: &str) -> String {
+    let Ok(mut url) = url::Url::parse(raw) else {
+        return raw.to_string();
+    };
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(key, _)| key != "s" && key != "size")
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
+    url.query_pairs_mut()
+        .clear()
+        .extend_pairs(kept)
+        .append_pair("s", EMBEDDED_AVATAR_PIXELS);
+    url.into()
+}
+
 async fn fetch_avatar_data_uri(client: &reqwest::Client, raw: &str) -> anyhow::Result<String> {
     if !trusted_avatar_url(raw) {
         anyhow::bail!("untrusted avatar URL");
     }
-    let mut response = client.get(raw).send().await?.error_for_status()?;
+    let mut response = client
+        .get(sized_avatar_url(raw))
+        .send()
+        .await?
+        .error_for_status()?;
     if response
         .content_length()
         .is_some_and(|length| length > MAX_AVATAR_BYTES as u64)
@@ -1917,6 +1944,22 @@ fn stat_cache_control(pending: bool) -> HeaderValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_avatars_are_fetched_small() {
+        assert_eq!(
+            sized_avatar_url("https://avatars.githubusercontent.com/u/1?v=4"),
+            "https://avatars.githubusercontent.com/u/1?v=4&s=68"
+        );
+        assert_eq!(
+            sized_avatar_url("https://avatars.githubusercontent.com/u/1?s=460&v=4"),
+            "https://avatars.githubusercontent.com/u/1?v=4&s=68"
+        );
+        assert_eq!(
+            sized_avatar_url("https://www.gravatar.com/avatar/abc?d=identicon&size=200"),
+            "https://www.gravatar.com/avatar/abc?d=identicon&s=68"
+        );
+    }
 
     /// The whole point of the organic band: an anonymous view of a
     /// repository nobody has opened before must still outrank every

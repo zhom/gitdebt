@@ -1,0 +1,82 @@
+name: Bug report
+description: Something on gitdebt.com, in an image, in the API or in the extension does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include tokens, passwords or other secrets. Report a vulnerability through the [security policy](https://github.com/zhom/gitdebt/security/policy), not here.
+
+        Before you report a chart:
+        - A repository that gitdebt has not read yet shows a placeholder for some minutes. The real chart then replaces it at the same URL.
+        - Images refresh on their own within a few hours.
+        - [How to fix a star history chart that stopped updating](https://gitdebt.com/guides/fix-star-history-chart)
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Website (gitdebt.com)
+        - README image (chart, card or badge)
+        - API
+        - Browser extension
+        - Self-hosted instance
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: URL
+      description: The page, image or API address that shows the problem.
+      placeholder: https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Tell what you expected and what you saw.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: false
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and extension version
+      description: For a problem on the website or in the extension. The toolbar popup of the extension shows its version.
+      placeholder: Firefox 146, extension 0.2.0
+    validations:
+      required: false
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or logs
+      description: Remove secrets before you paste a log.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: ai-usage
+    attributes:
+      label: Did you use AI to write this report?
+      description: Using AI is allowed. Hiding it is not. You can write in any language.
+      options:
+        - "No"
+        - "Yes, AI helped me write this"
+    validations:
+      required: true

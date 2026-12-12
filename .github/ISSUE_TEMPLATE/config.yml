@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/zhom/gitdebt/security/policy
+    about: Report it in private. Do not open a public issue.
+  - name: README images and parameters
+    url: https://gitdebt.com/badges
+    about: Each image, snippet and parameter, with a preview for your repository.
+  - name: Guides
+    url: https://gitdebt.com/guides
+    about: Add a chart to a README, fix a chart that stopped updating, export star history.
+  - name: Question or other contact
+    url: https://gitdebt.com
+    about: Email contact@gitdebt.com.

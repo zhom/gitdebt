@@ -1,0 +1,48 @@
+name: Feature request
+description: Ask for a new chart, page, API field or extension feature
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Maintainers link gitdebt from their own READMEs. So gitdebt states only neutral or positive facts about a repository, and it does not detect fake stars or score or label stargazers. A request outside these limits gets closed. The [product rules](https://github.com/zhom/gitdebt/blob/main/CONTRIBUTING.md#product-rules) have the details.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Website (gitdebt.com)
+        - README images
+        - API or Markdown for agents
+        - Browser extension
+        - Self-hosting
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What do you want?
+      placeholder: Describe the feature.
+    validations:
+      required: true
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Why do you need it?
+      placeholder: Tell what you want to do, and what you do now without this feature.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ai-usage
+    attributes:
+      label: Did you use AI to write this request?
+      description: Using AI is allowed. Hiding it is not. You can write in any language.
+      options:
+        - "No"
+        - "Yes, AI helped me write this"
+    validations:
+      required: true

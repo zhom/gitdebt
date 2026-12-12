@@ -76,6 +76,7 @@ test("a waiting page states only what is known", () => {
     "Less than a minute left.",
   );
   assert.equal(starWait({ phase: "fetching" }, undefined).state, "Reading the star history from GitHub.");
+  assert.equal(starWait({ phase: "fetching", eta_seconds: 30 }, 0).detail, null);
   assert.equal(starWait(null, undefined).state, "Waiting to read the star history from GitHub.");
 });
 

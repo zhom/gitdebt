@@ -90,6 +90,8 @@ export function starWait(
   if (phase === "pending" && position > 1) {
     parts.push(`${position.toLocaleString("en-US")} repositories ahead of this one`);
   }
-  if (remaining !== undefined) parts.push(`${waitLength(remaining)} left`);
+  // A countdown that ran out says nothing more: "less than a minute" held
+  // past its own minute would be the one false line on the page.
+  if (remaining !== undefined && remaining > 0) parts.push(`${waitLength(remaining)} left`);
   return { state, detail: parts.length > 0 ? `${capitalize(parts.join(", "))}.` : null };
 }

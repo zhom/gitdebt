@@ -11,10 +11,14 @@
 //! exact: it counts the repository's current stargazers by the day they
 //! starred, back to the creation week. It replaced the stargazer list, which
 //! GitHub limited to a repository's own admins and collaborators in July 2026
-//! and which gitdebt no longer reads at all. A read costs one request per
-//! thirty weeks of the repository's life, so a whole history is re-read on
-//! every refresh rather than patched: that is what keeps an unstar of a
-//! years-old star out of the curve as well as a new star in it.
+//! and which gitdebt no longer reads at all. A whole read costs one request
+//! per thirty weeks of the repository's life. A refresh of a published
+//! history reads the repository (for its star count) and page 1 only, and
+//! replaces just page 1's weeks when the count proves every older day
+//! unchanged (`star_history::tail_refresh_is_exact`). Otherwise, and at least
+//! every [`FULL_READ_EVERY`], it reads the whole history again: that is what
+//! keeps an unstar of a years-old star out of the curve as well as a new star
+//! in it.
 //!
 //! Budget safety: every GitHub call routes through
 //! `GithubClient::send` → `RateLimitTracker::acquire`, which *blocks*
@@ -35,6 +39,16 @@ use crate::db::Db;
 use crate::github::{GithubClient, GithubError, RepoVisibility};
 use crate::queue;
 use crate::star_history;
+
+/// Longest a published history goes between whole reads. Page-1 refreshes
+/// are exact on their own (see the module docs); the whole read is a backstop
+/// against a count and a page read from two different GitHub cache moments.
+const FULL_READ_EVERY: chrono::Duration = chrono::Duration::days(30);
+
+/// Share of the hourly budget kept for repositories with no history at all.
+/// Below it a worker claims only cold jobs, so a person opening a repository
+/// gitdebt has never read is not queued behind refreshes until the reset.
+const COLD_RESERVE_SHARE: f64 = 0.1;
 
 /// Backoff ceiling for transient errors (1, 2, 4, … capped at 32s),
 /// matching the AGENTS.md-documented schedule.
@@ -137,7 +151,7 @@ pub async fn sweep_missing_metadata(db: &Db) -> Result<Vec<String>> {
         if !enqueued.is_empty() {
             sleep(BACKFILL_ENQUEUE_PACING).await;
         }
-        queue::enqueue(db, &repo, view_count).await?;
+        queue::enqueue(db, &repo, view_count, queue::Demand::Background).await?;
         enqueued.push(repo);
     }
     Ok(enqueued)
@@ -351,7 +365,8 @@ async fn run_worker(worker_id: String, ctx: WorkerCtx) {
     // in-process sleep between retries so we don't hammer on a flaky repo.
     let mut consecutive_failures: u32 = 0;
     loop {
-        let job = match queue::claim_one(&ctx.cache.db().clone(), &worker_id).await {
+        let cold_only = !ctx.github.has_spare_budget(COLD_RESERVE_SHARE).await;
+        let job = match queue::claim_one(ctx.cache.db(), &worker_id, cold_only).await {
             Ok(Some(job)) => job,
             Ok(None) => {
                 sleep(idle).await;
@@ -364,9 +379,9 @@ async fn run_worker(worker_id: String, ctx: WorkerCtx) {
             }
         };
         match process(&ctx, &job.repo).await {
-            Ok(Outcome::Complete { total }) => {
+            Ok(Outcome::Complete { total, read }) => {
                 consecutive_failures = 0;
-                tracing::info!(repo = %job.repo, total, "star history complete");
+                tracing::info!(repo = %job.repo, total, ?read, "star history complete");
                 if let Err(e) = queue::complete(ctx.cache.db(), &job.repo).await {
                     tracing::warn!(repo = %job.repo, error = %e, "queue complete failed");
                 }
@@ -435,11 +450,20 @@ fn is_not_found(err: &anyhow::Error) -> bool {
     )
 }
 
+/// How much of a history one job read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// Every page.
+    Whole,
+    /// Page 1 only, with every older day proved unchanged.
+    Head,
+}
+
 /// Result of one read that did not fail.
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
-    /// The whole history was read and committed complete.
-    Complete { total: i64 },
+    /// The history was read and committed complete.
+    Complete { total: i64, read: Read },
     /// The repository exists and is private. Nothing was read or written.
     Private,
 }
@@ -459,51 +483,89 @@ async fn process(ctx: &WorkerCtx, repo_full: &str) -> Result<Outcome> {
     let (owner, repo) = split_slug(repo_full);
     // Queue membership is never a visibility grant. Confirm through the
     // public-only metadata decoder before reading any history, so a private
-    // repository can never enter this worker's writes.
-    if !ctx
-        .cache
-        .repo_metadata_fresh_within(repo_full, chrono::Duration::hours(1))
-        .await?
-    {
-        let visibility = ctx.github.repo_visibility(&owner, &repo).await?;
-        if let Some(outcome) = settle_visibility(repo_full, &visibility)? {
-            return Ok(outcome);
-        }
-        if let RepoVisibility::Public(metadata) = &visibility {
-            ctx.cache.put_repo_metadata(repo_full, metadata).await?;
-        }
+    // repository can never enter this worker's writes. The same answer
+    // carries the star count a page-1 refresh is proved against.
+    let visibility = ctx.github.repo_visibility(&owner, &repo).await?;
+    if let Some(outcome) = settle_visibility(repo_full, &visibility)? {
+        return Ok(outcome);
     }
+    let RepoVisibility::Public(metadata) = &visibility else {
+        unreachable!("settle_visibility returns early for every other case");
+    };
+    ctx.cache.put_repo_metadata(repo_full, metadata).await?;
+    let star_count = i64::try_from(metadata.stargazers_count).unwrap_or(i64::MAX);
 
-    let weeks = match ctx.github.star_history(&owner, &repo).await {
-        Ok(weeks) => weeks,
-        // A 404 from the history endpoint means gone or private, and the two
-        // must not be confused: settle it through the repository itself.
+    let head = match ctx.github.star_history_head(&owner, &repo).await {
+        Ok(head) => head,
+        // Public, yet no history: nothing this worker can decide. Retry later
+        // rather than publish an empty curve or bury a live repository.
         Err(GithubError::StarHistoryUnavailable(_)) => {
-            let visibility = ctx.github.repo_visibility(&owner, &repo).await?;
-            if let Some(outcome) = settle_visibility(repo_full, &visibility)? {
-                return Ok(outcome);
-            }
-            if let RepoVisibility::Public(metadata) = &visibility {
-                ctx.cache.put_repo_metadata(repo_full, metadata).await?;
-            }
-            // Public, yet no history: nothing this worker can decide. Retry
-            // later rather than publish an empty curve or bury a live repo.
-            anyhow::bail!("star history unavailable for a public repository");
+            anyhow::bail!("star history unavailable for a public repository")
         }
         Err(error) => return Err(error.into()),
     };
+    let today = Utc::now().date_naive();
 
-    let days = star_history::star_days(&weeks, Utc::now().date_naive())?;
+    if let Some(total) = refresh_from_head(ctx, repo_full, &head, star_count, today).await? {
+        return Ok(Outcome::Complete {
+            total,
+            read: Read::Head,
+        });
+    }
+
+    let weeks = ctx.github.star_history_rest(&owner, &repo, head).await?;
+    let days = star_history::star_days(&weeks, today)?;
     let total = star_history::total_stars(&days);
-    let authoritative = ctx.cache.get_repo_star_count(repo_full).await?;
-    if star_history::implausibly_short(total, authoritative) {
+    if star_history::implausibly_short(total, Some(star_count)) {
         anyhow::bail!(
-            "star history totals {total}, implausibly short of the repository's {} stars",
-            authoritative.unwrap_or_default()
+            "star history totals {total}, implausibly short of the repository's {star_count} stars"
         );
     }
     ctx.cache.put_repo_star_days(repo_full, &days).await?;
-    Ok(Outcome::Complete { total })
+    Ok(Outcome::Complete {
+        total,
+        read: Read::Whole,
+    })
+}
+
+/// Publish page 1 alone when that is exact, and return the new total.
+/// `None` means the caller must read the whole history: there is no
+/// published GitHub history to extend, the last whole read is older than
+/// [`FULL_READ_EVERY`], page 1 is already the whole history, or the count
+/// does not prove the older days unchanged.
+async fn refresh_from_head(
+    ctx: &WorkerCtx,
+    repo_full: &str,
+    head: &crate::github::StarHistoryHead,
+    star_count: i64,
+    today: chrono::NaiveDate,
+) -> Result<Option<i64>> {
+    if head.is_whole() {
+        return Ok(None);
+    }
+    let Some(from) = star_history::first_day(&head.weeks)? else {
+        return Ok(None);
+    };
+    let Some(prefix) = ctx.cache.github_history_prefix(repo_full, from).await? else {
+        return Ok(None);
+    };
+    let recently_whole = prefix
+        .full_read_at
+        .is_some_and(|at| Utc::now() - at < FULL_READ_EVERY);
+    if !recently_whole {
+        return Ok(None);
+    }
+    let days = star_history::star_days(&head.weeks, today)?;
+    if !star_history::tail_refresh_is_exact(
+        prefix.stars_before,
+        star_history::total_stars(&days),
+        star_count,
+    ) {
+        return Ok(None);
+    }
+    ctx.cache
+        .put_repo_star_days_from(repo_full, from, prefix.stars_before, &days)
+        .await
 }
 
 fn split_slug(slug: &str) -> (String, String) {

@@ -71,6 +71,29 @@ pub enum GithubError {
     Api { status: u16, body: String },
 }
 
+/// The first page of a star history and the page count `Link: rel="last"`
+/// reported with it.
+#[derive(Debug)]
+pub struct StarHistoryHead {
+    /// The newest weeks, newest first, as GitHub returns them.
+    pub weeks: Vec<StarHistoryWeek>,
+    /// Pages in the whole history, at least 1.
+    pub last_page: u32,
+}
+
+impl StarHistoryHead {
+    /// True when page 1 is the whole history.
+    pub fn is_whole(&self) -> bool {
+        self.last_page <= 1
+    }
+}
+
+fn star_history_page_url(owner: &str, repo: &str, page: u32) -> String {
+    format!(
+        "{API_BASE}/repos/{owner}/{repo}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}"
+    )
+}
+
 #[derive(Clone)]
 pub struct GithubClient {
     http: reqwest::Client,
@@ -237,21 +260,45 @@ impl GithubClient {
         owner: &str,
         repo: &str,
     ) -> Result<Vec<StarHistoryWeek>, GithubError> {
-        use futures::stream::{self, StreamExt, TryStreamExt};
+        let head = self.star_history_head(owner, repo).await?;
+        self.star_history_rest(owner, repo, head).await
+    }
 
-        let base = format!(
-            "{API_BASE}/repos/{owner}/{repo}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}"
-        );
-        let context = format!("{owner}/{repo}");
-        let resp = self.send(&format!("{base}&page=1"), None).await?;
-        let resp = check_status(resp, &context).await?;
+    /// Page 1 of a star history: the newest thirty weeks, and how many pages
+    /// the whole history has. One request. A refresh that can prove nothing
+    /// older changed stops here (see `worker::process`).
+    pub async fn star_history_head(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<StarHistoryHead, GithubError> {
+        let resp = self
+            .send(&star_history_page_url(owner, repo, 1), None)
+            .await?;
+        let resp = check_status(resp, &format!("{owner}/{repo}")).await?;
         let last_page = parse_last_page(&resp)
             .unwrap_or(1)
             .clamp(1, STAR_HISTORY_MAX_PAGES);
-        let mut weeks: Vec<StarHistoryWeek> = resp.json().await?;
-        let rest: Vec<Vec<StarHistoryWeek>> = stream::iter(2..=last_page)
+        Ok(StarHistoryHead {
+            weeks: resp.json().await?,
+            last_page,
+        })
+    }
+
+    /// The rest of a history whose first page is `head`, appended to it in
+    /// page order. Costs one request per remaining page.
+    pub async fn star_history_rest(
+        &self,
+        owner: &str,
+        repo: &str,
+        head: StarHistoryHead,
+    ) -> Result<Vec<StarHistoryWeek>, GithubError> {
+        use futures::stream::{self, StreamExt, TryStreamExt};
+
+        let context = format!("{owner}/{repo}");
+        let rest: Vec<Vec<StarHistoryWeek>> = stream::iter(2..=head.last_page)
             .map(|page| {
-                let url = format!("{base}&page={page}");
+                let url = star_history_page_url(owner, repo, page);
                 let context = context.as_str();
                 async move {
                     let resp = self.send(&url, None).await?;
@@ -262,6 +309,7 @@ impl GithubClient {
             .buffered(STAR_HISTORY_FETCH_CONCURRENCY)
             .try_collect()
             .await?;
+        let mut weeks = head.weeks;
         weeks.extend(rest.into_iter().flatten());
         Ok(weeks)
     }

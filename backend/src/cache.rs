@@ -5,6 +5,70 @@ use sqlx::{PgConnection, Row};
 use crate::db::Db;
 use crate::github::RepoMetadata;
 
+/// A published GitHub star history, seen from just before a refresh window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryPrefix {
+    /// Stars the stored series holds on days before the window.
+    pub stars_before: i64,
+    /// When the whole history was last read, if it ever was by this release.
+    pub full_read_at: Option<DateTime<Utc>>,
+}
+
+/// Day rows in the column shape `repo_star_days` is written in, numbered from
+/// `position_start` (the stars on every earlier day).
+struct DayRows {
+    starred_on: Vec<DateTime<Utc>>,
+    stars: Vec<i32>,
+    position_before: Vec<i64>,
+    /// Stars across these rows only.
+    total: i64,
+}
+
+impl DayRows {
+    fn encode(days: &[crate::star_history::StarDay], position_start: i64) -> Result<Self> {
+        anyhow::ensure!(position_start >= 0, "a position is never negative");
+        let mut rows = Self {
+            starred_on: Vec::with_capacity(days.len()),
+            stars: Vec::with_capacity(days.len()),
+            position_before: Vec::with_capacity(days.len()),
+            total: 0,
+        };
+        for day in days {
+            anyhow::ensure!(day.stars > 0, "a stored day has at least one star");
+            if let Some(previous) = rows.starred_on.last() {
+                anyhow::ensure!(
+                    previous.date_naive() < day.day,
+                    "star days must be strictly ascending"
+                );
+            }
+            rows.starred_on
+                .push(day.day.and_time(chrono::NaiveTime::MIN).and_utc());
+            rows.stars
+                .push(i32::try_from(day.stars).context("stars on one day exceed i32")?);
+            rows.position_before
+                .push(position_start.saturating_add(rows.total));
+            rows.total = rows.total.saturating_add(day.stars);
+        }
+        Ok(rows)
+    }
+
+    async fn insert(&self, conn: &mut PgConnection, repo: &str) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO repo_star_days (repo, starred_on, stars, position_before) \
+             SELECT $1, days.starred_on, days.stars, days.position_before \
+             FROM UNNEST($2::TIMESTAMPTZ[], $3::INTEGER[], $4::BIGINT[]) \
+                  AS days(starred_on, stars, position_before)",
+        )
+        .bind(repo)
+        .bind(&self.starred_on)
+        .bind(&self.stars)
+        .bind(&self.position_before)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+}
+
 /// Cache repository over the Postgres schema. The star-history pipeline
 /// caches one row per stargazer per repo (`repo_stargazers`) plus a small
 /// per-repo metadata row (`repos`). All multi-row writers use transactions
@@ -409,9 +473,11 @@ impl Cache {
     /// it the published series.
     ///
     /// One transaction, so a reader sees either the previous series or this
-    /// one and never a mix. The day rows are replaced whole: the source is
-    /// re-read whole on every refresh, which is what carries an unstar of an
-    /// old star into the curve as well as a new star.
+    /// one and never a mix. The day rows are replaced whole. A refresh that
+    /// cannot prove the older days unchanged (see
+    /// [`Self::put_repo_star_days_from`]) re-reads and writes the whole
+    /// history, which is what carries an unstar of an old star into the curve
+    /// as well as a new star.
     ///
     /// Every other source's rows for the repository are deleted in the same
     /// transaction. GitHub's history is complete back to the creation week, so
@@ -433,23 +499,7 @@ impl Cache {
         repo: &str,
         days: &[crate::star_history::StarDay],
     ) -> Result<i64> {
-        let mut starred_on: Vec<DateTime<Utc>> = Vec::with_capacity(days.len());
-        let mut stars: Vec<i32> = Vec::with_capacity(days.len());
-        let mut position_before: Vec<i64> = Vec::with_capacity(days.len());
-        let mut total: i64 = 0;
-        for day in days {
-            anyhow::ensure!(day.stars > 0, "a stored day has at least one star");
-            if let Some(previous) = starred_on.last() {
-                anyhow::ensure!(
-                    previous.date_naive() < day.day,
-                    "star days must be strictly ascending"
-                );
-            }
-            starred_on.push(day.day.and_time(chrono::NaiveTime::MIN).and_utc());
-            stars.push(i32::try_from(day.stars).context("stars on one day exceed i32")?);
-            position_before.push(total);
-            total = total.saturating_add(day.stars);
-        }
+        let rows = DayRows::encode(days, 0)?;
 
         let mut tx = self.db.pool.begin().await?;
         sqlx::query("INSERT INTO repos (repo) VALUES ($1) ON CONFLICT DO NOTHING")
@@ -468,21 +518,11 @@ impl Cache {
         ] {
             sqlx::query(statement).bind(repo).execute(&mut *tx).await?;
         }
-        sqlx::query(
-            "INSERT INTO repo_star_days (repo, starred_on, stars, position_before) \
-             SELECT $1, days.starred_on, days.stars, days.position_before \
-             FROM UNNEST($2::TIMESTAMPTZ[], $3::INTEGER[], $4::BIGINT[]) \
-                  AS days(starred_on, stars, position_before)",
-        )
-        .bind(repo)
-        .bind(&starred_on)
-        .bind(&stars)
-        .bind(&position_before)
-        .execute(&mut *tx)
-        .await?;
+        rows.insert(&mut tx, repo).await?;
         let now = Utc::now();
         sqlx::query(
-            "UPDATE repos SET stargazers_fetched_at = $1, stargazers_complete = FALSE, \
+            "UPDATE repos SET stargazers_fetched_at = $1, stargazers_full_read_at = $1, \
+                stargazers_complete = FALSE, \
                 history_complete = TRUE, history_source = 'github_history', \
                 star_count = $2, history_observed_count = $2, \
                 history_coverage_start = $3, history_coverage_end = $1, \
@@ -492,13 +532,105 @@ impl Cache {
              WHERE repo = $4",
         )
         .bind(now)
-        .bind(total)
-        .bind(starred_on.first())
+        .bind(rows.total)
+        .bind(rows.starred_on.first())
         .bind(repo)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(total)
+        Ok(rows.total)
+    }
+
+    /// What a refresh needs to know about a published GitHub star history
+    /// before it decides whether page 1 is enough: the stars stored on days
+    /// before `before`, and when the whole history was last read. `None`
+    /// unless the published series is a complete GitHub star history.
+    pub async fn github_history_prefix(
+        &self,
+        repo: &str,
+        before: NaiveDate,
+    ) -> Result<Option<HistoryPrefix>> {
+        let row: Option<(i64, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT COALESCE(( \
+                    SELECT SUM(days.stars)::BIGINT FROM repo_star_days days \
+                    WHERE days.repo = repos.repo AND days.starred_on < $2 \
+                ), 0), stargazers_full_read_at \
+             FROM repos \
+             WHERE repo = $1 AND history_complete = TRUE AND missing = FALSE \
+               AND history_source = 'github_history'",
+        )
+        .bind(repo)
+        .bind(before.and_time(chrono::NaiveTime::MIN).and_utc())
+        .fetch_optional(&self.db.pool)
+        .await?;
+        Ok(row.map(|(stars_before, full_read_at)| HistoryPrefix {
+            stars_before,
+            full_read_at,
+        }))
+    }
+
+    /// Replace only the days from `from` on, keeping every older day, and
+    /// publish the result. The caller has proved with
+    /// [`crate::star_history::tail_refresh_is_exact`] that the older days are
+    /// unchanged; this writer re-checks inside its transaction that they are
+    /// still the `stars_before` it proved that against, so a full write that
+    /// lands in between makes this one fail instead of mixing two reads.
+    ///
+    /// Returns the new total, or `None` when the stored prefix moved and the
+    /// caller must read the whole history instead.
+    pub async fn put_repo_star_days_from(
+        &self,
+        repo: &str,
+        from: NaiveDate,
+        stars_before: i64,
+        days: &[crate::star_history::StarDay],
+    ) -> Result<Option<i64>> {
+        anyhow::ensure!(
+            days.iter().all(|day| day.day >= from),
+            "a tail write only carries days from its window on"
+        );
+        let rows = DayRows::encode(days, stars_before)?;
+        let from_at = from.and_time(chrono::NaiveTime::MIN).and_utc();
+
+        let mut tx = self.db.pool.begin().await?;
+        let current: Option<i64> = sqlx::query_scalar(
+            "SELECT COALESCE(( \
+                    SELECT SUM(days.stars)::BIGINT FROM repo_star_days days \
+                    WHERE days.repo = repos.repo AND days.starred_on < $2 \
+                ), 0) \
+             FROM repos \
+             WHERE repo = $1 AND history_complete = TRUE AND missing = FALSE \
+               AND history_source = 'github_history' \
+             FOR UPDATE",
+        )
+        .bind(repo)
+        .bind(from_at)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if current != Some(stars_before) {
+            tx.rollback().await?;
+            return Ok(None);
+        }
+        sqlx::query("DELETE FROM repo_star_days WHERE repo = $1 AND starred_on >= $2")
+            .bind(repo)
+            .bind(from_at)
+            .execute(&mut *tx)
+            .await?;
+        rows.insert(&mut tx, repo).await?;
+        let total = stars_before.saturating_add(rows.total);
+        let now = Utc::now();
+        sqlx::query(
+            "UPDATE repos SET stargazers_fetched_at = $1, history_coverage_end = $1, \
+                star_count = $2, history_observed_count = $2 \
+             WHERE repo = $3",
+        )
+        .bind(now)
+        .bind(total)
+        .bind(repo)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Some(total))
     }
 
     /// All the single-row `repos` fields the non-blocking analyze path
@@ -1770,6 +1902,98 @@ mod tests {
                 .len(),
             3,
             "a rejected write leaves the previous series intact"
+        );
+
+        cleanup_splice_fixture(&db, &repo).await;
+    }
+
+    /// A page-1 refresh replaces only the days from its window on, numbers
+    /// them after the kept prefix, and publishes the new total. A prefix that
+    /// moved since it was measured makes the write refuse instead of mixing
+    /// two reads.
+    #[tokio::test]
+    async fn tail_write_keeps_the_proved_prefix() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let cache = super::Cache::new(db.clone());
+        let repo = format!("gitdebt-tail-test/{}", std::process::id());
+        cleanup_splice_fixture(&db, &repo).await;
+        let day = |d: u32| chrono::NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
+        let star = |d: u32, stars: i64| crate::star_history::StarDay { day: day(d), stars };
+
+        cache
+            .put_repo_star_days(&repo, &[star(1, 5), star(2, 3), star(9, 2)])
+            .await
+            .unwrap();
+        // Not public metadata yet, but the prefix reader only needs the
+        // published GitHub history.
+        let prefix = cache
+            .github_history_prefix(&repo, day(8))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(prefix.stars_before, 8);
+        assert!(prefix.full_read_at.is_some());
+
+        // The window lost the old day 9 star pair and gained new days.
+        let total = cache
+            .put_repo_star_days_from(&repo, day(8), 8, &[star(9, 4), star(10, 1)])
+            .await
+            .unwrap();
+        assert_eq!(total, Some(13));
+        let rows: Vec<(DateTime<Utc>, i32, i64)> = sqlx::query_as(
+            "SELECT starred_on, stars, position_before FROM repo_star_days \
+             WHERE repo = $1 ORDER BY starred_on",
+        )
+        .bind(&repo)
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        let rows: Vec<(chrono::NaiveDate, i32, i64)> = rows
+            .into_iter()
+            .map(|(at, stars, before)| (at.date_naive(), stars, before))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (day(1), 5, 0),
+                (day(2), 3, 5),
+                (day(9), 4, 8),
+                (day(10), 1, 12)
+            ]
+        );
+        let count: Option<i64> = sqlx::query_scalar("SELECT star_count FROM repos WHERE repo = $1")
+            .bind(&repo)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, Some(13));
+
+        // A stale proof is refused and changes nothing.
+        let refused = cache
+            .put_repo_star_days_from(&repo, day(8), 7, &[star(9, 1)])
+            .await
+            .unwrap();
+        assert_eq!(refused, None);
+        let stored: i64 =
+            sqlx::query_scalar("SELECT SUM(stars)::BIGINT FROM repo_star_days WHERE repo = $1")
+                .bind(&repo)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, 13);
+
+        // Only a published GitHub history has a prefix to extend.
+        sqlx::query("UPDATE repos SET history_source = 'gh_archive' WHERE repo = $1")
+            .bind(&repo)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            cache.github_history_prefix(&repo, day(8)).await.unwrap(),
+            None
         );
 
         cleanup_splice_fixture(&db, &repo).await;

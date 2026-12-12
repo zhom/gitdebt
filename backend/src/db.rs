@@ -112,9 +112,13 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 ///
 /// v6 adds `repo_star_days` and the `github_history` branch of the view.
 ///
-/// v7 adds `repos.language`, the leaderboard entry tables, GitHub ranks and
+/// v7 adds `star_fetch_queue.wanted_at` (claim order follows live demand) and
+/// `repos.stargazers_full_read_at` (refreshes read page 1 only, with a whole
+/// read at least monthly).
+///
+/// v8 adds `repos.language`, the leaderboard entry tables, GitHub ranks and
 /// star tiers.
-pub const CURRENT_SCHEMA_VERSION: i32 = 7;
+pub const CURRENT_SCHEMA_VERSION: i32 = 8;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -336,6 +340,10 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_coverage_start TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_coverage_end   TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_at      TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_position BIGINT;
+-- When the whole GitHub star history was last read. A refresh between whole
+-- reads replaces only page 1's weeks, after proving every older day unchanged
+-- (`star_history::tail_refresh_is_exact`).
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
 -- A spliced row without a boundary selects nothing from either half of the
 -- view, which would present a complete repository as having no history at all.
 -- The writer can only ever set both together (`cache::commit_archive_backfill_
@@ -525,6 +533,10 @@ CREATE TABLE IF NOT EXISTS star_fetch_queue (
 );
 ALTER TABLE star_fetch_queue ADD COLUMN IF NOT EXISTS next_page BIGINT NOT NULL DEFAULT 1;
 ALTER TABLE star_fetch_queue ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+-- The last time anyone asked for this repository. Every enqueue and every
+-- progress poll moves it forward, so a cold repository somebody is watching
+-- right now is claimed first (`queue::CLAIM_ORDER`).
+ALTER TABLE star_fetch_queue ADD COLUMN IF NOT EXISTS wanted_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_star_fetch_queue_status
     ON star_fetch_queue(status, priority DESC, enqueued_at);
 CREATE INDEX IF NOT EXISTS idx_star_fetch_queue_available
@@ -968,7 +980,8 @@ CREATE INDEX IF NOT EXISTS idx_login_repos_rank ON login_repos(login, rank);
 -- v5: `history_splice_at` / `history_splice_position` and the `spliced`
 --     branch of `active_repo_star_history`.
 -- v6: `repo_star_days` and the `github_history` branch of the view.
--- v7: `repos.language`, leaderboard entries, GitHub ranks and star tiers.
+-- v7: `star_fetch_queue.wanted_at` and `repos.stargazers_full_read_at`.
+-- v8: `repos.language`, leaderboard entries, GitHub ranks and star tiers.
 CREATE TABLE IF NOT EXISTS schema_version (
     id           INTEGER PRIMARY KEY,
     version      INTEGER NOT NULL,
@@ -1067,8 +1080,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 7, applied_at = NOW()
-WHERE id = 1 AND version < 7;
+SET version = 8, applied_at = NOW()
+WHERE id = 1 AND version < 8;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the
@@ -2059,7 +2072,7 @@ mod tests {
             .fetch_one(&mut *tx)
             .await
             .expect("schema version");
-        assert!(version >= 7, "v7 tables must be applied");
+        assert!(version >= 8, "v8 tables must be applied");
         let language: Option<String> = sqlx::query_scalar("SELECT language FROM repos WHERE FALSE")
             .fetch_optional(&mut *tx)
             .await

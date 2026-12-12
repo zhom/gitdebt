@@ -27,22 +27,28 @@
 //! `wave` keeps its name because `?motion=wave` is a published query
 //! parameter. What it names is now a plot cycle, not a dither phase.
 //!
+//! A comparison has one preset of its own:
+//!
+//!   * `race` — every series on the overlay plotted by its own pen at one
+//!     shared playhead, so the reader watches the lead change hands. Like
+//!     `wave`, each cycle OPENS on the finished sheet and holds it, then
+//!     runs the race from the first star; the loop closes back onto the
+//!     finished sheet. See [`encode_race`].
+//!
 //! Generic media (badges, cards, any finished sheet handed in as a string)
 //! has no pen at all — see [`encode_media_gif`].
 
-use std::io::Cursor;
-
 use anyhow::{Context, Result, bail};
-use image::codecs::gif::{GifEncoder, Repeat};
-use image::{Delay, Frame, RgbaImage};
+use gif::Repeat;
 use sha2::{Digest, Sha256};
 
-use crate::chart::{ChartConfig, ChartOpts, Point, render_svg_frame};
+use crate::chart::{ChartConfig, ChartOpts, Point, render_multi_race, render_svg_frame};
 use crate::raster::rasterize_rgba;
 use crate::theme::Theme;
 
 pub const MOTION_DRAW: &str = "draw";
 pub const MOTION_WAVE: &str = "wave";
+pub const MOTION_RACE: &str = "race";
 pub const FRAME_COUNT: usize = 5;
 pub const DURATION_MS: u32 = 220;
 
@@ -60,6 +66,22 @@ pub const WAVE_HOLD_DELAY_MS: u32 = 900;
 /// itself is the same drawing whoever owns it.
 const WAVE_DWELL_RATES: u32 = 11;
 const WAVE_DWELL_STEP_MS: u32 = 20;
+
+/// Frames in one race cycle: the finished sheet, held, then the race from
+/// the first star to just short of the finish, which frame 0 completes.
+pub const RACE_FRAME_COUNT: usize = 30;
+/// Delay on each frame of the race: about 3.2s from the first star to the
+/// finished sheet.
+pub const RACE_FRAME_DELAY_MS: u32 = 110;
+/// The finished sheet is held long enough to read every name and figure on
+/// it before the race runs again.
+pub const RACE_HOLD_DELAY_MS: u32 = 3_000;
+pub const RACE_TARGET_BYTES: usize = 1_500_000;
+/// A race is lettered with every name and count on the sheet, and a share
+/// is read at full size, so it is tried at the sheet's own scale first.
+/// Each frame after the first carries only what changed, which is what keeps
+/// full scale inside the budget.
+const RACE_SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
 /// Delay stamped on a single-frame media GIF. A still has nothing to time,
 /// but the container still wants a frame delay.
@@ -117,7 +139,7 @@ pub fn encode_draw(
     theme: &Theme,
     opts: &ChartOpts,
 ) -> Result<EncodedGif> {
-    encode_bounded(TARGET_BYTES, |scale| {
+    encode_bounded(&SHEET_SCALES, TARGET_BYTES, |scale| {
         encode_at_scale(series, cfg, theme, opts, scale)
     })
 }
@@ -134,8 +156,68 @@ pub fn encode_wave(
     opts: &ChartOpts,
     seed: u32,
 ) -> Result<EncodedGif> {
-    encode_bounded(WAVE_TARGET_BYTES, |scale| {
+    encode_bounded(&SHEET_SCALES, WAVE_TARGET_BYTES, |scale| {
         encode_wave_at_scale(series, cfg, theme, opts, seed, scale)
+    })
+}
+
+/// Encode a comparison as a star race. Every series is cut at one shared
+/// playhead and drawn by [`render_multi_race`], the renderer behind the
+/// static overlay, so frame 0 (the finished sheet the cycle opens on and
+/// holds) is that overlay exactly. Writes the NETSCAPE2.0 loop extension.
+/// Deterministic bytes for identical inputs.
+///
+/// With no series to plot there is nothing to race, and the GIF is one
+/// still frame of the empty sheet.
+pub fn encode_race(
+    series_per_repo: &[(String, Vec<Point>)],
+    cfg: &ChartConfig,
+    theme: &Theme,
+    opts: &ChartOpts,
+) -> Result<EncodedGif> {
+    // `animate` is SMIL for the SVG endpoint; the frames carry the motion.
+    let static_opts = ChartOpts {
+        animate: false,
+        ..opts.clone()
+    };
+    let progress = race_progress();
+    let Some(svgs) = render_multi_race(series_per_repo, cfg, theme, &static_opts, &progress) else {
+        let still = crate::chart::render_multi_svg(series_per_repo, cfg, theme, &static_opts);
+        return encode_media_gif(&still, theme.bg);
+    };
+    let delays: Vec<u32> = (0..RACE_FRAME_COUNT)
+        .map(|frame| {
+            if frame == 0 {
+                RACE_HOLD_DELAY_MS
+            } else {
+                RACE_FRAME_DELAY_MS
+            }
+        })
+        .collect();
+    encode_bounded(&RACE_SCALES, RACE_TARGET_BYTES, |scale| {
+        encode_frames(
+            &svgs,
+            &delays,
+            scale,
+            Some(Repeat::Infinite),
+            theme.bg,
+            Layering::Changes,
+        )
+    })
+}
+
+/// The playhead of each race frame. Frame 0 is the finished sheet; the race
+/// then runs at an even pace through time from the first star, and stops one
+/// step short of the finish so the loop closes onto frame 0 with no
+/// duplicate frame and no jump.
+fn race_progress() -> [f32; RACE_FRAME_COUNT] {
+    let steps = (RACE_FRAME_COUNT - 1) as f32;
+    std::array::from_fn(|frame| {
+        if frame == 0 {
+            1.0
+        } else {
+            (frame - 1) as f32 / steps
+        }
     })
 }
 
@@ -159,7 +241,14 @@ pub fn encode_media_gif(svg: &str, backdrop: &str) -> Result<EncodedGif> {
     let frames = [crate::raster::freeze_svg_animations(svg)];
     let mut last = None;
     for scale in [1.0_f32, 0.75, 0.5] {
-        let encoded = encode_frames(&frames, &[MEDIA_FRAME_DELAY_MS], scale, None, backdrop)?;
+        let encoded = encode_frames(
+            &frames,
+            &[MEDIA_FRAME_DELAY_MS],
+            scale,
+            None,
+            backdrop,
+            Layering::Whole,
+        )?;
         if encoded.bytes.len() <= MEDIA_TARGET_BYTES {
             return Ok(encoded);
         }
@@ -176,13 +265,18 @@ pub fn encode_media_gif(svg: &str, backdrop: &str) -> Result<EncodedGif> {
     Ok(encoded)
 }
 
+/// The scales a plotted sheet is tried at, largest first: 0.5 is a
+/// README-friendly 600×300 for the default chart.
+const SHEET_SCALES: [f32; 3] = [0.5, 0.4, 0.3];
+
 /// Shared deterministic scale-retry ladder + hard byte cap.
 fn encode_bounded(
+    scales: &[f32],
     target_bytes: usize,
     mut encode: impl FnMut(f32) -> Result<EncodedGif>,
 ) -> Result<EncodedGif> {
     let mut last = None;
-    for scale in [0.5_f32, 0.4, 0.3] {
+    for &scale in scales {
         let encoded = encode(scale)?;
         if encoded.bytes.len() <= target_bytes {
             return Ok(encoded);
@@ -221,7 +315,7 @@ fn encode_at_scale(
         .into_iter()
         .map(|sample| render_svg_frame(series, cfg, theme, &static_opts, spline_progress(sample)))
         .collect::<Vec<_>>();
-    encode_frames(&svgs, &DELAYS_MS, scale, None, theme.bg)
+    encode_frames(&svgs, &DELAYS_MS, scale, None, theme.bg, Layering::Whole)
 }
 
 /// How long one repository's cycle rests on the finished sheet.
@@ -262,12 +356,21 @@ fn encode_wave_at_scale(
         delays.push(delay);
         svgs.push(render_svg_frame(series, cfg, theme, &static_opts, progress));
     }
-    encode_frames(&svgs, &delays, scale, Some(Repeat::Infinite), theme.bg)
+    encode_frames(
+        &svgs,
+        &delays,
+        scale,
+        Some(Repeat::Infinite),
+        theme.bg,
+        Layering::Whole,
+    )
 }
 
-/// GIF carries one bit of alpha and `Frame::from_parts` uses the default
-/// disposal, so a transparent frame would harden every antialiased edge and
-/// ghost the previous frame through it. The SVG surfaces are transparent by
+/// GIF carries one bit of alpha, and every frame after the first keeps the
+/// one before it underneath, so a transparent pixel in the art would harden
+/// every antialiased edge and ghost the previous frame through it. The one
+/// bit is spent on [`delta_frame`]'s unchanged pixels instead. The SVG
+/// surfaces are transparent by
 /// design, so flatten each rasterized frame onto the tone its ink was drawn
 /// against before the encoder ever sees it. Integer round-half-up math keeps
 /// the result byte-deterministic.
@@ -305,20 +408,40 @@ fn backdrop_rgb(hex: &str) -> [u8; 3] {
     out
 }
 
+/// Quantizer speed. 10 gives stable, compact palettes without making a
+/// request-path render unreasonably CPU-heavy.
+const QUANTIZE_SPEED: i32 = 10;
+
+/// How the frames after the first are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layering {
+    /// Every frame is the whole sheet. The presets that shipped before the
+    /// race keep this, so the bytes they already publish do not change.
+    Whole,
+    /// Every frame after the first carries only the rectangle that changed
+    /// since the one before it, with the pixels inside it that did not
+    /// change left transparent, and keeps what is under it. A drawing that
+    /// moves is mostly a drawing that stays still, so this saves most of the
+    /// bytes of a long animation with no change to any frame a reader sees.
+    Changes,
+}
+
 /// Rasterize each frame SVG at `scale` and encode the GIF. `repeat` writes
-/// the NETSCAPE2.0 loop extension (wave); `None` plays once (draw) or is a
-/// single still (media). Frames are flattened onto `backdrop` first — see
-/// [`flatten_onto`].
+/// the NETSCAPE2.0 loop extension (wave, race); `None` plays once (draw) or
+/// is a single still (media). Frames are flattened onto `backdrop` first —
+/// see [`flatten_onto`].
 fn encode_frames(
     svgs: &[String],
     delays_ms: &[u32],
     scale: f32,
     repeat: Option<Repeat>,
     backdrop: &str,
+    layering: Layering,
 ) -> Result<EncodedGif> {
-    let mut frames = Vec::with_capacity(svgs.len());
-    let mut dimensions = None;
     let backdrop = backdrop_rgb(backdrop);
+    let mut encoder: Option<gif::Encoder<Vec<u8>>> = None;
+    let mut previous: Option<Vec<u8>> = None;
+    let mut dimensions = None;
     for (svg, delay) in svgs.iter().zip(delays_ms) {
         let (mut rgba, width, height) = rasterize_rgba(svg, scale)?;
         flatten_onto(&mut rgba, backdrop);
@@ -329,34 +452,120 @@ fn encode_frames(
             None => dimensions = Some((width, height)),
             _ => {}
         }
-        let image = RgbaImage::from_raw(width, height, rgba).context("construct GIF RGBA frame")?;
-        frames.push(Frame::from_parts(
-            image,
-            0,
-            0,
-            Delay::from_numer_denom_ms(*delay, 1),
-        ));
-    }
-
-    let mut bytes = Cursor::new(Vec::new());
-    {
-        // Speed 10 gives stable, compact quantization without making a
-        // request-path render unreasonably CPU-heavy.
-        let mut encoder = GifEncoder::new_with_speed(&mut bytes, 10);
-        if let Some(repeat) = repeat {
-            encoder.set_repeat(repeat).context("set GIF repeat")?;
-        }
-        encoder
-            .encode_frames(frames)
-            .context("encode animated GIF")?;
+        let (Ok(screen_w), Ok(screen_h)) = (u16::try_from(width), u16::try_from(height)) else {
+            bail!("GIF frame {width}x{height} exceeds the format's limit");
+        };
+        let encoder = match &mut encoder {
+            Some(encoder) => encoder,
+            None => {
+                let mut fresh =
+                    gif::Encoder::new(Vec::new(), screen_w, screen_h, &[]).context("start GIF")?;
+                if let Some(repeat) = repeat {
+                    fresh.set_repeat(repeat).context("set GIF repeat")?;
+                }
+                encoder.insert(fresh)
+            }
+        };
+        let mut frame = match (&previous, layering) {
+            (Some(before), Layering::Changes) => delta_frame(before, &rgba, width, height),
+            _ => gif::Frame::from_rgba_speed(screen_w, screen_h, &mut rgba.clone(), QUANTIZE_SPEED),
+        };
+        // The container counts delays in hundredths of a second.
+        frame.delay = u16::try_from(delay / 10).unwrap_or(u16::MAX);
+        frame.dispose = match layering {
+            Layering::Whole => gif::DisposalMethod::Background,
+            Layering::Changes => gif::DisposalMethod::Keep,
+        };
+        encoder.write_frame(&frame).context("encode GIF frame")?;
+        previous = Some(rgba);
     }
     let (width, height) = dimensions.context("GIF has at least one frame")?;
+    let bytes = encoder
+        .context("GIF has at least one frame")?
+        .into_inner()
+        .context("finish GIF")?;
     Ok(EncodedGif {
-        bytes: bytes.into_inner(),
+        bytes,
         width,
         height,
         frame_count: svgs.len(),
     })
+}
+
+/// The rectangle of `next` that differs from `before`, as `(x0, y0, x1, y1)`
+/// with the far edges exclusive. `None` when the two are identical.
+fn changed_rect(
+    before: &[u8],
+    next: &[u8],
+    width: u32,
+    height: u32,
+) -> Option<(u32, u32, u32, u32)> {
+    let row_len = width as usize * 4;
+    let mut rect: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..height {
+        let start = y as usize * row_len;
+        let (a, b) = (
+            &before[start..start + row_len],
+            &next[start..start + row_len],
+        );
+        if a == b {
+            continue;
+        }
+        let first = a
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b.as_chunks::<4>().0)
+            .position(|(p, q)| p != q);
+        let last = a
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b.as_chunks::<4>().0)
+            .rposition(|(p, q)| p != q);
+        let (Some(first), Some(last)) = (first, last) else {
+            continue;
+        };
+        let (x0, x1) = (first as u32, last as u32 + 1);
+        rect = Some(match rect {
+            None => (x0, y, x1, y + 1),
+            Some((rx0, ry0, rx1, _)) => (rx0.min(x0), ry0, rx1.max(x1), y + 1),
+        });
+    }
+    rect
+}
+
+/// One frame as the change from the frame before it: the changed rectangle,
+/// with every pixel in it that did not change made transparent so the
+/// previous frame shows through.
+fn delta_frame(before: &[u8], next: &[u8], width: u32, height: u32) -> gif::Frame<'static> {
+    let Some((x0, y0, x1, y1)) = changed_rect(before, next, width, height) else {
+        // Nothing moved: a one-pixel frame that keeps the timing.
+        let mut pixel = next[..4].to_vec();
+        let mut frame = gif::Frame::from_rgba_speed(1, 1, &mut pixel, QUANTIZE_SPEED);
+        frame.left = 0;
+        frame.top = 0;
+        return frame;
+    };
+    let mut patch = Vec::with_capacity(((x1 - x0) * (y1 - y0) * 4) as usize);
+    for y in y0..y1 {
+        let start = (y * width + x0) as usize * 4;
+        let end = (y * width + x1) as usize * 4;
+        for (old, new) in before[start..end]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(next[start..end].as_chunks::<4>().0)
+        {
+            patch.extend_from_slice(if old == new { &[0, 0, 0, 0] } else { new });
+        }
+    }
+    // Both bounds came from a frame whose sides fit in u16.
+    let (w, h) = ((x1 - x0) as u16, (y1 - y0) as u16);
+    let mut frame = gif::Frame::from_rgba_speed(w, h, &mut patch, QUANTIZE_SPEED);
+    frame.left = x0 as u16;
+    frame.top = y0 as u16;
+    frame
 }
 
 /// Cubic-bezier(0.23, 1, 0.32, 1), matching the SVG draw reveal. Solve the
@@ -629,6 +838,150 @@ mod tests {
                 .any(|px| px.0[0] > 120 && px.0[1] < 140 && px.0[2] < 140),
             "the frozen still must show the completed trace"
         );
+    }
+
+    fn race_pair() -> Vec<(String, Vec<Point>)> {
+        let day = |d: i64| Utc.timestamp_opt(1_700_000_000 + d * 86_400, 0).unwrap();
+        let early = (0..=100)
+            .map(|d| Point {
+                at: day(d),
+                stars: 10 * d as u32 + 5,
+            })
+            .collect();
+        let late = (40..=100)
+            .map(|d| Point {
+                at: day(d),
+                stars: 40 * (d as u32 - 40) + 1,
+            })
+            .collect();
+        vec![("o/early".to_string(), early), ("o/late".to_string(), late)]
+    }
+
+    /// The race opens on the finished overlay, holds it, runs from the first
+    /// star and loops. Identical inputs give identical bytes.
+    #[test]
+    fn race_gif_is_deterministic_loops_and_opens_on_the_static_overlay() {
+        // A small sheet keeps the debug-build test quick; the scale ladder
+        // is the same at any size.
+        let cfg = ChartConfig {
+            width: 480,
+            height: 240,
+            ..ChartConfig::default()
+        };
+        let a = encode_race(&race_pair(), &cfg, &LIGHT, &opts()).unwrap();
+        let b = encode_race(&race_pair(), &cfg, &LIGHT, &opts()).unwrap();
+        assert_eq!(a.bytes, b.bytes, "identical inputs → identical GIF bytes");
+        assert_eq!(
+            (a.width, a.height),
+            (480, 240),
+            "a race is lettered at full size"
+        );
+        assert_eq!(a.frame_count, RACE_FRAME_COUNT);
+        assert!(
+            a.bytes.len() <= RACE_TARGET_BYTES,
+            "{} bytes",
+            a.bytes.len()
+        );
+        assert!(has_netscape_loop(&a.bytes));
+
+        let frames = decode(&a.bytes);
+        assert_eq!(frames.len(), RACE_FRAME_COUNT);
+        assert!(frames.iter().all(|f| f.buffer().dimensions() == (480, 240)));
+        // Frame 0 is the still comparison GIF: the same static overlay,
+        // rasterized and quantized the same way.
+        let still_svg = crate::chart::render_multi_svg(&race_pair(), &cfg, &LIGHT, &opts());
+        let still = encode_media_gif(&still_svg, LIGHT.bg).unwrap();
+        assert_eq!(
+            frames[0].buffer().as_raw(),
+            decode(&still.bytes)[0].buffer().as_raw(),
+            "the cycle opens on the static overlay"
+        );
+        // It is held; the race runs at one pace, and it moves.
+        assert_eq!(frames[0].delay().numer_denom_ms(), (RACE_HOLD_DELAY_MS, 1));
+        for frame in &frames[1..] {
+            assert_eq!(frame.delay().numer_denom_ms(), (RACE_FRAME_DELAY_MS, 1));
+        }
+        for pair in frames.windows(2) {
+            assert_ne!(pair[0].buffer().as_raw(), pair[1].buffer().as_raw());
+        }
+        // The last race frame is one step short of the finish, so the loop
+        // closes onto frame 0 without showing the finished sheet twice.
+        assert_ne!(
+            frames[RACE_FRAME_COUNT - 1].buffer().as_raw(),
+            frames[0].buffer().as_raw()
+        );
+
+        let dark = encode_race(&race_pair(), &cfg, &DARK, &opts()).unwrap();
+        assert_eq!(
+            &decode(&dark.bytes)[0].buffer().get_pixel(0, 0).0[..3],
+            &[0x0c, 0x0f, 0x11]
+        );
+    }
+
+    #[test]
+    fn race_progress_opens_finished_and_runs_evenly_from_the_first_star() {
+        let progress = race_progress();
+        assert_eq!(progress[0], 1.0);
+        assert_eq!(progress[1], 0.0);
+        let step = progress[2] - progress[1];
+        for pair in progress[1..].windows(2) {
+            assert!((pair[1] - pair[0] - step).abs() < 1e-6);
+        }
+        assert!(progress[RACE_FRAME_COUNT - 1] < 1.0);
+        assert!((progress[RACE_FRAME_COUNT - 1] + step - 1.0).abs() < 1e-6);
+    }
+
+    /// Nothing to plot is nothing to race: one still frame, no loop.
+    #[test]
+    fn a_race_of_no_series_is_one_still_frame() {
+        let empty = vec![("o/none".to_string(), Vec::new())];
+        let gif = encode_race(&empty, &ChartConfig::default(), &LIGHT, &opts()).unwrap();
+        assert_eq!(gif.frame_count, 1);
+        assert!(!has_netscape_loop(&gif.bytes));
+    }
+
+    /// A frame after the first carries only the rectangle that changed, with
+    /// its unchanged pixels transparent; laid over the frame before, it is
+    /// exactly the next frame.
+    #[test]
+    fn a_change_frame_composites_to_the_next_frame() {
+        let (width, height) = (6_u32, 4_u32);
+        let white = [0xff, 0xff, 0xff, 0xff];
+        let before: Vec<u8> = (0..width * height).flat_map(|_| white).collect();
+        let mut next = before.clone();
+        let mut paint = |x: u32, y: u32, px: [u8; 4]| {
+            let at = ((y * width + x) * 4) as usize;
+            next[at..at + 4].copy_from_slice(&px);
+        };
+        paint(2, 1, [0xcc, 0x29, 0x1f, 0xff]);
+        paint(4, 2, [0x11, 0x14, 0x17, 0xff]);
+        assert_eq!(
+            changed_rect(&before, &next, width, height),
+            Some((2, 1, 5, 3))
+        );
+
+        let frame = delta_frame(&before, &next, width, height);
+        assert_eq!(
+            (frame.left, frame.top, frame.width, frame.height),
+            (2, 1, 3, 2)
+        );
+        let palette = frame.palette.as_ref().unwrap();
+        let mut composite = before.clone();
+        for (i, index) in frame.buffer.iter().enumerate() {
+            if Some(*index) == frame.transparent {
+                continue;
+            }
+            let (x, y) = (2 + i as u32 % 3, 1 + i as u32 / 3);
+            let at = ((y * width + x) * 4) as usize;
+            let rgb = &palette[*index as usize * 3..*index as usize * 3 + 3];
+            composite[at..at + 3].copy_from_slice(rgb);
+        }
+        assert_eq!(composite, next);
+
+        // Nothing moved: one pixel, kept only for its timing.
+        assert_eq!(changed_rect(&before, &before, width, height), None);
+        let idle = delta_frame(&before, &before, width, height);
+        assert_eq!((idle.width, idle.height), (1, 1));
     }
 
     #[test]

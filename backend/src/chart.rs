@@ -391,7 +391,9 @@ fn render_single_svg(
 /// Plot several repos' star histories on shared axes. Each repo draws in its
 /// own plotter pen AND carries a label on a leader at its own line end, so
 /// the sheet stays readable when hue does not survive (print, a colorblind
-/// reader, a monochrome rasterizer).
+/// reader, a monochrome rasterizer). The label states the series' name and
+/// its latest reading, and the 100, 1k, 10k, 100k and 1M crossings the sheet
+/// has room to letter are marked on each trace.
 ///
 /// The semantic final frame is always baked into the paths. `animate=1` adds
 /// a brief trace reveal; consumers that render a still frame still receive
@@ -402,148 +404,519 @@ pub fn render_multi_svg(
     theme: &Theme,
     opts: &ChartOpts,
 ) -> String {
-    let bounded: Vec<(String, Vec<Point>)> = series_per_repo
-        .iter()
-        .map(|(repo, series)| (repo.clone(), bounded_render_series(series).into_owned()))
-        .collect();
-    render_multi_svg_inner(&bounded, cfg, theme, opts)
+    let bounded = bounded_overlay(series_per_repo);
+    match MultiSheet::new(&bounded, cfg, theme, opts) {
+        Some(sheet) => sheet.render(1.0),
+        None => empty_svg(cfg, theme),
+    }
 }
 
-fn render_multi_svg_inner(
+/// The same sheet as a race: one frame per `progress`, every series cut at
+/// one shared playhead.
+///
+/// `progress` runs from 0 (the first star on the sheet) to 1 (the latest
+/// reading), across calendar time on the date axis and across age since each
+/// series' own first star on the timeline axis. A frame draws each trace up
+/// to the playhead with a pen on its head, letters each name with the count
+/// it had reached, marks the milestones already passed, and states the
+/// playhead on a section line. The axes are the finished sheet's, so the
+/// race is drawn on the drawing it ends as: progress 1 is exactly
+/// [`render_multi_svg`].
+///
+/// `None` when no series has a point, because there is nothing to race.
+pub(crate) fn render_multi_race(
     series_per_repo: &[(String, Vec<Point>)],
     cfg: &ChartConfig,
     theme: &Theme,
     opts: &ChartOpts,
-) -> String {
-    // Drop empty series — a repo with no stars contributes no line and
-    // would otherwise divide-by-zero the axis range.
-    let active: Vec<&(String, Vec<Point>)> = series_per_repo
-        .iter()
-        .filter(|(_, s)| !s.is_empty())
-        .collect();
-    if active.is_empty() {
-        return empty_svg(cfg, theme);
-    }
-    let geom = Geometry::new(cfg);
+    progress: &[f32],
+) -> Option<Vec<String>> {
+    let bounded = bounded_overlay(series_per_repo);
+    let sheet = MultiSheet::new(&bounded, cfg, theme, opts)?;
+    Some(progress.iter().map(|p| sheet.render(*p)).collect())
+}
 
-    // Shared axes: x-range is the union of every series' x-values; y-max
-    // is the largest final star count across all repos.
-    let per_xs: Vec<Vec<f32>> = active.iter().map(|(_, s)| x_values(s, opts.axis)).collect();
-    let mut x_min = f32::INFINITY;
-    let mut x_max = f32::NEG_INFINITY;
-    for xs in &per_xs {
-        for &x in xs {
-            x_min = x_min.min(x);
-            x_max = x_max.max(x);
+fn bounded_overlay(series_per_repo: &[(String, Vec<Point>)]) -> Vec<(String, Vec<Point>)> {
+    series_per_repo
+        .iter()
+        .map(|(repo, series)| (repo.clone(), bounded_render_series(series).into_owned()))
+        .collect()
+}
+
+/// Lettering size of the playhead's station, under the baseline. Larger than
+/// the span it stands in for: it is the one figure a reader follows while
+/// the race runs.
+const STATION_SIZE: f32 = 16.0;
+/// Milestone lettering, and the crossings a trace is marked at.
+const MILESTONE_SIZE: f32 = 10.0;
+const MILESTONES: [u32; 5] = [100, 1_000, 10_000, 100_000, 1_000_000];
+/// A pen riding a head: an open ring around a dot.
+const PEN_RING: f32 = 5.0;
+const PEN_DOT: f32 = 1.75;
+
+/// Progress at or past the latest reading is the finished drawing. So is a
+/// progress that is not a number: nothing is ever hidden for want of one.
+fn finishes(progress: f32) -> bool {
+    progress.is_nan() || progress >= 1.0
+}
+
+/// Where a moment falls on ascending x-values: the segment it is in and how
+/// far along it. `None` before the first value; at or past the last value it
+/// is the last point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Cut {
+    index: usize,
+    fraction: f32,
+}
+
+fn cut_at(xs: &[f32], at: f32) -> Option<Cut> {
+    let last = xs.len().checked_sub(1)?;
+    if at.is_nan() || at < xs[0] {
+        return None;
+    }
+    if at >= xs[last] {
+        return Some(Cut {
+            index: last,
+            fraction: 0.0,
+        });
+    }
+    // `at` is below the last value, so `last >= 1` and the segment it falls
+    // in is one of `0..last`.
+    let index = xs.partition_point(|x| *x <= at).clamp(1, last) - 1;
+    let span = xs[index + 1] - xs[index];
+    let fraction = if span > 0.0 {
+        ((at - xs[index]) / span).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Some(Cut { index, fraction })
+}
+
+/// A list of values read at a cut, between the two around it.
+fn value_at(values: &[f32], cut: Cut) -> f32 {
+    let next = (cut.index + 1).min(values.len() - 1);
+    values[cut.index] + (values[next] - values[cut.index]) * cut.fraction
+}
+
+/// An axis-aligned box on the sheet, for keeping notation off notation.
+#[derive(Debug, Clone, Copy)]
+struct Rect {
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl Rect {
+    fn overlaps(&self, other: &Rect, pad: f32) -> bool {
+        self.x0 - pad < other.x1
+            && other.x0 - pad < self.x1
+            && self.y0 - pad < other.y1
+            && other.y0 - pad < self.y1
+    }
+
+    fn contains(&self, x: f32, y: f32, pad: f32) -> bool {
+        x >= self.x0 - pad && x <= self.x1 + pad && y >= self.y0 - pad && y <= self.y1 + pad
+    }
+}
+
+/// One series as the overlay plots it.
+struct OverlayTrace<'a> {
+    slug: &'a str,
+    pen: &'static str,
+    /// The sheet's x-values: a timestamp, or seconds since this series'
+    /// own first star.
+    xs: Vec<f32>,
+    stars: Vec<f32>,
+    px: Vec<f32>,
+    py: Vec<f32>,
+    /// The whole path, and the string offset after each vertex, so a frame
+    /// cut at the playhead is a slice of it plus one segment to the head.
+    path: String,
+    ends: Vec<usize>,
+    dash: u32,
+}
+
+/// Where a trace stands at one moment.
+struct Head<'t> {
+    trace: &'t OverlayTrace<'t>,
+    at: (f32, f32),
+    value: u32,
+    /// Still being drawn: the pen rides this head.
+    moving: bool,
+    path: Cow<'t, str>,
+}
+
+/// A round-number crossing marked on a trace.
+#[derive(Debug, Clone, PartialEq)]
+struct Milestone {
+    trace: usize,
+    /// The trace's own x-value where it is marked, which the playhead must
+    /// reach before the mark appears.
+    reached: f32,
+    x: f32,
+    y: f32,
+    label: &'static str,
+    label_x: f32,
+    label_y: f32,
+}
+
+/// The overlay sheet, laid out once from the finished data. [`Self::render`]
+/// letters it at any playhead, so every frame of a race and the static sheet
+/// share one geometry.
+struct MultiSheet<'a> {
+    cfg: &'a ChartConfig,
+    theme: &'a Theme,
+    opts: &'a ChartOpts,
+    geom: Geometry,
+    x_min: f32,
+    x_span: f32,
+    traces: Vec<OverlayTrace<'a>>,
+    /// Notation that never moves: the two axes.
+    axes: String,
+    block: String,
+    milestones: Vec<Milestone>,
+}
+
+impl<'a> MultiSheet<'a> {
+    fn new(
+        series_per_repo: &'a [(String, Vec<Point>)],
+        cfg: &'a ChartConfig,
+        theme: &'a Theme,
+        opts: &'a ChartOpts,
+    ) -> Option<Self> {
+        // Drop empty series — a repo with no stars contributes no line and
+        // would otherwise divide-by-zero the axis range.
+        let active: Vec<&(String, Vec<Point>)> = series_per_repo
+            .iter()
+            .filter(|(_, s)| !s.is_empty())
+            .collect();
+        if active.is_empty() {
+            return None;
+        }
+        let geom = Geometry::new(cfg);
+
+        // Shared axes: x-range is the union of every series' x-values; y-max
+        // is the largest final star count across all repos.
+        let per_xs: Vec<Vec<f32>> = active.iter().map(|(_, s)| x_values(s, opts.axis)).collect();
+        let mut x_min = f32::INFINITY;
+        let mut x_max = f32::NEG_INFINITY;
+        for xs in &per_xs {
+            for &x in xs {
+                x_min = x_min.min(x);
+                x_max = x_max.max(x);
+            }
+        }
+        let x_span = (x_max - x_min).max(1.0);
+        let y_max = active
+            .iter()
+            .map(|(_, s)| s.last().map(|p| p.stars).unwrap_or(0))
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let yscale = YScale::new(y_max, opts.log_y);
+        let x_at = |x: f32| geom.pad + ((x - x_min) / x_span) * geom.plot_w;
+        let y_at = |v: f32| geom.pad + geom.plot_h - yscale.frac(v) * geom.plot_h;
+
+        // Pens are claimed by repository slug, never by list position, so
+        // adding a repo cannot recolor its neighbours — and `pens_for` is the
+        // accessor that can never hand a category the reserved drafting red.
+        let slugs: Vec<&str> = active.iter().map(|(slug, _)| slug.as_str()).collect();
+        let pens = theme::pens_for(theme, &slugs);
+
+        let traces: Vec<OverlayTrace<'a>> = active
+            .iter()
+            .zip(per_xs)
+            .zip(pens)
+            .map(|(((slug, series), xs), pen)| {
+                let stars: Vec<f32> = series.iter().map(|p| p.stars as f32).collect();
+                let px: Vec<f32> = xs.iter().map(|x| x_at(*x)).collect();
+                let py: Vec<f32> = stars.iter().map(|v| y_at(*v)).collect();
+                let mut path = String::new();
+                let mut ends = Vec::with_capacity(px.len());
+                for (i, (x, y)) in px.iter().zip(&py).enumerate() {
+                    let command = if i == 0 { "M" } else { " L" };
+                    path.push_str(&format!("{command} {x:.1} {y:.1}"));
+                    ends.push(path.len());
+                }
+                let dash = approximate_path_length(&xs, series, &x_at, &y_at);
+                OverlayTrace {
+                    slug: slug.as_str(),
+                    pen,
+                    xs,
+                    stars,
+                    px,
+                    py,
+                    path,
+                    ends,
+                    dash,
+                }
+            })
+            .collect();
+
+        let ordinate = ordinate_axis(
+            &geom,
+            geom.left(),
+            &value_gradations(&yscale.ticks()),
+            &y_at,
+            Side::Left,
+            theme.border,
+            theme.muted,
+        );
+        // Anchor gradations to evenly-spaced values across the shared time
+        // range, rather than evenly-spaced data indices. Star arrivals are
+        // commonly clustered after a launch, so index sampling can stack
+        // several labels into the same few pixels at the right edge.
+        let abscissa = abscissa_axis(
+            &geom,
+            &time_gradations(&nice_x_ticks(x_min, x_max), opts.axis),
+            &x_at,
+            theme.border,
+            theme.muted,
+        );
+
+        let mut sheet = Self {
+            cfg,
+            theme,
+            opts,
+            geom,
+            x_min,
+            x_span,
+            traces,
+            axes: format!("{ordinate}{abscissa}"),
+            block: String::new(),
+            milestones: Vec::new(),
+        };
+        let label_boxes = {
+            let finished = sheet.heads(1.0);
+            sheet.label_boxes(&finished)
+        };
+        let block_at = sheet.block_corner(&label_boxes);
+        sheet.block = sheet.title_block(block_at);
+        let mut avoid = label_boxes;
+        avoid.push(block_at);
+        sheet.milestones = place_milestones(&sheet.traces, &sheet.geom, avoid);
+        Some(sheet)
+    }
+
+    fn x_at(&self, x: f32) -> f32 {
+        self.geom.pad + ((x - self.x_min) / self.x_span) * self.geom.plot_w
+    }
+
+    /// Every trace that has begun by `progress`, cut at the playhead.
+    fn heads(&self, progress: f32) -> Vec<Head<'_>> {
+        let finished = finishes(progress);
+        let at = self.x_min + progress.clamp(0.0, 1.0) * self.x_span;
+        self.traces
+            .iter()
+            .filter_map(|trace| {
+                let last = trace.xs.len() - 1;
+                if finished {
+                    return Some(Head {
+                        trace,
+                        at: (trace.px[last], trace.py[last]),
+                        value: trace.stars[last] as u32,
+                        moving: false,
+                        path: Cow::Borrowed(trace.path.as_str()),
+                    });
+                }
+                let cut = cut_at(&trace.xs, at)?;
+                let head = (value_at(&trace.px, cut), value_at(&trace.py, cut));
+                let through = &trace.path[..trace.ends[cut.index]];
+                let path = if cut.fraction > 0.0 {
+                    Cow::Owned(format!("{through} L {:.1} {:.1}", head.0, head.1))
+                } else {
+                    Cow::Borrowed(through)
+                };
+                Some(Head {
+                    trace,
+                    at: head,
+                    value: value_at(&trace.stars, cut).round() as u32,
+                    moving: cut.index < last,
+                    path,
+                })
+            })
+            .collect()
+    }
+
+    /// Where each head's label is lettered. The heights come from
+    /// [`label_heights`], which orders the labels by the heights of their
+    /// heads: when one line overtakes another, their labels change places.
+    fn labels(&self, heads: &[Head<'_>]) -> Vec<(f32, f32)> {
+        let ends: Vec<(f32, f32)> = heads.iter().map(|head| head.at).collect();
+        let label_ys = label_heights(&ends);
+        heads
+            .iter()
+            .zip(label_ys)
+            .map(|(head, y)| (label_x(&self.geom, head.at), y))
+            .collect()
+    }
+
+    /// The room each label takes, estimated from its length, so the title
+    /// block and the milestones can stay clear of it.
+    fn label_boxes(&self, heads: &[Head<'_>]) -> Vec<Rect> {
+        heads
+            .iter()
+            .zip(self.labels(heads))
+            .map(|(head, (x, y))| {
+                let chars = head.trace.slug.chars().count() + 1 + fmt_count(head.value).len();
+                let width = chars as f32 * SERIES_LABEL_SIZE * 0.56;
+                let half = SERIES_LABEL_SIZE * 0.6;
+                let (x0, x1) = if x >= head.at.0 {
+                    (x, x + 4.0 + width)
+                } else {
+                    (x - 4.0 - width, head.at.0)
+                };
+                Rect {
+                    x0,
+                    y0: y - half,
+                    x1,
+                    y1: y + half,
+                }
+            })
+            .collect()
+    }
+
+    /// The title block goes in the plot's bottom-right corner, where a
+    /// rising trace leaves paper, unless the data is there: a comparison
+    /// often has a small series ending in that corner, and a block over it
+    /// would hide its line end and its name. Then it moves to the top left,
+    /// which a cumulative trace reaches last. Deterministic: the corner with
+    /// less of the drawing under it wins, ties to the bottom right.
+    fn block_corner(&self, label_boxes: &[Rect]) -> Rect {
+        let height = texture::title_block_height(TITLE_FIELDS);
+        let bottom_right = Rect {
+            x0: self.geom.right() - TITLE_BLOCK_W,
+            y0: self.geom.baseline() - TITLE_BLOCK_LIFT - height,
+            x1: self.geom.right(),
+            y1: self.geom.baseline() - TITLE_BLOCK_LIFT,
+        };
+        let top_left = Rect {
+            x0: self.geom.left() + TITLE_BLOCK_LIFT,
+            y0: self.geom.top(),
+            x1: self.geom.left() + TITLE_BLOCK_LIFT + TITLE_BLOCK_W,
+            y1: self.geom.top() + height,
+        };
+        let covered = |rect: &Rect| -> usize {
+            let points: usize = self
+                .traces
+                .iter()
+                .map(|trace| {
+                    trace
+                        .px
+                        .iter()
+                        .zip(&trace.py)
+                        .filter(|(x, y)| rect.contains(**x, **y, 6.0))
+                        .count()
+                })
+                .sum();
+            // A hidden name is worse than any length of hidden line.
+            let names = label_boxes.iter().filter(|b| b.overlaps(rect, 2.0)).count();
+            points + names * 10_000
+        };
+        if covered(&top_left) < covered(&bottom_right) {
+            top_left
+        } else {
+            bottom_right
         }
     }
-    let x_span = (x_max - x_min).max(1.0);
-    let y_max = active
-        .iter()
-        .map(|(_, s)| s.last().map(|p| p.stars).unwrap_or(0))
-        .max()
-        .unwrap_or(1)
-        .max(1);
-    let yscale = YScale::new(y_max, opts.log_y);
 
-    let x_at = |x: f32| geom.pad + ((x - x_min) / x_span) * geom.plot_w;
-    let y_at = |v: f32| geom.pad + geom.plot_h - yscale.frac(v) * geom.plot_h;
-
-    // Pens are claimed by repository slug, never by list position, so adding
-    // a repo cannot recolor its neighbours — and `pens_for` is the accessor
-    // that can never hand a category the reserved drafting red.
-    let slugs: Vec<&str> = active.iter().map(|(slug, _)| slug.as_str()).collect();
-    let pens = theme::pens_for(theme, &slugs);
-
-    let ordinate = ordinate_axis(
-        &geom,
-        geom.left(),
-        &value_gradations(&yscale.ticks()),
-        &y_at,
-        Side::Left,
-        theme.border,
-        theme.muted,
-    );
-    // Anchor gradations to evenly-spaced values across the shared time range,
-    // rather than evenly-spaced data indices. Star arrivals are commonly
-    // clustered after a launch, so index sampling can stack several labels
-    // into the same few pixels at the right edge.
-    let abscissa = abscissa_axis(
-        &geom,
-        &time_gradations(&nice_x_ticks(x_min, x_max), opts.axis),
-        &x_at,
-        theme.border,
-        theme.muted,
-    );
-    let span = span_dimension(
-        &geom,
-        x_at(x_min),
-        x_at(x_max),
-        &span_label(x_min, x_max, opts.axis),
-        theme,
-    );
-
-    let ends: Vec<(f32, f32)> = active
-        .iter()
-        .zip(per_xs.iter())
-        .map(|((_, series), xs)| {
-            (
-                x_at(*xs.last().unwrap()),
-                y_at(series.last().unwrap().stars as f32),
-            )
-        })
-        .collect();
-    let label_ys = label_heights(&ends);
-
-    let mut paths = String::new();
-    let mut labels = String::new();
-    for (index, ((slug, series), xs)) in active.iter().zip(per_xs.iter()).enumerate() {
-        let pen = pens[index];
-        let d = build_path(xs, series, &x_at, &y_at);
-        let dash = approximate_path_length(xs, series, &x_at, &y_at);
-        let motion = if opts.animate {
-            format!(
-                "<animate class=\"motion\" attributeName=\"stroke-dashoffset\" from=\"{dash}\" to=\"0\" begin=\"{begin:.2}s\" dur=\"{dur}s\" fill=\"freeze\" calcMode=\"spline\" keySplines=\"0.23 1 0.32 1\" />",
-                begin = (index as f32 * 0.07).min(0.35),
-                dur = cfg.draw_seconds,
-            )
-        } else {
-            String::new()
-        };
-        paths.push_str(&format!(
-            "  <path d=\"{d}\" fill=\"none\" stroke=\"{pen}\" stroke-width=\"{W_EMPHASIS}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"{dash}\" stroke-dashoffset=\"0\">{motion}</path>\n",
-        ));
-        labels.push_str(&end_label(&geom, ends[index], label_ys[index], slug, pen));
+    fn title_block(&self, at: Rect) -> String {
+        let series_count = self.traces.len().to_string();
+        let fields: [TitleField<'_>; TITLE_FIELDS] = [
+            TitleField {
+                label: "series",
+                value: &series_count,
+            },
+            TitleField {
+                label: "metric",
+                value: &self.cfg.metric_label,
+            },
+            TitleField {
+                label: "scale",
+                value: scale_field(self.opts),
+            },
+            TitleField {
+                label: "axis",
+                value: axis_field(self.opts.axis),
+            },
+        ];
+        format!(
+            "  {}\n",
+            texture::title_block(at.x0, at.y0, TITLE_BLOCK_W, &fields, self.theme)
+        )
     }
 
-    let title = if active.len() == 1 {
-        escape_xml(&active[0].0)
-    } else {
-        escape_xml(&format!("Star history · {} repos", active.len()))
-    };
+    /// The sheet with every series drawn to `progress` (see
+    /// [`render_multi_race`]). Anything at or past 1 is the finished drawing.
+    fn render(&self, progress: f32) -> String {
+        let finished = finishes(progress);
+        let (geom, theme, opts) = (&self.geom, self.theme, self.opts);
+        let at = self.x_min + progress.clamp(0.0, 1.0) * self.x_span;
+        let heads = self.heads(progress);
+        let label_at = self.labels(&heads);
 
-    let series_count = active.len().to_string();
-    let fields = [
-        TitleField {
-            label: "series",
-            value: &series_count,
-        },
-        TitleField {
-            label: "metric",
-            value: &cfg.metric_label,
-        },
-        TitleField {
-            label: "scale",
-            value: scale_field(opts),
-        },
-        TitleField {
-            label: "axis",
-            value: axis_field(opts.axis),
-        },
-    ];
+        let mut paths = String::new();
+        let mut leaders = String::new();
+        let mut labels = String::new();
+        let mut pens = String::new();
+        for (index, (head, label)) in heads.iter().zip(&label_at).enumerate() {
+            let pen = head.trace.pen;
+            let motion = if opts.animate && finished {
+                format!(
+                    "<animate class=\"motion\" attributeName=\"stroke-dashoffset\" from=\"{dash}\" to=\"0\" begin=\"{begin:.2}s\" dur=\"{dur}s\" fill=\"freeze\" calcMode=\"spline\" keySplines=\"0.23 1 0.32 1\" />",
+                    dash = head.trace.dash,
+                    begin = (index as f32 * 0.07).min(0.35),
+                    dur = self.cfg.draw_seconds,
+                )
+            } else {
+                String::new()
+            };
+            paths.push_str(&format!(
+                "  <path d=\"{d}\" fill=\"none\" stroke=\"{pen}\" stroke-width=\"{W_EMPHASIS}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"{dash}\" stroke-dashoffset=\"0\">{motion}</path>\n",
+                d = head.path,
+                dash = head.trace.dash,
+            ));
+            let (leader, lettering) = series_label(head, *label, theme);
+            leaders.push_str(&leader);
+            labels.push_str(&lettering);
+            if head.moving {
+                pens.push_str(&pen_mark(head.at, pen, theme));
+            }
+        }
 
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Star history overlay">
+        let mut marks = String::new();
+        for mark in &self.milestones {
+            if finished || at >= mark.reached {
+                marks.push_str(&milestone_mark(mark, self.traces[mark.trace].pen, theme));
+            }
+        }
+
+        // The finished sheet dimensions its whole span. While the race runs
+        // that dimension gives way to the playhead: a section line at the
+        // moment being drawn, and that moment lettered under the baseline
+        // where the span was. Drafting red, because it is the one travelling
+        // station on the sheet.
+        let station = if finished {
+            span_dimension(
+                geom,
+                self.x_at(self.x_min),
+                self.x_at(self.x_min + self.x_span),
+                &span_label(self.x_min, self.x_min + self.x_span, opts.axis),
+                theme,
+            )
+        } else {
+            self.playhead(at)
+        };
+
+        let title = if self.traces.len() == 1 {
+            escape_xml(self.traces[0].slug)
+        } else {
+            escape_xml(&format!("Star history · {} repos", self.traces.len()))
+        };
+
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Star history overlay">
   <style><![CDATA[
     .title {{ fill: {fg}; font: 600 18px {SANS}; }}
     .grad {{ font: {GRAD_SIZE}px {MONO}; font-variant-numeric: tabular-nums; }}
@@ -551,18 +924,186 @@ fn render_multi_svg_inner(
     .footer-link:hover {{ fill: {fg}; }}
 {motion_css}  ]]></style>
   <text class="title" x="{title_x:.1}" y="{title_y:.1}">{title}</text>
-{ordinate}{abscissa}{span}{paths}{labels}{block}{footer}
+{axes}{station}{block}{paths}{marks}{leaders}{labels}{pens}{footer}
 </svg>"##,
-        w = geom.w,
-        h = geom.h,
-        fg = theme.fg,
-        muted = theme.muted,
-        motion_css = reduced_motion_css(opts.animate),
-        title_x = geom.left(),
-        title_y = geom.top() - TITLE_RISE,
-        block = sheet_block(&geom, &fields, theme),
-        footer = brand::footer_lockup(geom.right(), geom.h - 8.0, theme),
+            w = geom.w,
+            h = geom.h,
+            fg = theme.fg,
+            muted = theme.muted,
+            motion_css = reduced_motion_css(opts.animate && finished),
+            title_x = geom.left(),
+            title_y = geom.top() - TITLE_RISE,
+            axes = self.axes,
+            block = self.block,
+            footer = brand::footer_lockup(geom.right(), geom.h - 8.0, theme),
+        )
+    }
+
+    /// The playhead: a section line from the top of the plot down to a
+    /// terminator on the baseline, and its station lettered beneath.
+    fn playhead(&self, at: f32) -> String {
+        let (geom, theme) = (&self.geom, self.theme);
+        let x = self.x_at(at);
+        let baseline = geom.baseline();
+        format!(
+            "  <line x1=\"{x}\" y1=\"{top}\" x2=\"{x}\" y2=\"{baseline}\" stroke=\"{accent}\" stroke-width=\"{W_OBJECT}\" stroke-dasharray=\"3 3\" />{terminator}{value}\n",
+            x = texture::coord(x),
+            top = texture::coord(geom.top()),
+            baseline = texture::coord(baseline),
+            accent = theme.accent,
+            terminator = texture::terminator(x, baseline, Side::Up, theme.accent),
+            // No rule runs under the station, so nothing is cut for it.
+            value = format_args!(
+                "<text x=\"{x}\" y=\"{y}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{accent}\" font-family=\"{MONO}\" font-size=\"{size}\" font-variant-numeric=\"tabular-nums\">{station}</text>",
+                x = texture::coord((geom.left() + geom.right()) / 2.0),
+                y = texture::coord(baseline + SPAN_DROP),
+                accent = theme.accent,
+                size = texture::coord(STATION_SIZE),
+                station = escape_xml(&format_x_tick(at, self.opts.axis)),
+            ),
+        )
+    }
+}
+
+/// Rows in the overlay's title block.
+const TITLE_FIELDS: usize = 4;
+
+/// Where a line-end label is lettered along x: just short of its datum, or
+/// past it when the datum is too near the left edge to letter before it.
+fn label_x(geom: &Geometry, datum: (f32, f32)) -> f32 {
+    (datum.0 - 14.0).max(geom.left() + 40.0)
+}
+
+/// A series' name in its own pen and its reading in ink, on a leader that
+/// lands on the datum they describe: the leader, then the lettering. The
+/// caller draws every leader before any lettering, so a leader from a stack
+/// of labels never runs through a neighbour's name. Lettered over the plot,
+/// so it is set on a halo of the ground: a trace climbing through it never
+/// cuts a figure.
+fn series_label(head: &Head<'_>, label_at: (f32, f32), theme: &Theme) -> (String, String) {
+    let pen = head.trace.pen;
+    let mark = texture::leader_mark(head.at, label_at, pen);
+    let text = format!(
+        "  <text x=\"{x}\" y=\"{y}\" text-anchor=\"{anchor}\" dominant-baseline=\"central\" stroke=\"{ground}\" stroke-width=\"3\" stroke-linejoin=\"round\" paint-order=\"stroke\" font-family=\"{SANS}\" font-size=\"{size}\"><tspan fill=\"{pen}\">{slug}</tspan><tspan fill=\"{ink}\"> {value}</tspan></text>\n",
+        x = texture::coord(mark.text_x),
+        y = texture::coord(label_at.1),
+        anchor = mark.anchor,
+        size = texture::coord(SERIES_LABEL_SIZE),
+        slug = escape_xml(head.trace.slug),
+        ink = theme.fg,
+        ground = theme.bg,
+        value = fmt_count(head.value),
+    );
+    (format!("  {}\n", mark.line), text)
+}
+
+/// The plotter pen on the head of a trace still being drawn. It exists only
+/// while it moves: a pen at rest would measure nothing.
+fn pen_mark(at: (f32, f32), pen: &str, theme: &Theme) -> String {
+    format!(
+        "  <g transform=\"translate({x} {y})\"><circle r=\"{PEN_RING}\" fill=\"{ground}\" stroke=\"{pen}\" stroke-width=\"{W_OBJECT}\" /><circle r=\"{PEN_DOT}\" fill=\"{pen}\" /></g>\n",
+        x = texture::coord(at.0),
+        y = texture::coord(at.1),
+        ground = theme.bg,
     )
+}
+
+fn milestone_mark(mark: &Milestone, pen: &str, theme: &Theme) -> String {
+    format!(
+        "  <g><circle cx=\"{x}\" cy=\"{y}\" r=\"3\" fill=\"{ground}\" stroke=\"{pen}\" stroke-width=\"{W_OBJECT}\" /><text x=\"{lx}\" y=\"{ly}\" text-anchor=\"end\" fill=\"{ink}\" stroke=\"{ground}\" stroke-width=\"4\" stroke-linejoin=\"round\" paint-order=\"stroke\" font-family=\"{MONO}\" font-size=\"{size}\" font-variant-numeric=\"tabular-nums\">{label}</text></g>\n",
+        x = texture::coord(mark.x),
+        y = texture::coord(mark.y),
+        lx = texture::coord(mark.label_x),
+        ly = texture::coord(mark.label_y),
+        ground = theme.bg,
+        ink = theme.muted,
+        size = texture::coord(MILESTONE_SIZE),
+        label = mark.label,
+    )
+}
+
+fn milestone_label(threshold: u32) -> &'static str {
+    match threshold {
+        100 => "100",
+        1_000 => "1k",
+        10_000 => "10k",
+        100_000 => "100k",
+        _ => "1M",
+    }
+}
+
+/// The 100, 1k, 10k, 100k and 1M crossings the sheet has room to letter.
+///
+/// A crossing is the first plotted point at or above the threshold, taken
+/// only where the trace starts below it, so the mark is a crossing the
+/// drawing actually shows. Its label sits up and to the left of the datum: a
+/// cumulative trace never falls, so that corner is clear of its own line. A
+/// mark is dropped rather than squeezed when its label would touch another
+/// label, the title block or a line-end name, when it sits in the tangle
+/// along the baseline, or when it is so near its line end that the name
+/// there already says it.
+fn place_milestones(
+    traces: &[OverlayTrace<'_>],
+    geom: &Geometry,
+    avoid: Vec<Rect>,
+) -> Vec<Milestone> {
+    let mut taken = avoid;
+    let mut kept = Vec::new();
+    for (trace_index, trace) in traces.iter().enumerate() {
+        let count = trace.stars.len();
+        if count < 3 {
+            continue;
+        }
+        let last_x = trace.px[count - 1];
+        let mut index = 0;
+        for threshold in MILESTONES {
+            let threshold_f = threshold as f32;
+            if trace.stars[0] >= threshold_f {
+                continue;
+            }
+            while index < count && trace.stars[index] < threshold_f {
+                index += 1;
+            }
+            if index >= count - 1 {
+                break;
+            }
+            let (x, y) = (trace.px[index], trace.py[index]);
+            if last_x - x < MILESTONE_SIZE * 4.0 || geom.baseline() - y < 14.0 {
+                continue;
+            }
+            let label = milestone_label(threshold);
+            // A figure is about 0.62em wide in the mono stack.
+            let width = label.len() as f32 * MILESTONE_SIZE * 0.62 + 2.0;
+            let (label_x, label_y) = (x - 5.0, y - 6.0);
+            let label_box = Rect {
+                x0: label_x - width,
+                y0: label_y - MILESTONE_SIZE,
+                x1: label_x,
+                y1: label_y + 2.0,
+            };
+            if label_box.x0 < geom.left() + 6.0
+                || taken.iter().any(|other| other.overlaps(&label_box, 4.0))
+            {
+                continue;
+            }
+            taken.push(Rect {
+                x0: label_x - 30.0,
+                y0: label_y - 12.0,
+                x1: x + 5.0,
+                y1: y + 5.0,
+            });
+            kept.push(Milestone {
+                trace: trace_index,
+                reached: trace.xs[index],
+                x,
+                y,
+                label,
+                label_x,
+                label_y,
+            });
+        }
+    }
+    kept
 }
 
 // Dual-ordinate "stars vs. usage" renderer (always static — NO <animate>)
@@ -2125,6 +2666,294 @@ mod tests {
         assert!(svg.contains(&format!("x=\"{:.2}\"", geom.left() + 96.0 + 4.0)));
         assert!(!svg.contains("NaN"));
         assert_is_a_drawing(&svg);
+    }
+
+    /// Two series with one overtake: `o/early` starts first and leads,
+    /// `o/late` starts on day 40, climbs four times as fast and passes it
+    /// between day 53 and day 54.
+    fn race_pair() -> Vec<(String, Vec<Point>)> {
+        let day = 86_400;
+        let early = (0..=100)
+            .map(|d| Point {
+                at: at(d * day),
+                stars: 10 * d as u32 + 5,
+            })
+            .collect();
+        let late = (40..=100)
+            .map(|d| Point {
+                at: at(d * day),
+                stars: 40 * (d as u32 - 40) + 1,
+            })
+            .collect();
+        vec![("o/early".to_string(), early), ("o/late".to_string(), late)]
+    }
+
+    fn values<'h>(heads: &'h [Head<'h>]) -> Vec<(&'h str, u32)> {
+        heads
+            .iter()
+            .map(|head| (head.trace.slug, head.value))
+            .collect()
+    }
+
+    #[test]
+    fn a_cut_finds_the_segment_and_how_far_along_it() {
+        let xs = [0.0, 10.0, 20.0, 30.0];
+        let cut = |index, fraction| Some(Cut { index, fraction });
+        assert_eq!(cut_at(&xs, -1.0), None, "before the first point");
+        assert_eq!(cut_at(&xs, 0.0), cut(0, 0.0));
+        assert_eq!(cut_at(&xs, 5.0), cut(0, 0.5));
+        assert_eq!(cut_at(&xs, 10.0), cut(1, 0.0));
+        assert_eq!(cut_at(&xs, 25.0), cut(2, 0.5));
+        assert_eq!(cut_at(&xs, 30.0), cut(3, 0.0), "the last point");
+        assert_eq!(cut_at(&xs, 99.0), cut(3, 0.0), "past the end stays there");
+        assert_eq!(cut_at(&xs, f32::NAN), None);
+        assert_eq!(cut_at(&[], 1.0), None);
+        // Two readings at one instant: the later one stands.
+        assert_eq!(cut_at(&[0.0, 10.0, 10.0, 20.0], 10.0), cut(2, 0.0));
+        assert_eq!(
+            value_at(
+                &[100.0, 200.0, 400.0],
+                Cut {
+                    index: 1,
+                    fraction: 0.25
+                }
+            ),
+            250.0
+        );
+        assert_eq!(
+            value_at(
+                &[100.0, 200.0],
+                Cut {
+                    index: 1,
+                    fraction: 0.0
+                }
+            ),
+            200.0
+        );
+    }
+
+    /// Every series is cut at one playhead: each head stands on the same
+    /// station, its count is the reading there, and a series whose first
+    /// star the playhead has not reached is not on the sheet yet.
+    #[test]
+    fn a_race_frame_cuts_every_series_at_one_playhead() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts::default();
+        let sheet = MultiSheet::new(&pair, &cfg, &LIGHT, &opts).unwrap();
+
+        let early_on = sheet.heads(0.3);
+        assert_eq!(values(&early_on), vec![("o/early", 305)]);
+        let station = sheet.x_at(sheet.x_min + 0.3 * sheet.x_span);
+        assert!((early_on[0].at.0 - station).abs() < 0.01);
+        assert!(early_on[0].moving);
+
+        // Halfway through a day the count is read between the two days.
+        let later = sheet.heads(0.705);
+        assert_eq!(values(&later), vec![("o/early", 710), ("o/late", 1221)]);
+        let station = sheet.x_at(sheet.x_min + 0.705 * sheet.x_span);
+        for head in &later {
+            assert!((head.at.0 - station).abs() < 0.01, "{}", head.trace.slug);
+            assert!(
+                head.path
+                    .ends_with(&format!("L {:.1} {:.1}", head.at.0, head.at.1))
+            );
+            assert!(
+                head.trace
+                    .path
+                    .starts_with(head.path.split(" L").next().unwrap())
+            );
+        }
+
+        // The finish is the latest reading, and no pen is left moving.
+        let done = sheet.heads(1.0);
+        assert_eq!(values(&done), vec![("o/early", 1005), ("o/late", 2401)]);
+        assert!(done.iter().all(|head| !head.moving));
+        assert!(done.iter().all(|head| head.path == head.trace.path));
+    }
+
+    /// On the timeline axis the playhead is an age, so every series starts
+    /// together and a younger series finishes, and rests, before an older one.
+    #[test]
+    fn a_timeline_race_runs_every_series_from_its_own_first_star() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts {
+            axis: TimeAxis::Timeline,
+            ..ChartOpts::default()
+        };
+        let sheet = MultiSheet::new(&pair, &cfg, &LIGHT, &opts).unwrap();
+        assert_eq!(
+            values(&sheet.heads(0.0)),
+            vec![("o/early", 5), ("o/late", 1)]
+        );
+        assert_eq!(
+            values(&sheet.heads(0.5)),
+            vec![("o/early", 505), ("o/late", 2001)]
+        );
+        let late_done = sheet.heads(0.8);
+        assert_eq!(values(&late_done), vec![("o/early", 805), ("o/late", 2401)]);
+        assert!(late_done[0].moving && !late_done[1].moving);
+    }
+
+    /// The labels ride the heads in the order of the lines: when one line
+    /// overtakes another, their names change places.
+    #[test]
+    fn line_end_labels_change_places_when_a_line_overtakes() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts::default();
+        let sheet = MultiSheet::new(&pair, &cfg, &LIGHT, &opts).unwrap();
+        let label_y = |progress: f32| -> Vec<f32> {
+            let heads = sheet.heads(progress);
+            sheet.labels(&heads).into_iter().map(|(_, y)| y).collect()
+        };
+        // Day 50: early 505 leads late 401, so its name stands higher.
+        let before = label_y(0.5);
+        assert!(before[0] < before[1], "{before:?}");
+        // Day 60: late 801 has passed early 605.
+        let after = label_y(0.6);
+        assert!(after[1] < after[0], "{after:?}");
+        // However close the two lines run, the names never sit on each other.
+        for progress in (40..=100).map(|p| p as f32 / 100.0) {
+            let ys = label_y(progress);
+            if let [a, b] = ys[..] {
+                assert!((a - b).abs() >= LABEL_STACK - 0.01, "{progress}: {ys:?}");
+            }
+        }
+    }
+
+    /// The race is drawn on the drawing it ends as.
+    #[test]
+    fn the_finished_race_frame_is_the_static_overlay() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        for theme in [&LIGHT, &DARK] {
+            for (axis, log_y) in [(TimeAxis::Date, false), (TimeAxis::Timeline, true)] {
+                let opts = ChartOpts {
+                    axis,
+                    log_y,
+                    animate: false,
+                };
+                let frames =
+                    render_multi_race(&pair, &cfg, theme, &opts, &[1.0, 0.5, 0.0]).unwrap();
+                assert_eq!(frames[0], render_multi_svg(&pair, &cfg, theme, &opts));
+                assert_ne!(frames[1], frames[0]);
+                assert_ne!(frames[2], frames[1]);
+                for frame in &frames {
+                    assert_is_a_drawing(frame);
+                }
+            }
+        }
+        assert!(render_multi_race(&[], &cfg, &LIGHT, &ChartOpts::default(), &[0.5]).is_none());
+    }
+
+    /// A race frame names every series with the count it has reached, puts a
+    /// pen on each moving head, and states the playhead in drafting red. The
+    /// finished sheet keeps the names and counts and spends no red at all.
+    #[test]
+    fn a_race_frame_letters_counts_pens_and_its_station() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts::default();
+        let frames = render_multi_race(&pair, &cfg, &LIGHT, &opts, &[0.7, 1.0]).unwrap();
+        let (racing, finished) = (&frames[0], &frames[1]);
+        assert!(racing.contains(">o/early</tspan>") && racing.contains("> 705</tspan>"));
+        assert!(racing.contains(">o/late</tspan>") && racing.contains("> 1.2k</tspan>"));
+        assert_eq!(racing.matches(&format!("r=\"{PEN_RING}\"")).count(), 2);
+        assert!(
+            racing.contains(">Mar 1970</text>"),
+            "the station is the playhead's date"
+        );
+        assert!(racing.contains(LIGHT.accent));
+        assert!(
+            !racing.contains("Jan 1970 - Apr 1970"),
+            "the span gives way to the station"
+        );
+
+        assert!(finished.contains("> 1.0k</tspan>") && finished.contains("> 2.4k</tspan>"));
+        assert!(
+            !finished.contains(&format!("r=\"{PEN_RING}\"")),
+            "no pen at rest"
+        );
+        assert!(!finished.contains(LIGHT.accent));
+        assert!(finished.contains("Jan 1970 - Apr 1970"));
+    }
+
+    /// The 100, 1k, 10k, 100k and 1M crossings are marked on the finished
+    /// sheet, and in a race each appears once the playhead has passed it.
+    #[test]
+    fn milestones_are_marked_as_the_pen_passes_them() {
+        let pair = race_pair();
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts::default();
+        let sheet = MultiSheet::new(&pair, &cfg, &LIGHT, &opts).unwrap();
+        let labels: Vec<(&str, &str)> = sheet
+            .milestones
+            .iter()
+            .map(|mark| (sheet.traces[mark.trace].slug, mark.label))
+            .collect();
+        // Early's 1k is its very last reading, which its name already states.
+        assert_eq!(
+            labels,
+            vec![("o/early", "100"), ("o/late", "100"), ("o/late", "1k")]
+        );
+        let finished = sheet.render(1.0);
+        for mark in &sheet.milestones {
+            let dot = format!(
+                "cx=\"{}\" cy=\"{}\" r=\"3\"",
+                texture::coord(mark.x),
+                texture::coord(mark.y)
+            );
+            assert!(finished.contains(&dot));
+            let progress = (mark.reached - sheet.x_min) / sheet.x_span;
+            assert!(
+                !sheet.render(progress - 0.01).contains(&dot),
+                "{} before",
+                mark.label
+            );
+            assert!(
+                sheet.render(progress + 0.01).contains(&dot),
+                "{} after",
+                mark.label
+            );
+        }
+    }
+
+    /// The title block takes the bottom-right corner unless a line ends
+    /// there, and then moves to the top left rather than hide it.
+    #[test]
+    fn the_title_block_never_sits_on_a_line_end() {
+        let cfg = ChartConfig::default();
+        let opts = ChartOpts::default();
+        let corner = |series: &[(String, Vec<Point>)]| {
+            let sheet = MultiSheet::new(series, &cfg, &LIGHT, &opts).unwrap();
+            let heads = sheet.heads(1.0);
+            let boxes = sheet.label_boxes(&heads);
+            (sheet.block_corner(&boxes).x0, sheet.geom.left())
+        };
+        let (x0, left) = corner(&race_pair());
+        assert!(
+            x0 > left + TITLE_BLOCK_LIFT,
+            "both lines end high: bottom right"
+        );
+
+        let mut with_small = race_pair();
+        with_small.push((
+            "o/small".to_string(),
+            (0..=100)
+                .map(|d| Point {
+                    at: at(d * 86_400),
+                    stars: d as u32 + 1,
+                })
+                .collect(),
+        ));
+        let (x0, left) = corner(&with_small);
+        assert_eq!(
+            x0,
+            left + TITLE_BLOCK_LIFT,
+            "a line ends low on the right: top left"
+        );
     }
 
     #[test]

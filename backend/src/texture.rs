@@ -251,6 +251,37 @@ pub fn leader(
     size: f32,
     ink: &str,
 ) -> String {
+    let mark = leader_mark(datum, label_at, ink);
+    let size = if size.is_finite() {
+        size.max(1.0)
+    } else {
+        10.0
+    };
+    format!(
+        "<g>{line}<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" \
+dominant-baseline=\"central\" fill=\"{ink}\" font-family=\"{SANS}\" font-size=\"{fs}\">{text}</text></g>",
+        coord(mark.text_x),
+        coord(label_at.1),
+        line = mark.line,
+        anchor = mark.anchor,
+        fs = coord(size),
+        text = escape_xml(label),
+    )
+}
+
+/// The drawn half of a leader, and where its lettering goes.
+pub struct LeaderMark {
+    /// The line and the terminator landing on the datum.
+    pub line: String,
+    /// `start` or `end`: the label sits on the far side of its own end, never
+    /// over the leader it belongs to.
+    pub anchor: &'static str,
+    pub text_x: f32,
+}
+
+/// A leader without its lettering, for a caller that letters more than one
+/// ink on it. [`leader`] is this plus one run of text.
+pub fn leader_mark(datum: (f32, f32), label_at: (f32, f32), ink: &str) -> LeaderMark {
     let (dx, dy) = (datum.0 - label_at.0, datum.1 - label_at.1);
     let len = (dx * dx + dy * dy).sqrt();
     let head = if len.is_finite() && len > f32::EPSILON {
@@ -270,33 +301,24 @@ pub fn leader(
     } else {
         String::new()
     };
-
-    // The label sits on the far side of its own end, never overlapping the
-    // leader it belongs to.
     let trailing = label_at.0 >= datum.0;
     let (anchor, text_x) = if trailing {
         ("start", label_at.0 + 4.0)
     } else {
         ("end", label_at.0 - 4.0)
     };
-    let size = if size.is_finite() {
-        size.max(1.0)
-    } else {
-        10.0
-    };
-    format!(
-        "<g><line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{ink}\" \
-stroke-width=\"{W_OBJECT}\" />{head}<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" \
-dominant-baseline=\"central\" fill=\"{ink}\" font-family=\"{SANS}\" font-size=\"{fs}\">{text}</text></g>",
-        coord(datum.0),
-        coord(datum.1),
-        coord(label_at.0),
-        coord(label_at.1),
-        coord(text_x),
-        coord(label_at.1),
-        fs = coord(size),
-        text = escape_xml(label),
-    )
+    LeaderMark {
+        line: format!(
+            "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{ink}\" \
+stroke-width=\"{W_OBJECT}\" />{head}",
+            coord(datum.0),
+            coord(datum.1),
+            coord(label_at.0),
+            coord(label_at.1),
+        ),
+        anchor,
+        text_x,
+    }
 }
 
 /// The `d` of a closed rectangle whose bottom-right corner is cut at

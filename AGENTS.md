@@ -48,6 +48,13 @@ change can silently break.
 - Star history is the core product; repo-health charts are the differentiator.
 - Never add fake-star detection, suspicious-account labels, per-stargazer
   scoring, or name-and-shame features.
+- Maintainers link gitdebt from their own READMEs. Every repository surface
+  (report sections, charts, badges, cards, OG images, Markdown reports,
+  profiles) states facts in a neutral or positive frame: no decline, negative
+  delta, or label such as slowing, dormant or risky. A fact that can only
+  read badly for a repository is left out for it. A signal badge it does not
+  hold serves the metrics badge. `frontend/src/lib/safe-copy.ts` and
+  `backend/src/safe_copy.rs` hold the banned words that tests check.
 - Star history comes from GitHub's own star-history endpoint
   (`GET /repos/{o}/{r}/stargazers/history`, public since September 2026):
   current stargazers counted per calendar day, exact, net of unstars, and

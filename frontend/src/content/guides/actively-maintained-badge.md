@@ -1,7 +1,7 @@
 ---
 title: "How to add an actively maintained badge to your README"
 metaTitle: "Add an actively maintained badge to a README"
-description: "Add a README badge that says actively maintained only while recent commits prove it, check whether your repository earns it, and see what it shows when it does not."
+description: "Add a README badge that says actively maintained only while recent commits prove it, check whether your repository earns it, and see what it shows if not."
 updatedDate: "2026-12-12"
 order: 6
 related:

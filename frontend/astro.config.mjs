@@ -124,9 +124,10 @@ export default defineConfig({
         "worker-src 'self' blob:",
       ],
       // Google's publisher library for the preferred-source button
-      // (`src/lib/preferred-source.ts`), loaded by the page's own script.
+      // (`src/lib/preferred-source.ts`), loaded by the page's own script, and
+      // the Micaforge visit counter in `BaseHead.astro`.
       scriptDirective: {
-        resources: ["'self'", "https://news.google.com"],
+        resources: ["'self'", "https://news.google.com", "https://api.micaforge.com"],
       },
       styleDirective: {
         resources: [

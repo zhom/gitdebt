@@ -22,6 +22,7 @@ import {
 } from "@/components/style-tokens";
 import { publishLiveSubject } from "@/lib/live-subject";
 import { restoreServedTitle } from "@/lib/live-title";
+import { maybeSignedIn } from "@/lib/session-hint";
 import {
   firstStarYear,
   formatCompact,
@@ -351,8 +352,9 @@ export function LiveUserProfile({
   useEffect(() => {
     // Resolve the viewer even on a public `/{login}` page. The route's login
     // still wins as the report target; this identity is used only to reveal
-    // that account's own achievement roadmap.
-    if (!login) return;
+    // that account's own achievement roadmap. A browser that never signed in
+    // has no session to resolve, so it does not ask.
+    if (!login || !maybeSignedIn()) return;
     const controller = new AbortController();
     void fetch(`${apiBase}/api/me`, {
       credentials: "include",

@@ -93,8 +93,6 @@ type Props = {
 
 export type TraceReading = {
   point: TracePoint;
-  /** False when the sheet states its own latest reading. */
-  probing: boolean;
   /** How the reading was reached: the keyboard's are announced. */
   via: "pointer" | "key";
 };
@@ -368,7 +366,6 @@ export function TraceChart({
     const point = parsed[readingIndex ?? parsed.length - 1];
     onReadingRef.current?.({
       point: { date: point.date, value: point.value },
-      probing: readingIndex !== null,
       via: via.current,
     });
   }, [parsed, readingIndex]);

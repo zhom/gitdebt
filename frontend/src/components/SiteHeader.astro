@@ -414,50 +414,15 @@ const NAV_LINK =
 </script>
 
 <script>
+  import { maybeSignedIn, rememberSignIn, watchSignInLinks } from "@/lib/session-hint";
+
   type SessionUser = {
     login?: string;
     name?: string | null;
     avatar_url?: string | null;
   };
 
-  /**
-   * Whether this browser has signed in, as far as the site can tell.
-   *
-   * The session cookie is the API's and is HttpOnly, so the site cannot see
-   * it. Asking `/api/me` on every page made every anonymous visit end in a
-   * 401. So the site remembers a sign-in itself: the hint is set when a
-   * sign-in link is followed, and cleared by a 401 or a sign-out. A browser
-   * that never signed in never asks.
-   */
-  const SESSION_HINT = "gitdebt:signed-in";
-
-  function signedIn(): boolean {
-    try {
-      return localStorage.getItem(SESSION_HINT) === "1";
-    } catch {
-      return false;
-    }
-  }
-
-  function setSignedIn(on: boolean) {
-    try {
-      if (on) localStorage.setItem(SESSION_HINT, "1");
-      else localStorage.removeItem(SESSION_HINT);
-    } catch {
-      // Storage refused: the header simply stays signed out.
-    }
-  }
-
-  document.addEventListener(
-    "click",
-    (event) => {
-      const link = (event.target as Element | null)?.closest?.("a[href]");
-      if (link && /\/auth\/github\/start\b/.test(link.getAttribute("href") ?? "")) {
-        setSignedIn(true);
-      }
-    },
-    true,
-  );
+  watchSignInLinks();
 
   // These mirror the drafting control treatment. They live as strings because
   // this menu is built after a fetch resolves, outside Astro's render.
@@ -514,7 +479,7 @@ const NAV_LINK =
     signOut.type = "button";
     signOut.textContent = "Sign out";
     signOut.addEventListener("click", async () => {
-      setSignedIn(false);
+      rememberSignIn(false);
       try {
         await fetch(`${apiBase}/auth/logout`, {
           method: "POST",
@@ -531,7 +496,7 @@ const NAV_LINK =
     return details;
   }
 
-  for (const root of signedIn()
+  for (const root of maybeSignedIn()
     ? document.querySelectorAll<HTMLElement>("[data-auth-control]")
     : []) {
     const apiBase = root.dataset.apiBase ?? "";
@@ -540,7 +505,7 @@ const NAV_LINK =
       headers: { accept: "application/json" },
     })
       .then(async (response) => {
-        if (response.status === 401) setSignedIn(false);
+        if (response.status === 401) rememberSignIn(false);
         return response.ok ? ((await response.json()) as SessionUser) : null;
       })
       .then((user) => {

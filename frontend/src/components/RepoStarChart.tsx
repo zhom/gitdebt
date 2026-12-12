@@ -131,7 +131,12 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
     if (next.via === "key") setAnnouncement(readingSentence(readingOf(next.point), unit));
   }
 
-  const parts = reading ? readingParts(readingOf(reading.point), unit) : null;
+  // Before the plot reports its first reading (the server render, and the
+  // moment before hydration settles) the line states the latest one, so it
+  // is in the markup from the start and never pushes the plot down.
+  const latest = points.at(-1);
+  const stated = reading?.point ?? (latest ? { date: latest.date, value: latest.stars } : null);
+  const parts = stated ? readingParts(readingOf(stated), unit) : null;
   const readout = read && parts && (
     <div className="mb-3">
       <p

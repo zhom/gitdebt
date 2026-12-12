@@ -136,6 +136,9 @@ async fn main() -> Result<()> {
     // star history, most-viewed first, then keeps the ones nobody is looking
     // at from going stale.
     gitdebt::worker::spawn_star_history_sweep(db.clone(), services.github.clone());
+    // Hacker News stories that linked each repository, for the report's
+    // growth moments. Spends no GitHub budget.
+    gitdebt::moments::spawn(db.clone())?;
     tracing::info!(star_workers = STAR_WORKERS, "star-history pool started");
     // Archive-backed series keep advancing hour by hour until the sweep
     // reaches them. Once none remain the follower tracks nothing and stops

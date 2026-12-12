@@ -27,6 +27,8 @@ pub mod gh_archive;
 pub mod gh_archive_hourly;
 pub mod github;
 pub mod leaderboard;
+pub mod milestone_speed;
+pub mod moments;
 pub mod og;
 pub mod progress;
 pub mod queue;
@@ -38,6 +40,8 @@ pub mod repo_charts;
 pub mod repo_endpoints;
 pub mod repo_history;
 pub mod repo_stats;
+#[cfg(test)]
+mod safe_copy;
 pub mod star_history;
 pub mod star_insights;
 pub mod streak;

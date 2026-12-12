@@ -294,8 +294,8 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
     "### 5. Earned signal badge (optional)\n\n" +
       `Fetch \`${apiBase}/api/repos/${slug}/earned-badges.json\` first. It returns ` +
       "one entry per signal with an `earned` boolean. Publish only the signals " +
-      "where `earned` is `true` — an unearned signal renders greyed out and " +
-      "claims nothing.\n\n" +
+      "where `earned` is `true` — a signal the repository does not hold " +
+      "renders the metrics badge, which would repeat the badge row.\n\n" +
       `Badge URL shape: \`${apiBase}/api/repos/${slug}/badge.svg?signal=SIGNAL&theme=dark\`, ` +
       "where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.",
   );

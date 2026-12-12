@@ -79,9 +79,9 @@ Reading ownership next to the star history means checking two separate sources f
 4. Read the star history as its own chart. A steep curve says nothing about the ownership number, so don't let one soften the other.
 5. Add context you can check: recent release dates, whether the repository has a security policy, how quickly issues get answers, and how hard the dependency would be to replace. Note whether the ownership number moves in the same direction across two windows.
 
-For [the angular/angular report](https://gitdebt.com/angular/angular), read ownership, then contributors and commit trend, and only then scroll to the stars. Write the two readings down as separate lines.
+For [the angular/angular report](https://gitdebt.com/angular/angular), read the top contributors and the commits per month, and only then scroll to the stars. Write the two readings down as separate lines.
 
-[gitdebt's methodology page](https://gitdebt.com/about) says the ownership reading shows how few contributors it takes to write half the commits. It reads author concentration from commit history, so it can't see knowledge that never appears in commits.
+[gitdebt's methodology page](https://gitdebt.com/about) says the top contributors chart shows each author's share of the commits, and how many people write half of them when the work is widely shared. It reads authorship from commit history, so it can't see knowledge that never appears in commits.
 
 [Run a report on a dependency you use](https://gitdebt.com/report) and compare its ownership reading with its star history.
 

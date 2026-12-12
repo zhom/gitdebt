@@ -6,7 +6,7 @@ import { ButtonLink } from "@/components/ButtonLink";
 import { ComparisonSheet } from "@/components/ComparisonSheet";
 import { LandingRepoLookup } from "@/components/LandingRepoLookup";
 import { MomentumBoard } from "@/components/MomentumBoard";
-import { CommitColumns, Measure } from "@/components/RepoHealthScorecard";
+import { CommitColumns } from "@/components/CommitColumns";
 import { StarSheet } from "@/components/StarSheet";
 import { ThemeEmbedPreview } from "@/components/ThemeEmbedPreview";
 import { WarmRepos } from "@/components/WarmRepos";
@@ -194,9 +194,10 @@ const landingWarmRepos = Array.from(
 );
 
 /**
- * The same four readings taken on the hero's repository, so the section shows
- * the measurement instead of only naming it. Absent when the build could not
- * read the health endpoint; the definitions then stand on their own.
+ * The readings that hold for the hero's repository, so the section shows the
+ * measurement instead of only naming it. A reading that would read against
+ * the repository is absent, as is every reading when the build could not read
+ * the health endpoint; the definition then stands on its own.
  */
 const heroReadings =
   heroHealth?.ready === true ? healthReadings(heroHealth) : [];
@@ -207,24 +208,28 @@ const heroBusiestMonth = Math.max(0, ...heroMonths.map((point) => point.value));
 /** The four readings the commit history yields. Real, and named exactly. */
 const readings = [
   {
+    key: "maintenance",
     field: "Maintenance",
     value: "Commit cadence",
-    note: "How regularly work actually lands, not when the last release was tagged.",
+    note: "How regularly work lands, not when the last release was tagged.",
   },
   {
+    key: "ownership",
     field: "Ownership",
-    value: "Author concentration",
-    note: "Whether the work is spread across a team or resting on one person.",
+    value: "Shared authorship",
+    note: "How many people write half the commits.",
   },
   {
+    key: "repair",
     field: "Repair load",
     value: "Fix-labelled share",
-    note: "How much of recent work is fixing rather than building.",
+    note: "The share of file changes that came from fix-labelled commits.",
   },
   {
+    key: "debt",
     field: "Debt markers",
     value: "TODO / FIXME movement",
-    note: "Whether the markers left in the code are being cleared or accumulating.",
+    note: "How the TODO and FIXME markers in the code change over time.",
   },
 ];
 ---
@@ -307,18 +312,17 @@ const readings = [
       </p>
 
       {/* Each cell states what the reading is, then takes it on the hero's
-          repository. The grid rows are shared, so every verdict, every
-          measure and every note lands on one line across the row whatever
-          the copy above it says. */}
+          repository when the reading holds there. The grid rows are shared,
+          so every verdict and every note lands on one line across the row
+          whatever the copy above it says. */}
       <dl
         class="mt-10 grid grid-cols-1 border border-rule-strong bg-paper sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-rule"
-        data-draw
       >
         {
-          readings.map((reading, index) => {
-            const taken = heroReadings[index];
+          readings.map((reading) => {
+            const taken = heroReadings.find((entry) => entry.key === reading.key);
             return (
-              <div class="row-span-7 grid grid-rows-subgrid gap-y-0 p-5">
+              <div class="row-span-6 grid grid-rows-subgrid gap-y-0 p-5">
                 <dt class={FIELD}>{reading.field}</dt>
                 <dd class="mt-2.5 font-draft text-[1.0625rem] text-ink">
                   {reading.value}
@@ -332,14 +336,7 @@ const readings = [
                     <dd class="mt-2 font-draft text-[1.0625rem] leading-tight text-ink">
                       {taken.verdict}
                     </dd>
-                    <dd class="mt-3">
-                      <Measure
-                        ratio={taken.ratio}
-                        warn={taken.tone === "risk"}
-                        delay={180 + index * 110}
-                      />
-                    </dd>
-                    <dd class:list={["mt-2.5", CAPTION]}>{taken.detail}</dd>
+                    <dd class:list={["mt-2", CAPTION]}>{taken.detail}</dd>
                   </>
                 ) : null}
               </div>

@@ -100,9 +100,9 @@ function fitDescription(head: string, tails: string[], limit = 160): string {
 }
 
 const description = fitDescription(`${slug1} vs ${slug2}.`, [
-  "Star growth, forks, dominant language, codebase size, commit cadence, bus factor, and change pressure compared.",
-  "Star growth, language, codebase size, commit cadence, and bus factor compared.",
-  "Star growth, commit cadence, and contributor concentration compared.",
+  "Star growth, forks, dominant language, codebase size, commit cadence, contributors, and fix-labelled work compared.",
+  "Star growth, language, codebase size, commit cadence, and contributors compared.",
+  "Star growth, commit cadence, and contributors compared.",
   "Star growth and repository health compared.",
 ]);
 const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
@@ -230,23 +230,7 @@ if (faqs.length > 0) {
 >
   {/* ── The sheet: two objects on one set of axes ────────────────────────── */}
   <section class="registered border-b border-rule bg-paper">
-    <div class="mx-auto max-w-6xl px-6 pt-8 pb-16">
-      <nav aria-label="Breadcrumb" class="font-mono text-[0.75rem] text-ink-3">
-        <a
-          href="/"
-          class="outline-none transition-colors duration-[--duration-ui] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >gitdebt</a
-        >
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <a
-          href="/compare"
-          class="outline-none transition-colors duration-[--duration-ui] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >vs</a
-        >
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <span class="text-ink">{slug1} · {slug2}</span>
-      </nav>
-
+    <div class="mx-auto max-w-6xl px-6 pt-4 pb-16">
       <div class="min-w-0">
         <LiveVsComparison
           client:load

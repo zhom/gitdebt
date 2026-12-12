@@ -11,9 +11,7 @@ import { SeriesProvenance } from "@/components/SeriesProvenance";
 import { WarmRepos } from "@/components/WarmRepos";
 import {
   BODY,
-  BREADCRUMB,
   CAPTION,
-  CRUMB,
   DATUM,
   FIELD,
   HEADING,
@@ -177,14 +175,8 @@ const suggestionRepos = Array.from(
 >
   {/* ── The sheet: the drawing is the worked example, not a picture of one ── */}
   <section class="registered border-b border-rule bg-paper">
-    <div class="mx-auto w-full min-w-0 max-w-6xl px-6 pt-8 pb-14">
-      <nav aria-label="Breadcrumb" class={BREADCRUMB}>
-        <a href="/" class={CRUMB}>gitdebt</a>
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <span class="text-ink">compare</span>
-      </nav>
-
-      <h1 class:list={["mt-6", TITLE]}>
+    <div class="mx-auto w-full min-w-0 max-w-6xl px-6 pt-14 pb-14">
+      <h1 class={TITLE}>
         Eight star histories, one set of axes
       </h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>

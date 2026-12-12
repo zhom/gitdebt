@@ -37,8 +37,10 @@
 
 - Star history for one repo or up to eight overlaid, with date windows, log
   scale, and CSV/JSON export.
-- Repository-health charts from git history: bug magnets, churn, contributors,
-  commit heatmaps, TODO/FIXME trend, bus factor, language lines.
+- Repository-health charts from git history: fix-labelled changes, churn,
+  contributors, top contributors, commit heatmaps, TODO/FIXME trend, language
+  lines. Every repository surface states facts in a neutral or positive frame,
+  so a maintainer can link it from their own README.
 - Package downloads (npm, crates.io, PyPI, Docker) plotted against stars.
 - Embeddable README assets: SVG and animated GIF charts, cards, and badges.
 - Stores daily star counts, not stargazer profiles. No account scoring or

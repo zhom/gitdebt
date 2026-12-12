@@ -2,7 +2,7 @@
 title: "How to make a GitHub repository ready for contributors"
 metaTitle: "Make a GitHub repository ready for contributors"
 description: "Add the files a first-time contributor looks for, from CONTRIBUTING.md to a security policy, CI and tests, then check the result with GitHub and gitdebt."
-updatedDate: "2026-10-30"
+updatedDate: "2026-12-12"
 order: 7
 related:
   - actively-maintained-badge
@@ -19,11 +19,11 @@ GitHub has a checklist for public repositories. On the repository's main page, c
 gitdebt keeps a stricter checklist with 13 items, read from the files in the repository's default branch. Ask for its verdict:
 
 ```bash
-curl -s "https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?signal=contributor-ready" \
-  | grep -o 'aria-label="contributor ready[^"]*"'
+curl -s https://api.gitdebt.com/api/repos/OWNER/REPO/earned-badges.json \
+  | jq '.[] | select(.id == "contributor-ready")'
 ```
 
-The answer reads like `aria-label="contributor ready: 5/13 project guides, not earned"`. The count is how many of the 13 items gitdebt found. Steps 2 to 6 add the eight items the badge needs.
+The answer reads like `{"id":"contributor-ready","label":"contributor ready","detail":"5/13 project guides","earned":false,"pending":false}`. The count is how many of the 13 items gitdebt found. Steps 2 to 6 add the eight items the badge needs. Until then, the badge URL serves the metrics badge, with stars and forks.
 
 ## 2. Add the four documents
 
@@ -88,7 +88,7 @@ gitdebt counts tests when one of these exists:
 | A `tests/` folder anywhere | `crates/core/tests/smoke.rs` |
 | A file ending in `_test.rs`, `_test.py`, `.test.ts`, `.test.tsx`, `.spec.ts` or `.spec.tsx` | `src/parse.test.ts` |
 
-gitdebt does not count other naming styles today. Go files ending in `_test.go`, JavaScript files ending in `.test.js` and folders named `__tests__` are not detected. If your tests use one of those styles, the badge stays grey on this item even though the tests exist. Say in `CONTRIBUTING.md` how to run them, and do not rename tests only for a badge.
+gitdebt does not count other naming styles today. Go files ending in `_test.go`, JavaScript files ending in `.test.js` and folders named `__tests__` are not detected. If your tests use one of those styles, gitdebt does not count this item even though the tests exist. Say in `CONTRIBUTING.md` how to run them, and do not rename tests only for a badge.
 
 ## 7. Add the optional items
 
@@ -106,7 +106,7 @@ A CLA counts toward the 13 only. Add one if your project needs signed agreements
 
 ## 8. Check the result
 
-Commit the files to the default branch. gitdebt reads the repository again when its last analysis is more than 24 hours old, and a visit to `https://gitdebt.com/OWNER/REPO` asks for that. Then run the command from step 1 again. When all eight required items are present, the label ends in "earned".
+Commit the files to the default branch. gitdebt reads the repository again when its last analysis is more than 24 hours old, and a visit to `https://gitdebt.com/OWNER/REPO` asks for that. Then run the command from step 1 again. When all eight required items are present, `earned` is `true` and the badge URL draws the contributor ready badge.
 
 To show it, paste the badge into the README:
 

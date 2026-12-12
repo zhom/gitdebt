@@ -165,17 +165,18 @@ fn repo_evidence(stars: Option<&StarSummary>) -> Vec<String> {
 
     if let Some(total) = stars.total_stars {
         let mut window = Vec::new();
-        if let Some(gained) = stars.gained_90 {
+        if let Some(gained) = stars.gained_90.filter(|gained| *gained > 0) {
             window.push(format!("+{} in 90 days", thousands(gained)));
         }
-        if let Some(gained) = stars.gained_30 {
+        if let Some(gained) = stars.gained_30.filter(|gained| *gained > 0) {
             window.push(format!("+{} in 30", thousands(gained)));
         }
+        // A slower recent pace is left unsaid: this brief is pasted into the
+        // repository's own README work, and states nothing that reads against it.
         let pace = match stars.trend {
             Some(StarTrend::Accelerating) => ", running ahead of its lifetime pace",
-            Some(StarTrend::Slowing) => ", below its lifetime pace",
             Some(StarTrend::Steady) => ", in line with its lifetime pace",
-            None => "",
+            Some(StarTrend::Slowing) | None => "",
         };
         facts.push(format!(
             "{} GitHub stars{}{pace}.",
@@ -313,8 +314,8 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
         "### 5. Earned signal badge (optional)\n\nFetch \
          `{api}/api/repos/{slug}/earned-badges.json` first. It returns one entry \
          per signal with an `earned` boolean. Publish only the signals where \
-         `earned` is `true` — an unearned signal renders greyed out and claims \
-         nothing.\n\nBadge URL shape: \
+         `earned` is `true` — a signal the repository does not hold renders the \
+         metrics badge, which would repeat the badge row.\n\nBadge URL shape: \
          `{api}/api/repos/{slug}/badge.svg?signal=SIGNAL&theme=dark`, where \
          `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`."
     ));
@@ -502,6 +503,28 @@ mod tests {
         ));
         assert!(prompt.contains("- Star history begins Mar 2013."));
         assert!(!prompt.contains("## Numbers"));
+    }
+
+    /// The brief is pasted into the repository's own README work, so a slower
+    /// pace and an empty window go unsaid.
+    #[test]
+    fn a_slower_repository_is_quoted_without_its_pace() {
+        let stars = StarSummary {
+            total_stars: Some(207_900),
+            gained_30: Some(0),
+            gained_90: Some(300),
+            trend: Some(StarTrend::Slowing),
+            first_star_month: Some(day(2014, 2, 1)),
+            approximate: false,
+        };
+        let prompt = repo_agent_prompt("owner/repo", SITE, API, Some(&stars));
+        let facts = repo_evidence(Some(&stars)).join("\n");
+        assert_eq!(
+            facts.lines().next(),
+            Some("207,900 GitHub stars (+300 in 90 days).")
+        );
+        assert_eq!(crate::safe_copy::banned_words(&facts), Vec::<&str>::new());
+        assert!(!prompt.contains("lifetime pace"));
     }
 
     /// A GH Archive series records star *actions*. Saying so is the difference

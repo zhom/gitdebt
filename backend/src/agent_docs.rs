@@ -463,9 +463,9 @@ Goes in a Project health or Contributing section, where a prospective contributo
 </a>
 ```
 
-### Maintenance pulse
+### Commits per month
 
-Commit volume over time, so a slowdown is visible rather than implied.
+Commits per month across the analyzed history, busiest month marked.
 
 Goes in a Project health or Contributing section, where a prospective contributor is already reading.
 
@@ -493,9 +493,9 @@ Goes in a Project health or Contributing section, where a prospective contributo
 </a>
 ```
 
-### Ownership concentration
+### Top contributors
 
-How few people write half the commits.
+The people who write the most commits, each with their share.
 
 Goes in a Project health or Contributing section, where a prospective contributor is already reading.
 
@@ -503,7 +503,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark" />
-    <img alt="OWNER/REPO bus factor" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light" />
+    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light" />
   </picture>
 </a>
 ```
@@ -555,7 +555,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 ### TODO/FIXME movement
 
-Whether known debt markers are being added or paid down.
+The running count of TODO and FIXME markers across the analyzed commits.
 
 Goes in a Project health or Contributing section, where a prospective contributor is already reading.
 
@@ -685,7 +685,7 @@ One chart, several series, for a comparison table or a docs page.
 | `log=1` | star-history charts | Logarithmic y axis. |
 | `repos=owner/repo,owner/repo` | /api/chart.svg | Overlays several repositories on one chart. |
 | `metrics=stars,forks,downloads` | /badge.svg | Chooses the chips and their order. `downloads` needs a published package. |
-| `signal=active\|community\|momentum\|contributor-ready` | /badge.svg | Renders one evidence-backed claim instead of raw metrics. |
+| `signal=active\|community\|momentum\|contributor-ready` | /badge.svg | Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold. |
 | `hide_border=1, hide_title=1, card_width=N` | /card.svg | Trims the card for tight layouts. |
 
 ## Ready-made agent prompt

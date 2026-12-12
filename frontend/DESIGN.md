@@ -170,10 +170,24 @@ lettered on a short leader. Series are labelled when their pen lands. Pens are
 allocated by the backend's own rule (`lib/pens.ts`), so a series has the same
 ink as in its README overlay and never takes the drafting red.
 
+The race replays on demand. The sheet opens finished; Replay rewinds it to the
+first star and runs it again over 12s at 1× (`lib/replay-clock.ts`): every
+trace drawn to the playhead, a pen on each head, the labels riding the heads
+with their current counts and swapping slots as lines cross
+(`lib/race-labels.ts`), and the crossings and the 100, 1K, 10K and 100K marks
+settling as the playhead passes them. The scrubber stops it on any date. One
+frame loop per sheet (`lib/frame-loop.ts`) writes only path data, transforms,
+opacity and the label figures, reads no layout, and holds still while the
+sheet is off screen or the tab is hidden. Reduced motion keeps the scrubber
+and removes play.
+
 The busiest month of a commit-columns plot is measured on its own column: the
 figure in red at first paint, its leader dropping once the column is drawn.
 
-A new scale, axis or range is a new drawing and is drawn again.
+A new range is a new drawing and is drawn again. On a comparison, a new axis
+(calendar date, or time since each first star) or scale is the same drawing
+carried to new positions: every point travels to its new place over
+`DURATION.morph`, and the lettering of the old axis fades as the new arrives.
 
 The leader follows the pointer as a hand moves a pen (`useLeaderFollow`). Only
 its station along x is sprung; at every frame the terminator is put back on the

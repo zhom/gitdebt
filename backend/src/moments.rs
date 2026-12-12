@@ -63,10 +63,14 @@ struct Hit {
     created_at: DateTime<Utc>,
 }
 
-/// Whether `url` points at `repo` itself (`owner/name`, any case), its
-/// README, a release or any page under it, and not at a repository whose
-/// name only starts the same (`facebook/react` must not match
-/// `facebook/react-native`).
+/// Whether `url` presents `repo` itself (`owner/name`, any case): the
+/// repository's front page, its releases, a branch or folder, or its README.
+///
+/// Stories that link an issue, a pull request, a commit, a discussion or a
+/// security advisory are left out. Those are usually about a problem, and a
+/// maintainer must be able to link a gitdebt report without it surfacing one.
+/// A repository whose name only starts the same never matches
+/// (`facebook/react` is not `facebook/react-native`).
 pub fn links_repo(url: &str, repo: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else {
         return false;
@@ -76,10 +80,18 @@ pub fn links_repo(url: &str, repo: &str) -> bool {
     }
     let path = parsed.path().trim_end_matches('/').to_ascii_lowercase();
     let want = format!("/{}", repo.to_ascii_lowercase());
-    path == want
-        || path
-            .strip_prefix(&want)
-            .is_some_and(|rest| rest.starts_with('/'))
+    let Some(rest) = path.strip_prefix(&want) else {
+        return false;
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    let mut parts = rest.split('/').skip(1);
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some("releases" | "tree"), _, _) => true,
+        (Some("blob"), Some(_), Some(file)) => file.starts_with("readme"),
+        _ => false,
+    }
 }
 
 fn keep(repo: &str, hits: Vec<Hit>) -> Vec<Moment> {
@@ -239,7 +251,11 @@ mod tests {
         assert!(links_repo("https://github.com/facebook/react", repo));
         assert!(links_repo("https://github.com/Facebook/React/", repo));
         assert!(links_repo(
-            "https://github.com/facebook/react/blob/main/CHANGELOG.md",
+            "https://github.com/facebook/react/releases/tag/v19.0.0",
+            repo
+        ));
+        assert!(links_repo(
+            "https://github.com/facebook/react/blob/main/README.md",
             repo
         ));
         assert!(!links_repo(
@@ -248,6 +264,18 @@ mod tests {
         ));
         assert!(!links_repo("https://example.com/facebook/react", repo));
         assert!(!links_repo("not a url", repo));
+        // Problem reports never become a repository's moments.
+        for path in [
+            "issues/13525",
+            "pull/1",
+            "commit/26684cf",
+            "discussions/9",
+            "security/advisories/GHSA-1",
+            "blob/main/CHANGELOG.md",
+        ] {
+            let url = format!("https://github.com/facebook/react/{path}");
+            assert!(!links_repo(&url, repo), "{path}");
+        }
     }
 
     /// Stories are replaced whole and stamp the check in one transaction.
@@ -320,6 +348,7 @@ mod tests {
                 hit("other", "https://github.com/facebook/react-native", 900),
                 hit("big", "https://github.com/facebook/react", 300),
                 hit("bigger", "https://github.com/facebook/react/releases", 700),
+                hit("issue", "https://github.com/facebook/react/issues/1", 999),
             ],
         );
         let ids: Vec<&str> = kept.iter().map(|m| m.external_id.as_str()).collect();

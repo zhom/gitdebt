@@ -510,7 +510,7 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
 
     let file_changes = health.file_changes.max(0);
     rows.push(vec![
-        "Fix-labelled changes".to_string(),
+        "Repair load".to_string(),
         if file_changes == 0 {
             "No file-level changes recorded".to_string()
         } else {
@@ -927,7 +927,7 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 | --- | --- |
 | Maintenance | 143 commits in the last 90 days · last commit 2026-07-28 |
 | Contributors | 45 contributors · 12,744 attributed commits |
-| Fix-labelled changes | 402 of 8,110 file changes came from fix-labelled commits |
+| Repair load | 402 of 8,110 file changes came from fix-labelled commits |
 | Change hotspot | `src/api.rs` · 812 changes · 91 fix-labelled |
 | File freshness | 640 of 1,204 tracked files touched in the last year |
 | Commits read | 12,900 (full commit history) |

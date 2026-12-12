@@ -1,3 +1,7 @@
+// Relative, with its extension: the Node test runner in `scripts/` resolves
+// neither the `@/` alias nor an extensionless specifier.
+import { SHARED_OWNERSHIP_MIN } from "./repo-health.ts";
+
 export type ComparisonPoint = { date: string; stars: number };
 export type ComparisonDay = { date: string; value: number };
 export type ComparisonLanguage = {
@@ -22,6 +26,8 @@ export type ComparisonStats = {
   analysis_scope_commits: number;
   analysis_truncated: boolean;
   bus_factor: number;
+  /** Every non-bot author. Absent from summaries cached before it shipped. */
+  contributors?: number;
   files: ComparisonFile[];
   authors: ComparisonAuthor[];
   commit_days: ComparisonDay[];
@@ -62,6 +68,13 @@ export type ComparisonRepo = {
 /** A figure the live read has not returned yet. */
 export const READING = "Reading…";
 
+/**
+ * A figure left unsaid because it could only read against the repository: a
+ * trailing window with nothing in it. Either repository's maintainer may link
+ * the comparison, so the cell states no zero and takes no part in the lead.
+ */
+export const UNSTATED = "—";
+
 export type ComparisonMetricValue = {
   display: string;
   /** Numeric values let the UI highlight the leader without parsing copy. */
@@ -73,7 +86,9 @@ export type ComparisonMetric = {
   group: "Reach" | "Codebase" | "Maintenance" | "Ownership" | "Change signals";
   label: string;
   description: string;
-  higherIsBetter?: boolean;
+  /** Marks the row's largest figure as its lead. A row where less would
+   *  lead has no lead: marking it would mark the other repository down. */
+  higherIsBetter?: true;
   values: ComparisonMetricValue[];
 };
 
@@ -152,18 +167,6 @@ export function dominantLanguage(
   };
 }
 
-export function contributorConcentration(
-  stats: ComparisonStats,
-): number | null {
-  const total = Math.max(
-    0,
-    stats.attributed_commits ?? stats.analyzed_commits,
-  );
-  if (total === 0 || stats.authors.length === 0) return null;
-  const top = Math.max(0, ...stats.authors.map((author) => author.commits));
-  return Math.min(1, top / total);
-}
-
 export function hotFileFixShare(stats: ComparisonStats): number | null {
   const commits = stats.files.reduce(
     (sum, file) => sum + Math.max(0, file.commits),
@@ -226,9 +229,10 @@ function packageReach(usage: ComparisonUsage | null): {
 }
 
 /** What happened to the markers in the trailing window, stated as a count
- *  of markers added or resolved: never as a signed delta. */
-export function markerMovement(delta: number): string {
-  if (delta > 0) return `${delta.toLocaleString("en")} added in 90d`;
+ *  of markers resolved: never as a signed delta. Markers added are left
+ *  unsaid, because that can only read against the repository. */
+export function markerMovement(delta: number): string | undefined {
+  if (delta > 0) return undefined;
   if (delta < 0) return `${(-delta).toLocaleString("en")} resolved in 90d`;
   return "unchanged in 90d";
 }
@@ -278,9 +282,10 @@ export function buildComparisonMetrics(
       higherIsBetter: true,
       values: repos.map((repo) => {
         const value = starGain(repo.history, 90);
-        return value === null
-          ? { display: "History unavailable", numeric: null }
-          : { display: `+${value.toLocaleString("en")}`, numeric: value };
+        if (value === null) return { display: "History unavailable", numeric: null };
+        return value > 0
+          ? { display: `+${value.toLocaleString("en")}`, numeric: value }
+          : { display: UNSTATED, numeric: null };
       }),
     },
     {
@@ -397,50 +402,40 @@ export function buildComparisonMetrics(
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
           const activity = trailingActivity(stats.commit_days, 90);
-          return {
-            display: activity.commits.toLocaleString("en"),
-            numeric: activity.commits,
-            note: `${activity.activeDays} active days`,
-          };
+          return activity.commits > 0
+            ? {
+                display: activity.commits.toLocaleString("en"),
+                numeric: activity.commits,
+                note: `${activity.activeDays} active days`,
+              }
+            : { display: UNSTATED, numeric: null };
         }),
       ),
     },
     {
       group: "Ownership",
-      label: "Bus factor",
-      description: "Fewest analyzed contributors carrying at least half the commits.",
+      label: "Contributors",
+      description: "Non-bot authors with commits in the analyzed history.",
       higherIsBetter: true,
       values: repos.map((repo) =>
-        statsValue(repo, (stats) => ({
-          display: stats.bus_factor.toLocaleString("en"),
-          numeric: stats.bus_factor,
-          note: stats.analysis_truncated ? "within analyzed scope" : undefined,
-        })),
-      ),
-    },
-    {
-      group: "Ownership",
-      label: "Top contributor concentration",
-      description: "Share of attributed commits carried by the most active contributor.",
-      higherIsBetter: false,
-      values: repos.map((repo) =>
-        statsValue(repo, (stats) => {
-          const share = contributorConcentration(stats);
-          return share === null
-            ? { display: "Not available", numeric: null }
-            : {
-                display: `${Math.round(share * 100)}%`,
-                numeric: share,
-                note: `${stats.authors.length} contributors represented`,
-              };
-        }),
+        statsValue(repo, (stats) =>
+          typeof stats.contributors === "number" && stats.contributors > 0
+            ? {
+                display: compact(stats.contributors),
+                numeric: stats.contributors,
+                note:
+                  stats.bus_factor >= SHARED_OWNERSHIP_MIN
+                    ? `${stats.bus_factor} write half the commits`
+                    : undefined,
+              }
+            : { display: "Not available", numeric: null },
+        ),
       ),
     },
     {
       group: "Change signals",
       label: "Fix-labelled share · frequently changed files",
       description: "Fix-labelled commits divided by commits across the analyzed high-frequency file set.",
-      higherIsBetter: false,
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
           const share = hotFileFixShare(stats);
@@ -457,8 +452,7 @@ export function buildComparisonMetrics(
     {
       group: "Change signals",
       label: "TODO/FIXME markers",
-      description: "Latest marker count, with markers added or resolved over the trailing 90 days.",
-      higherIsBetter: false,
+      description: "Latest marker count, with markers resolved over the trailing 90 days.",
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
           const signal = todoSignal(stats.todo_days);

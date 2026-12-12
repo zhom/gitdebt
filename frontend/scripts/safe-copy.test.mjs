@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { repoAgentPrompt } from "../src/lib/agent-prompt.ts";
+import { buildComparisonMetrics } from "../src/lib/comparison-insights.ts";
 import { profileEmbedAssets, repoEmbedAssets } from "../src/lib/readme-embeds.ts";
 import { healthReadings } from "../src/lib/repo-health.ts";
 import { BANNED_WORDS, bannedWords } from "../src/lib/safe-copy.ts";
@@ -110,4 +111,51 @@ test("a slower star pace leaves the prompt's star facts favourable", () => {
     .find((line) => line.includes("GitHub stars"));
   assert.equal(facts, "- 207,900 GitHub stars (+300 in 90 days).");
   assert.deepEqual(bannedWords(facts), []);
+});
+
+test("no comparison row letters a banned word", () => {
+  for (const health of adverseHealth().slice(0, 40)) {
+    const stats = {
+      ready: true,
+      total_commits: health.total_commits,
+      attributed_commits: health.attributed_commits,
+      analyzed_commits: health.attributed_commits,
+      analysis_scope_commits: health.total_commits,
+      analysis_truncated: health.analysis_truncated,
+      bus_factor: health.bus_factor,
+      contributors: health.contributors,
+      files: [{ path: "a.ts", commits: 10, fix_commits: 9 }],
+      authors: [{ commits: 860 }, { commits: 20 }],
+      commit_days: [{ date: "2026-03-31", value: health.commits_window }],
+      todo_days: [
+        { date: "2026-01-01", value: 10 },
+        { date: "2026-03-31", value: 10 + health.todo_delta_window },
+      ],
+      languages: [],
+    };
+    const metrics = buildComparisonMetrics([
+      {
+        slug: "acme/widget",
+        totalStars: 40,
+        createdAt: null,
+        history: [
+          { date: "2026-01-01", stars: 40 },
+          { date: "2026-03-31", stars: 40 },
+        ],
+        stats,
+        usage: null,
+      },
+    ]);
+    for (const metric of metrics) {
+      const text = [
+        metric.label,
+        metric.description,
+        ...metric.values.flatMap((value) => [value.display, value.note ?? ""]),
+      ].join(" ");
+      assert.deepEqual(bannedWords(text), [], text);
+      for (const value of metric.values) {
+        assert.doesNotMatch(value.note ?? "", /added in 90d/, metric.label);
+      }
+    }
+  }
 });

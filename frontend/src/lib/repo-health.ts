@@ -129,7 +129,7 @@ function repair(health: RepoHealth): HealthReading | null {
   if (share >= 0.2) return null;
   return {
     key: "repair",
-    label: "Fix work",
+    label: "Repair load",
     verdict: share < 0.08 ? "Mostly building" : "Balanced",
     detail: `${percent(share)} of file changes came from fix-labelled commits`,
   };

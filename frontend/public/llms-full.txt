@@ -1,11 +1,11 @@
 # gitdebt agent reference
 
-Gitdebt is an open-source public GitHub repository analytics service. It provides cumulative star history, recent star velocity, contributor avatars, ownership concentration, language activity, commit cadence, high-churn files, bug-magnet files, TODO/FIXME trends, badges, profile summaries, and shareable SVG/PNG/WebP media.
+Gitdebt is an open-source public GitHub repository analytics service. It provides cumulative star history, recent star velocity, star milestones and records, GitHub star rank, star leaderboards, Hacker News moments, contributor avatars, top contributors, language activity, commit cadence, high-churn files, fix-labelled files, TODO/FIXME trends, badges, profile summaries, and shareable SVG/PNG/WebP/GIF media.
 
 ## Data boundary
 
 - Public repositories only. Private repositories are neither analyzed nor included in aggregate statistics.
-- Star timelines contain timestamps and the opaque GH Archive event identifier needed for idempotency. Gitdebt does not collect actors, stargazer profiles, or event payloads.
+- Star timelines are daily star counts from GitHub's own star history. Gitdebt does not collect stargazer identities or profiles.
 - Complete star history and repository-health aggregates are persisted on gitdebt's server and served from Postgres-backed read paths.
 - Cold work is queued. The progress endpoint reports current phase, queue position, elapsed time, and ETA.
 

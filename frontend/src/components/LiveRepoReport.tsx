@@ -129,7 +129,7 @@ function useResolvedTitle(apiBase: string, slug: string | null) {
 
       publishLiveSubject({
         subject: target,
-        description: `Star history and repository health for ${target}: commit cadence, ownership concentration, repair load and debt markers, read from its own commit history.`,
+        description: `Star history and repository health for ${target}: commit cadence, top contributors, fix-labelled changes and debt markers, read from its own commit history.`,
         path: `/${target}`,
         image: `${apiBase}/api/repos/${target}/og.png`,
       });
@@ -196,7 +196,7 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
       <section>
         <h2 className={HEADING}>What deserves attention first</h2>
         <p className={cn(BODY, MEASURE, "mt-3")}>
-          Fix-labelled changes, file change frequency, ownership risk and
+          Fix-labelled changes, file change frequency, top contributors and
           maintenance cadence are the clearest starting points for understanding
           this codebase.
         </p>

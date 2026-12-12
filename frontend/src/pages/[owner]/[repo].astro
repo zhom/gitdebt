@@ -194,7 +194,7 @@ function fitDescription(head: string, tails: string[], limit = 160): string {
 const sourceWord = archiveHistory ? "Public star-activity" : "Star-history";
 const description = data
   ? fitDescription(`${repoSlug}: ${data.total_stars.toLocaleString()} GitHub stars.`, [
-      `${sourceWord} chart plus repo health — fix-labelled changes, file churn, contributor concentration, and commit cadence.`,
+      `${sourceWord} chart plus repo health: fix-labelled changes, file churn, top contributors, and commit cadence.`,
       `${sourceWord} chart plus repo health: fix-labelled changes, file churn, and contributors.`,
       `${sourceWord} chart plus repo-health charts.`,
     ])
@@ -478,7 +478,7 @@ const readmeBlock = provenanceReadmeBlock({
         <a href="/about" class={SECTION_ACTION}>methodology</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        Fix-labelled changes, file change frequency, ownership concentration and
+        Fix-labelled changes, file change frequency, top contributors and
         maintenance cadence, each computed from this repository's analyzed
         commit window. None of them is derived from stars, which is why they are
         allowed to disagree with the curve above.
@@ -522,7 +522,7 @@ const readmeBlock = provenanceReadmeBlock({
         <a href="/badges" class={SECTION_ACTION}>badge studio</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        Maintenance, ownership and star-momentum signals, computed from the same
+        Maintenance, contributor and star-momentum signals, computed from the same
         commit and star history and embeddable as static images.
       </p>
       <div class="mt-6">

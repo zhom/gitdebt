@@ -150,7 +150,8 @@ export function growthTrend(
 
 /** `star_history_insights` from the analyze payload. */
 export type StarHistoryInsights = {
-  milestones?: { stars: number; reached_at: string; days_from_creation: number }[];
+  /** Every round number up to the next unreached one, which has nulls. */
+  milestones?: { stars: number; reached_at: string | null; days_from_creation: number | null }[];
   largest_day?: GainWindow | null;
   largest_week?: GainWindow | null;
   largest_month?: GainWindow | null;
@@ -213,12 +214,13 @@ export function starHighlights(
   window("Best day", insights?.largest_day, "");
   window("Best month", insights?.largest_month, "30 days from ");
 
-  const reached = insights?.milestones?.at(-1);
-  const reachedOn = reached ? formatMonthYear(reached.reached_at) : null;
-  if (reached && reachedOn && reached.days_from_creation >= 0) {
+  const reached = insights?.milestones?.filter((m) => m.reached_at !== null).at(-1);
+  const reachedOn = formatMonthYear(reached?.reached_at);
+  const took = reached?.days_from_creation;
+  if (reached && reachedOn && typeof took === "number" && took >= 0) {
     out.push({
       label: `Reached ${formatCompact(reached.stars)}`,
-      value: duration(reached.days_from_creation),
+      value: duration(took),
       note: `after creation, ${reachedOn}`,
     });
   }

@@ -102,10 +102,12 @@ export function ChartShare({
   }
 
   return (
-    <div role="group" aria-label="Share and download" className="flex flex-wrap items-center gap-x-4">
+    <div role="group" aria-label="Share and download" className="flex flex-wrap items-center gap-x-5">
       <Button variant="link" className={ACTION} onClick={copyLink}>
         <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
       </Button>
+      {/* The downloads wrap as one group, never one format to a line. */}
+      <span className="inline-flex items-center gap-x-3.5">
       <span className={FIELD} aria-hidden="true">
         Download
       </span>
@@ -125,6 +127,7 @@ export function ChartShare({
           {asset.label}
         </Button>
       ))}
+      </span>
     </div>
   );
 }

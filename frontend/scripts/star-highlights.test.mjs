@@ -36,8 +36,17 @@ test("highlights state the best day, best month, latest milestone and next one",
     { label: "Reached 100k", value: "5.3 years", note: "after creation, Sep 2018" },
     { label: "Next 300k", value: "Mar 2029", note: "at the pace of the last 90 days" },
   ]);
-  const early = { milestones: [{ stars: 10000, reached_at: "2014-12-05", days_from_creation: 560 }] };
-  assert.equal(starHighlights(early, [], 12000)[0].value, "560 days");
+  // The payload lists the next unreached milestone with nulls; the latest
+  // reached one is stated.
+  const early = {
+    milestones: [
+      { stars: 10000, reached_at: "2014-12-05", days_from_creation: 560 },
+      { stars: 100000, reached_at: null, days_from_creation: null },
+    ],
+  };
+  assert.deepEqual(starHighlights(early, [], 12000), [
+    { label: "Reached 10k", value: "560 days", note: "after creation, Dec 2014" },
+  ]);
 });
 
 test("nothing that reads as bad news is stated", () => {

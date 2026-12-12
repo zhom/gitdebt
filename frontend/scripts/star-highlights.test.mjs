@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { bannedWords } from "../src/lib/safe-copy.ts";
 import { starHighlights, starMoments } from "../src/lib/star-insights.ts";
+import { starWait } from "../src/lib/star-wait.ts";
 
 /** facebook/react's insights, as the analyze payload carries them. */
 const REACT = {
@@ -65,10 +67,14 @@ test("nothing that reads as bad news is stated", () => {
   };
   assert.deepEqual(starHighlights(quiet), []);
   for (const item of starHighlights(REACT)) {
-    assert.doesNotMatch(
-      `${item.label} ${item.value} ${item.note}`,
-      /slow|declin|drop|down|-\d|behind|below|;/i,
-    );
+    const text = `${item.label} ${item.value} ${item.note}`;
+    assert.deepEqual(bannedWords(text), [], text);
+    assert.doesNotMatch(text, /-\d|behind|below|;/i, text);
+  }
+  // The waiting page holds to the same words in every state it can be in.
+  for (const phase of ["pending", "fetching", "retrying", "failed", "complete", "restricted"]) {
+    const { state, detail } = starWait({ phase, queue_position: 40, eta_seconds: 300 }, 300);
+    assert.deepEqual(bannedWords(`${state} ${detail ?? ""}`), [], phase);
   }
 });
 

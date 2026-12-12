@@ -51,7 +51,7 @@ You show dark and light README images by pasting one `<picture>` block with a da
 
  Keep the `alt` text, and keep the `?ref=readme` link around the image for gitdebt embeds.
 
-3. **Know how the browser chooses.** [MDN's picture element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) says that "The browser will consider each child <source> element and choose the best match among them." The dark `<source>` matches a dark color scheme, and the light one matches a light scheme. If neither matches, the browser uses the `<img>`, so it is required and should point at your default variant.
+3. **Know how the browser chooses.** [MDN's picture element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) says that "The browser will consider each child `<source>` element and choose the best match among them." The dark `<source>` matches a dark color scheme, and the light one matches a light scheme. If neither matches, the browser uses the `<img>`, so it is required and should point at your default variant.
 
 4. **Check both themes.** Open the README while signed out or in a private window, then switch your GitHub appearance setting between light and dark. The dark chart should appear on the dark page and the light chart on the light page, with no white box.
 
@@ -85,7 +85,7 @@ The chart shows star history only and says nothing about commit health.
 
 A README picture element works fully only where the renderer implements `<picture>`; everywhere else, readers see the fallback image.
 
-[MDN's picture element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) says that when no `<source>` matches, or the browser doesn't support the element, "the URL of the <img> element's src attribute is selected." Set the fallback `src` to the variant that suits most viewers, and keep the alt text on that `<img>`.
+[MDN's picture element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) says that when no `<source>` matches, or the browser doesn't support the element, "the URL of the `<img>` element's src attribute is selected." Set the fallback `src` to the variant that suits most viewers, and keep the alt text on that `<img>`.
 
 The older fragment method is tied to GitHub. One [dev.to guide](https://dev.to/srbhr/how-to-display-different-images-for-github-light-mode-and-dark-mode-edg) titles it "The GitHub-Specific URL Fragment". Outside GitHub, the fragment is just the tail of an ordinary image URL.
 
@@ -107,4 +107,4 @@ Once the chart is in place, open your repository's report on [gitdebt](https://g
 
 ## Sources
 
-[How to make your images in Markdown on GitHub adjust for…](https://github.blog/developer-skills/github/how-to-make-your-images-in-markdown-on-github-adjust-for-dark-mode-and-light-mode/) · [Changing README.md image display conditional to GitHub…](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode) · [How to display different images for GitHub light mode and…](https://dev.to/srbhr/how-to-display-different-images-for-github-light-mode-and-dark-mode-edg) · [<picture>: The Picture element - HTML | MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) · [README badges, star-history charts and embeds · gitdebt](https://gitdebt.com/badges) · [gitdebt](https://gitdebt.com/)
+[How to make your images in Markdown on GitHub adjust for…](https://github.blog/developer-skills/github/how-to-make-your-images-in-markdown-on-github-adjust-for-dark-mode-and-light-mode/) · [Changing README.md image display conditional to GitHub…](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode) · [How to display different images for GitHub light mode and…](https://dev.to/srbhr/how-to-display-different-images-for-github-light-mode-and-dark-mode-edg) · [`<picture>`: The Picture element - HTML | MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture) · [README badges, star-history charts and embeds · gitdebt](https://gitdebt.com/badges) · [gitdebt](https://gitdebt.com/)

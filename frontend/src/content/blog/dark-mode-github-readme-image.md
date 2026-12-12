@@ -25,7 +25,7 @@ One snippet fixes it: a dark mode GitHub README image that follows the viewer's 
 
 ## How do you add a dark mode GitHub README image?
 
-You add a dark mode image to a GitHub README by wrapping it in a `<picture>` element that holds a dark `<source>` and a light `<img>`. [Benibix](https://tools.benibix.com/blog/dark-mode-images-github-readme/) puts it this way: "GitHub supports the HTML <picture> element with a prefers-color-scheme media query."
+You add a dark mode image to a GitHub README by wrapping it in a `<picture>` element that holds a dark `<source>` and a light `<img>`. [Benibix](https://tools.benibix.com/blog/dark-mode-images-github-readme/) puts it this way: "GitHub supports the HTML `<picture>` element with a prefers-color-scheme media query."
 
 The `#gh-dark-mode-only` and `#gh-light-mode-only` URL fragments are deprecated, according to the [accepted Stack Overflow answer](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode), which says the fragment method "is deprecated and will be removed".
 

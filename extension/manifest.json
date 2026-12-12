@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "gitdebt — GitHub Star History",
+  "name": "gitdebt: GitHub Star History",
   "short_name": "gitdebt",
-  "version": "0.1.0",
-  "description": "See GitHub star history and code-health charts inline on repository pages. Anonymous, open source, and no login required.",
+  "version": "0.2.0",
+  "description": "Star history, recent star gains and repository health in the sidebar of public GitHub repository pages.",
   "homepage_url": "https://gitdebt.com",
   "minimum_chrome_version": "102",
   "incognito": "not_allowed",
@@ -12,7 +12,10 @@
       "id": "gitdebt@gitdebt.com",
       "strict_min_version": "142.0",
       "data_collection_permissions": {
-        "required": ["browsingActivity", "websiteContent"]
+        "required": [
+          "browsingActivity",
+          "websiteContent"
+        ]
       }
     }
   },
@@ -22,7 +25,15 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "activeTab"],
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
   },
@@ -36,17 +47,18 @@
       "128": "icons/icon-128.png"
     }
   },
-  "web_accessible_resources": [
-    {
-      "resources": ["icons/icon-32.png"],
-      "matches": ["https://github.com/*/*"]
-    }
-  ],
   "content_scripts": [
     {
-      "matches": ["https://github.com/*/*"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "https://github.com/*"
+      ],
+      "js": [
+        "logic.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ]

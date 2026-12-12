@@ -1,18 +1,18 @@
 {
   "name": "gitdebt-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "author": "Internet Technology Services LLC",
   "type": "module",
-  "description": "gitdebt browser extension \u2014 star history & repo-debt analytics on GitHub repo pages. Chrome + Firefox (MV3).",
+  "description": "gitdebt browser extension: star history and repository health on GitHub repository pages. Chrome and Firefox (MV3).",
   "engines": {
     "node": ">=20.15.0"
   },
   "scripts": {
     "lint": "node build.mjs --lint",
-    "start:firefox": "npx --yes web-ext@10 run --source-dir=. --target=firefox-desktop --ignore-files package.json package-lock.json node_modules build.mjs dist README.md PRIVACY.md .gitignore web-ext-artifacts test",
-    "start:chrome": "npx --yes web-ext@10 run --source-dir=. --target=chromium --ignore-files package.json package-lock.json node_modules build.mjs dist README.md PRIVACY.md .gitignore web-ext-artifacts test",
+    "start:firefox": "npx --yes web-ext@10 run --source-dir=. --target=firefox-desktop --ignore-files package.json package-lock.json node_modules build.mjs dist README.md PRIVACY.md .gitignore web-ext-artifacts test store",
+    "start:chrome": "npx --yes web-ext@10 run --source-dir=. --target=chromium --ignore-files package.json package-lock.json node_modules build.mjs dist README.md PRIVACY.md .gitignore web-ext-artifacts test store",
     "package": "npm test && npm run lint && node build.mjs",
     "test": "node --test test/*.test.mjs"
   },

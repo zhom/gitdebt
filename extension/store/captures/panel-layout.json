@@ -1,0 +1,28 @@
+{
+  "width": 272,
+  "height": 337.09375,
+  "plot": {
+    "x": 0,
+    "y": 53,
+    "width": 272,
+    "height": 76.5
+  },
+  "figures": {
+    "x": 0,
+    "y": 141.5,
+    "width": 272,
+    "height": 44
+  },
+  "readings": {
+    "x": 0,
+    "y": 197.5,
+    "width": 272,
+    "height": 93.59375
+  },
+  "actions": {
+    "x": 0,
+    "y": 303.09375,
+    "width": 272,
+    "height": 18
+  }
+}

@@ -40,7 +40,8 @@ const IGNORED = new Set([
   "README.md",
   "PRIVACY.md",
   "web-ext-artifacts",
-  "test"
+  "test",
+  "store"
 ]);
 
 /** The extension's files, as sorted forward-slash paths. Dotfiles and
@@ -57,13 +58,31 @@ function extensionFiles(dir = root, prefix = "") {
   return files.sort();
 }
 
-function stage(files) {
+/**
+ * The manifest one store receives: only the keys its browser reads, so
+ * neither store reports unknown keys. The source manifest carries both
+ * background forms so the unpacked folder runs in either browser.
+ */
+function manifestFor(browser) {
+  const m = structuredClone(manifest);
+  if (browser === "chrome") {
+    delete m.browser_specific_settings;
+    m.background = { service_worker: m.background.service_worker };
+  } else {
+    delete m.minimum_chrome_version;
+    m.background = { scripts: m.background.scripts };
+  }
+  return JSON.stringify(m, null, 2) + "\n";
+}
+
+function stage(files, browser) {
   rmSync(join(dist, ".staging"), { recursive: true, force: true });
   for (const file of files) {
     const target = join(staging, ...file.split("/"));
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(join(root, ...file.split("/")), target);
   }
+  writeFileSync(join(staging, "manifest.json"), manifestFor(browser));
 }
 
 async function lint() {
@@ -156,19 +175,19 @@ function zip(files) {
 }
 
 const files = extensionFiles();
-stage(files);
 
 if (process.argv.includes("--lint")) {
+  stage(files, "firefox");
   const clean = await lint();
   rmSync(join(dist, ".staging"), { recursive: true, force: true });
   process.exit(clean ? 0 : 1);
 }
 
 console.log(`Building gitdebt extension v${manifest.version}`);
-const archive = zip(files);
 for (const browser of ["chrome", "firefox"]) {
+  stage(files, browser);
   const destination = join(dist, `gitdebt-${browser}-${manifest.version}.zip`);
-  writeFileSync(destination, archive);
+  writeFileSync(destination, zip(files));
   console.log(destination);
 }
 rmSync(join(dist, ".staging"), { recursive: true, force: true });

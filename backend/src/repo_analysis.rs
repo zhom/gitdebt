@@ -1381,7 +1381,7 @@ async fn process(job: &AnalysisJob, ctx: &AnalysisCtx, beat: &Heartbeat) -> Resu
     // and renamed repositories all become the same non-readable tombstone.
     let cache = crate::cache::Cache::new(ctx.db.clone());
     if !cache
-        .repo_metadata_fresh_within(repo, chrono::Duration::hours(1))
+        .repo_metadata_fresh_within(repo, crate::analyzer::METADATA_VIEW_TTL)
         .await?
     {
         let (owner, name) = repo
@@ -1964,7 +1964,11 @@ async fn enrich_author_batch(
                 let path = path.to_path_buf();
                 async move {
                     let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() || !github.has_budget().await {
+                    if remaining.is_zero()
+                        || !github
+                            .has_spare_budget(crate::worker::COLD_RESERVE_SHARE)
+                            .await
+                    {
                         return;
                     }
                     // Per-author timeout as well as the pass deadline: a

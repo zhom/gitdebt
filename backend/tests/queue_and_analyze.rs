@@ -142,8 +142,12 @@ async fn queue_dedup_and_claim() {
     let b = format!("{prefix}b");
 
     // Enqueue `a` twice — dedup keeps it a single row.
-    queue::enqueue(&db, &a, 0).await.unwrap();
-    queue::enqueue(&db, &a, 0).await.unwrap();
+    queue::enqueue(&db, &a, 0, queue::Demand::Live)
+        .await
+        .unwrap();
+    queue::enqueue(&db, &a, 0, queue::Demand::Live)
+        .await
+        .unwrap();
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM star_fetch_queue WHERE repo = $1")
         .bind(&a)
         .fetch_one(&db.pool)
@@ -153,8 +157,10 @@ async fn queue_dedup_and_claim() {
     assert!(queue::is_active(&db, &a).await.unwrap());
 
     // Priority ordering: `b` enqueued later but hotter → claimed first.
-    queue::enqueue(&db, &b, 100).await.unwrap();
-    let first = queue::claim_one(&db, "w0").await.unwrap().unwrap();
+    queue::enqueue(&db, &b, 100, queue::Demand::Live)
+        .await
+        .unwrap();
+    let first = queue::claim_one(&db, "w0", false).await.unwrap().unwrap();
     assert_eq!(first.repo, b, "higher priority claimed first");
     assert!(!first.partial);
     assert_eq!(first.next_page, 1);
@@ -162,7 +168,7 @@ async fn queue_dedup_and_claim() {
     // A successful capped chunk resumes at its persisted cursor without
     // consuming the transient-failure attempt budget.
     queue::requeue_partial(&db, &b, 401).await.unwrap();
-    let resumed = queue::claim_one(&db, "w2").await.unwrap().unwrap();
+    let resumed = queue::claim_one(&db, "w2", false).await.unwrap().unwrap();
     assert_eq!(resumed.repo, b);
     assert!(resumed.partial);
     assert_eq!(resumed.next_page, 401);
@@ -175,7 +181,7 @@ async fn queue_dedup_and_claim() {
     queue::complete(&db, &b).await.unwrap();
 
     // The remaining claim goes to `a`.
-    let second = queue::claim_one(&db, "w1").await.unwrap().unwrap();
+    let second = queue::claim_one(&db, "w1", false).await.unwrap().unwrap();
     assert_eq!(second.repo, a);
 
     // Fresh claims survive a rolling replica startup; an expired lease is
@@ -252,7 +258,9 @@ async fn catalog_bootstrap_enqueues_every_history_but_a_fresh_github_one() {
             .unwrap(),
         4
     );
-    queue::enqueue(&db, &fresh, 100).await.unwrap();
+    queue::enqueue(&db, &fresh, 100, queue::Demand::Live)
+        .await
+        .unwrap();
     let queued: Vec<String> =
         sqlx::query_scalar("SELECT repo FROM star_fetch_queue WHERE repo LIKE $1 ORDER BY repo")
             .bind(format!("{prefix}%"))
@@ -274,7 +282,9 @@ async fn transient_star_failures_stay_retryable_with_a_durable_delay() {
     cleanup(&db, prefix).await;
     let repo = format!("{prefix}repo");
 
-    queue::enqueue(&db, &repo, 0).await.unwrap();
+    queue::enqueue(&db, &repo, 0, queue::Demand::Live)
+        .await
+        .unwrap();
     queue::fail(&db, &repo, "temporary provider failure")
         .await
         .unwrap();
@@ -316,8 +326,12 @@ async fn archive_batch_claim_collects_jobs_across_repository_creation_dates() {
     .unwrap();
     // Use a test-local high priority and an exact limit so concurrent queue
     // tests cannot have their cold jobs swept into this global batch claim.
-    queue::enqueue(&db, &old, 10_000).await.unwrap();
-    queue::enqueue(&db, &new, 10_000).await.unwrap();
+    queue::enqueue(&db, &old, 10_000, queue::Demand::Live)
+        .await
+        .unwrap();
+    queue::enqueue(&db, &new, 10_000, queue::Demand::Live)
+        .await
+        .unwrap();
 
     let claimed = queue::claim_many(&db, "archive-test", 2).await.unwrap();
     let claimed_repos = claimed

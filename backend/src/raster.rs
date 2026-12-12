@@ -21,36 +21,32 @@
 //!      WebP goes through the `image` crate's lossless encoder; lossy
 //!      would blur text on the chart axes.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::LazyLock;
 
 use anyhow::{Context, Result, anyhow};
 use resvg::tiny_skia;
-use resvg::usvg::{self, fontdb};
+use resvg::usvg::{self, FontdbResolver, fontdb};
 
 /// Inter Regular ships as a bundled OFL font so deployments don't have
 /// to mount a fonts volume. ~400 KB compressed into the binary; the
 /// alternative is "render with empty glyph boxes" which is worse.
 const INTER_REGULAR: &[u8] = include_bytes!("../assets/Inter-Regular.ttf");
 
-/// Lazy global fontdb. Loading is one-time and the resulting `Arc<...>`
-/// is what `usvg::Options::fontdb` wants anyway.
-fn font_db() -> Arc<fontdb::Database> {
-    static FONTDB: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
-    FONTDB
-        .get_or_init(|| {
-            let mut db = fontdb::Database::new();
-            db.load_font_data(INTER_REGULAR.to_vec());
-            // Map our SVG's font-family stack (`ui-sans-serif,
-            // system-ui, sans-serif`) onto the bundled Inter so glyphs
-            // resolve. usvg honors `serif/sans-serif/cursive/fantasy/
-            // monospace` family hints via the default-family setters.
-            db.set_sans_serif_family("Inter");
-            db.set_serif_family("Inter");
-            db.set_monospace_family("Inter");
-            Arc::new(db)
-        })
-        .clone()
-}
+/// Global font resolver. The fontdb loads once, when text first needs a font.
+static FONTS: LazyLock<FontdbResolver> = LazyLock::new(|| {
+    FontdbResolver::new(|| {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(INTER_REGULAR.to_vec());
+        // Map our SVG's font-family stack (`ui-sans-serif,
+        // system-ui, sans-serif`) onto the bundled Inter so glyphs
+        // resolve. usvg honors `serif/sans-serif/cursive/fantasy/
+        // monospace` family hints via the default-family setters.
+        db.set_sans_serif_family("Inter");
+        db.set_serif_family("Inter");
+        db.set_monospace_family("Inter");
+        db
+    })
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RasterFormat {
@@ -99,11 +95,12 @@ fn render_pixmap(svg: &str, scale: f32) -> Result<tiny_skia::Pixmap> {
     // warning per frame. They are only relevant to live SVG playback, so
     // remove them from the private raster input after SMIL is frozen.
     let frozen = strip_reduced_motion_media(&frozen);
-    let opts = usvg::Options {
-        fontdb: font_db(),
+    let resolvers = usvg::Resolvers {
+        font: &*FONTS,
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(&frozen, &opts).context("parse svg")?;
+    let tree = usvg::Tree::from_str(&frozen, &usvg::Options::default(), &resolvers)
+        .context("parse svg")?;
     let size = tree.size();
     let scaled_w = (size.width() * scale).ceil().max(1.0) as u32;
     let scaled_h = (size.height() * scale).ceil().max(1.0) as u32;

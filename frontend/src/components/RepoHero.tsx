@@ -72,20 +72,28 @@ const nf = new Intl.NumberFormat("en-US");
  */
 function figures(data: AnalyzeResponse | null): { label: string; value: ReactNode }[] {
   if (!data) return [];
-  const stars = { label: "Stars", value: <CountingFigure value={data.total_stars} /> };
+  // Zero is what the payload says before GitHub's metadata is read, and on a
+  // repository nobody has starred yet: neither is a figure worth stating.
+  const stars =
+    data.total_stars > 0
+      ? [{ label: "Stars", value: <CountingFigure value={data.total_stars} /> }]
+      : [];
   const history = data.history;
   if (history.length < 2) {
     const created = formatMonthYear(data.created_at);
-    return created ? [stars, { label: "Created", value: created }] : [stars];
+    return created ? [...stars, { label: "Created", value: created }] : stars;
   }
   const gained30 = gainedInTrailingDays(history, 30);
   const gained90 = gainedInTrailingDays(history, 90);
   const pace = lifetimePacePerDay(history);
+  // A window with nothing gained is left out rather than stated as +0: the
+  // page is linked from the repository's own README and states no figure
+  // that reads against it.
   return [
-    stars,
-    ...(gained30 !== null ? [{ label: "Last 30 days", value: `+${nf.format(gained30)}` }] : []),
-    ...(gained90 !== null ? [{ label: "Last 90 days", value: `+${nf.format(gained90)}` }] : []),
-    ...(pace !== null
+    ...stars,
+    ...(gained30 ? [{ label: "Last 30 days", value: `+${nf.format(gained30)}` }] : []),
+    ...(gained90 ? [{ label: "Last 90 days", value: `+${nf.format(gained90)}` }] : []),
+    ...(pace
       ? [
           {
             label: isArchiveHistory(data) ? "Actions / day" : "Per day",

@@ -145,3 +145,97 @@ export function growthTrend(
   if (recentPace < lifetime * 0.75) return "slowing";
   return "steady";
 }
+
+/* ── Highlights ─────────────────────────────────────────────────────────── */
+
+/** `star_history_insights` from the analyze payload. */
+export type StarHistoryInsights = {
+  milestones?: { stars: number; reached_at: string; days_from_creation: number }[];
+  largest_day?: GainWindow | null;
+  largest_week?: GainWindow | null;
+  largest_month?: GainWindow | null;
+};
+
+type GainWindow = { stars_gained: number; from: string; to: string; window_days: number };
+
+export type StarHighlight = { label: string; value: string; note: string };
+
+const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
+
+function shortDay(date: string): string | null {
+  const t = Date.parse(date.length === 10 ? `${date}T00:00:00Z` : date);
+  if (Number.isNaN(t)) return null;
+  return new Date(t).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** "560 days", "5.3 years": how long a milestone took, as a person says it. */
+function duration(days: number): string {
+  if (days < 730) return `${thousands(Math.max(1, days))} day${days === 1 ? "" : "s"}`;
+  return `${(days / 365.25).toFixed(1)} years`;
+}
+
+/** The next round figure: 40K after 36,632, 300K after 252,548. */
+export function nextMilestone(total: number): number {
+  const step = 10 ** Math.floor(Math.log10(Math.max(10, total)));
+  return (Math.floor(total / step) + 1) * step;
+}
+
+/** A projection further out than this is not a highlight, so it is not stated. */
+const HORIZON_DAYS = 5 * 365;
+
+/**
+ * The few facts worth a glance beside the chart, each one in a positive or
+ * neutral frame: the best day and month, the latest round number reached and
+ * how long it took, and the next one when the current pace reaches it soon.
+ *
+ * A figure that could only read as bad news for the repository is left out,
+ * never softened: no slowdown, no decline, no projection years away. The
+ * page is linked from the repository's own README, and a stat that reads
+ * against it there is a stat the owner cannot safely link to.
+ */
+export function starHighlights(
+  insights: StarHistoryInsights | null | undefined,
+  history: HistoryPoint[],
+  total: number,
+): StarHighlight[] {
+  const out: StarHighlight[] = [];
+  const window = (label: string, gain: GainWindow | null | undefined, prefix: string) => {
+    const day = gain ? shortDay(gain.from) : null;
+    if (gain && day && gain.stars_gained > 0) {
+      out.push({ label, value: `+${thousands(gain.stars_gained)}`, note: `${prefix}${day}` });
+    }
+  };
+  window("Best day", insights?.largest_day, "");
+  window("Best month", insights?.largest_month, "30 days from ");
+
+  const reached = insights?.milestones?.at(-1);
+  const reachedOn = reached ? formatMonthYear(reached.reached_at) : null;
+  if (reached && reachedOn && reached.days_from_creation >= 0) {
+    out.push({
+      label: `Reached ${formatCompact(reached.stars)}`,
+      value: duration(reached.days_from_creation),
+      note: `after creation, ${reachedOn}`,
+    });
+  }
+
+  const last = history[history.length - 1];
+  const recent = gainedInTrailingDays(history, 90);
+  if (last && recent !== null && recent > 0 && total > 0) {
+    const next = nextMilestone(total);
+    const days = (next - total) / (recent / 90);
+    const when = formatMonthYear(new Date(ts(last.date) + days * DAY_MS).toISOString());
+    if (days <= HORIZON_DAYS && when) {
+      out.push({
+        label: `Next ${formatCompact(next)}`,
+        value: when,
+        note: "at the pace of the last 90 days",
+      });
+    }
+  }
+  return out;
+}

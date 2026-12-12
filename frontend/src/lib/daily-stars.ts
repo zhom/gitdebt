@@ -44,7 +44,8 @@ export type Reading = {
   /** `YYYY-MM-DD` */
   date: string;
   total: number;
-  /** Stars gained that day, or null when only the thinned series is loaded. */
+  /** Stars gained that day; null when only the thinned series is loaded,
+   *  or when the day is not one to state. */
   gained: number | null;
   /** The day a rebased total counts from, or null for the running total. */
   since: string | null;

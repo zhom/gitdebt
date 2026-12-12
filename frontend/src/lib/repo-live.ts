@@ -8,6 +8,7 @@
  * declared here once, with the payloads they carry.
  */
 
+import type { StarHistoryInsights } from "./star-insights.ts";
 import type { StarWork } from "./star-wait.ts";
 
 export type StarPoint = { date: string; stars: number };
@@ -55,6 +56,8 @@ export type AnalyzeResponse = {
   history_unavailable?: boolean;
   backfilling?: boolean;
   not_found?: boolean;
+  /** Milestones and best windows, read from the full daily series. */
+  star_history_insights?: StarHistoryInsights | null;
   history: StarPoint[];
 };
 

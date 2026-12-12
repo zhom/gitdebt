@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ChartFrame } from "@/components/ChartFrame";
 import { EmbedSnippet } from "@/components/EmbedSnippet";
+import { PANEL } from "@/components/style-tokens";
 import { TraceChart, type TracePoint, type TraceReading } from "@/components/TraceChart";
 import {
   FULL_VIEW,
@@ -17,6 +18,7 @@ import {
 import { MEDIA_RENDER_REVISION } from "@/lib/media";
 import type { StarPoint } from "@/lib/repo-live";
 import { useRenderedTheme } from "@/lib/rendered-theme";
+import { cn } from "@/lib/utils";
 
 /**
  * One star series, on a sheet with its controls.
@@ -108,9 +110,11 @@ export function ChartViewer({
     }
   }, [view, syncUrl, synced]);
 
-  function change(next: ChartView) {
+  /** Every control writes through an updater: a preset sets both ends in one
+   *  click, and each end must see the other's new value. */
+  function change(update: (current: ChartView) => ChartView) {
     setTouched(true);
-    setView(next);
+    setView(update);
   }
 
   const latest = points[points.length - 1]?.date.slice(0, 10);
@@ -126,22 +130,28 @@ export function ChartViewer({
     ["theme", theme],
   ]);
 
+  // While a placeholder holds the chart's place there is nothing to set a
+  // range on, so the sheet carries the placeholder and no controls.
+  if (trace.length < 2 && placeholder) {
+    return <figure className={cn(PANEL, "min-w-0 max-w-full")}>{placeholder}</figure>;
+  }
+
   return (
     <ChartFrame
       title={caption}
       axis={view.axis}
-      onAxisChange={(axis) => change({ ...view, axis })}
+      onAxisChange={(axis) => change((current) => ({ ...current, axis }))}
       logScale={view.log}
-      onLogScaleChange={(log) => change({ ...view, log })}
+      onLogScaleChange={(log) => change((current) => ({ ...current, log }))}
       from={view.from}
       to={view.to}
-      onFromChange={(from) => change(withRange(view, from, view.to))}
-      onToChange={(to) => change(withRange(view, view.from, to))}
-      onReset={() => change(withRange(view, "", ""))}
+      onFromChange={(from) => change((current) => withRange(current, from, current.to))}
+      onToChange={(to) => change((current) => withRange(current, current.from, to))}
+      onReset={() => change((current) => withRange(current, "", ""))}
       inverted={false}
       latest={latest}
       rebase={view.rebase}
-      onRebaseChange={(rebase) => change({ ...view, rebase })}
+      onRebaseChange={(rebase) => change((current) => ({ ...current, rebase }))}
       embed={
         embedLink && label ? (
           <EmbedSnippet
@@ -174,22 +184,20 @@ export function ChartViewer({
           onReading={onReading}
           onSelectRange={(from, to) => {
             const [first, last] = [dayOf(from), dayOf(to)];
-            if (first !== last) change(withRange(view, first, last));
+            if (first !== last) change((current) => withRange(current, first, last));
           }}
           label={alt}
         />
       ) : (
-        (placeholder ?? (
-          <img
-            src={imageSrc}
-            alt={alt}
-            loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : "auto"}
-            decoding="async"
-            className="block w-full select-none"
-            draggable={false}
-          />
-        ))
+        <img
+          src={imageSrc}
+          alt={alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
+          className="block w-full select-none"
+          draggable={false}
+        />
       )}
       {footer}
     </ChartFrame>

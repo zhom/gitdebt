@@ -428,13 +428,16 @@ export function TraceChart({
 
   const { max, d, length, easing, first, last, span } = geometry;
   const isProbing = probing;
-  const selection =
-    drag && Math.abs(drag.x1 - drag.x0) >= 1
-      ? {
-          a: Math.min(drag.x0, drag.x1),
-          b: Math.max(drag.x0, drag.x1),
-        }
-      : null;
+  const selection = (() => {
+    if (!drag || Math.abs(drag.x1 - drag.x0) < 1) return null;
+    const a = Math.min(drag.x0, drag.x1);
+    const b = Math.max(drag.x0, drag.x1);
+    const label = spanLabel(timeAt(a), timeAt(b));
+    // Half the lettered width plus a clearance, never wider than the span.
+    const half = Math.min((b - a) / 2, (label.length * 12 * 0.62) / 2 + 6);
+    const mid = (a + b) / 2;
+    return { a, b, label, gapA: mid - half, gapB: mid + half };
+  })();
   const keyboard = interactive && snap;
   /** A new scale, axis or range is a new drawing, so the pen draws it. */
   const drawing = `${axis}:${logScale}:${first.at}:${last.at}`;
@@ -643,12 +646,9 @@ export function TraceChart({
           <g aria-hidden="true" pointerEvents="none" stroke="var(--ink-2)" strokeWidth="1">
             <line x1={selection.a} y1={PAD_T} x2={selection.a} y2={baselineY} />
             <line x1={selection.b} y1={PAD_T} x2={selection.b} y2={baselineY} />
-            <line
-              x1={selection.a}
-              y1={PAD_T + 12}
-              x2={selection.b}
-              y2={PAD_T + 12}
-            />
+            {/* The dimension line is cut where its value is lettered. */}
+            <line x1={selection.a} y1={PAD_T + 12} x2={selection.gapA} y2={PAD_T + 12} />
+            <line x1={selection.gapB} y1={PAD_T + 12} x2={selection.b} y2={PAD_T + 12} />
             <path
               d={`M${selection.a} ${PAD_T + 12} l5 -3.2 l0 6.4 z`}
               fill="var(--ink-2)"
@@ -670,14 +670,7 @@ export function TraceChart({
               fill="var(--ink-2)"
               stroke="none"
             >
-              <tspan
-                stroke="var(--paper)"
-                strokeWidth="6"
-                paintOrder="stroke"
-                strokeLinejoin="round"
-              >
-                {spanLabel(timeAt(selection.a), timeAt(selection.b))}
-              </tspan>
+              {selection.label}
             </text>
           </g>
         )}

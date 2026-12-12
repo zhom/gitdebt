@@ -134,10 +134,12 @@ export default defineConfig({
           { resource: "'unsafe-inline'", kind: "attribute" },
         ],
         // The one `<style>` Google's preferred-source library injects. A new
-        // library version that changes it is blocked again, not loosened.
+        // library version that changes it is blocked again, not loosened:
+        // re-hash the element it injects and replace this value (last done
+        // December 2026).
         hashes: [
           {
-            hash: "sha256-GQqnzKT9w4tArvOPYMM0nzZITOXER32bX5Du8FZRAqg=",
+            hash: "sha256-osjlH7/NDSv2ib+CuSEqCPxvyu9xbogdOyU6ec01KRs=",
             kind: "element",
           },
         ],

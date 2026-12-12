@@ -165,14 +165,15 @@ const firstStarMonth = hasHistory ? formatMonthYear(history[0].date) : null;
 // about how this series was read. Never a count and never a share.
 const freshness = historyFreshness(data);
 
+// The page is linked from the repository's own README, so it states no figure
+// and no verdict that reads against the repository: a slower recent pace, a
+// quiet month and a +0 are left out, never softened.
 const trendNote =
   trend === "accelerating"
     ? `The last 90 days run ahead of this repository's lifetime average.`
-    : trend === "slowing"
-      ? `The last 90 days run behind its lifetime average, which is ordinary for a mature project.`
-      : trend === "steady"
-        ? `The last 90 days run in line with its lifetime average.`
-        : null;
+    : trend === "steady"
+      ? `The last 90 days run in line with its lifetime average.`
+      : null;
 
 const title = `${repoSlug} — star history & stats · gitdebt`;
 
@@ -226,15 +227,13 @@ if (data && hasHistory) {
         : ""
     }.${archiveHistory ? ` The chart itself is rebuilt from historical star data, which records star actions and not unstars, so it reads as an attention signal rather than a net star count.` : ""}`,
   });
-  if (gained90 !== null) {
+  if (gained90 !== null && gained90 > 0) {
     const paceNote =
       trend === "accelerating"
         ? ` That's faster than its lifetime average ${archiveHistory ? "activity" : "growth"} pace.`
-        : trend === "slowing"
-          ? ` That's below its lifetime average ${archiveHistory ? "activity" : "growth"} pace, which is common for mature projects.`
-          : trend === "steady"
-            ? ` That's in line with its lifetime average ${archiveHistory ? "activity" : "growth"} pace.`
-            : "";
+        : trend === "steady"
+          ? ` That's in line with its lifetime average ${archiveHistory ? "activity" : "growth"} pace.`
+          : "";
     faqs.push({
       q: archiveHistory
         ? `What does recent star activity look like for ${repo}?`
@@ -248,16 +247,12 @@ if (data && hasHistory) {
           } — figures are approximate for older repos, whose star history is downsampled.${paceNote}`,
     });
   }
-  if (gained30 !== null) {
+  if (gained30 !== null && gained30 > 0) {
     faqs.push({
       q: `Is ${repo} still active?`,
       a: archiveHistory
-        ? gained30 > 0
-          ? `Public archive data shows about ${gained30.toLocaleString()} star actions for ${repoSlug} in the latest 30 days of coverage. For repository activity, use the commit heatmap, commit trend, and contributor charts on this page.`
-          : `Public archive data shows no star actions for ${repoSlug} in the latest 30 days of coverage. That does not describe maintenance activity; use the commit heatmap and commit trend charts on this page.`
-        : gained30 > 0
-          ? `${repoSlug} is still attracting attention — about ${gained30.toLocaleString()} new GitHub stars in the most recent 30 days of its history. For commit-level signals, see the commit activity heatmap, commit trend, and contributors charts on this page.`
-          : `${repoSlug} added no new stars in the most recent 30 days of its cached history. Star momentum isn't the whole picture — check the commit activity heatmap and commit trend charts on this page for maintenance signals.`,
+        ? `Public archive data shows about ${gained30.toLocaleString()} star actions for ${repoSlug} in the latest 30 days of coverage. For repository activity, use the commit heatmap, commit trend, and contributor charts on this page.`
+        : `${repoSlug} is still attracting attention: about ${gained30.toLocaleString()} new GitHub stars in the most recent 30 days of its history. For commit-level signals, see the commit activity heatmap, commit trend, and contributors charts on this page.`,
     });
   }
   if (createdFull || firstStarMonth) {

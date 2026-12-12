@@ -137,20 +137,20 @@ function repoEvidence(input: RepoPromptInput): string[] {
 
   if (stars?.totalStars !== null && stars?.totalStars !== undefined) {
     const window: string[] = [];
-    if (stars.gained90 !== null) {
+    if (stars.gained90) {
       window.push(`+${thousands(stars.gained90)} in 90 days`);
     }
-    if (stars.gained30 !== null) {
+    if (stars.gained30) {
       window.push(`+${thousands(stars.gained30)} in 30`);
     }
+    // A slower recent pace is left unsaid: this brief is pasted into the
+    // repository's own README work, and states nothing that reads against it.
     const pace =
       stars.trend === "accelerating"
         ? ", running ahead of its lifetime pace"
-        : stars.trend === "slowing"
-          ? ", below its lifetime pace"
-          : stars.trend === "steady"
-            ? ", in line with its lifetime pace"
-            : "";
+        : stars.trend === "steady"
+          ? ", in line with its lifetime pace"
+          : "";
     facts.push(
       `${thousands(stars.totalStars)} GitHub stars${
         window.length > 0 ? ` (${window.join(", ")})` : ""

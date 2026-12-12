@@ -4,6 +4,7 @@ import { ChartShare } from "@/components/ChartShare";
 import { ChartViewer } from "@/components/ChartViewer";
 import { CompareField } from "@/components/CompareField";
 import { SeriesProvenance } from "@/components/SeriesProvenance";
+import { StarHighlights } from "@/components/StarHighlights";
 import { StarWait } from "@/components/StarWait";
 import type { TracePoint, TraceReading } from "@/components/TraceChart";
 import { FULL_VIEW, type ChartView } from "@/lib/chart-range";
@@ -24,6 +25,7 @@ import {
   type AnalyzeResponse,
   type StarPoint,
 } from "@/lib/repo-live";
+import { starHighlights } from "@/lib/star-insights";
 import type { StarWork } from "@/lib/star-wait";
 
 /**
@@ -99,16 +101,29 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
   const archive = isArchiveHistory(data);
   const unit = archive ? "star actions" : "stars";
 
-  /** A point on the trace as a reading: a starred day missing from the export gained nothing. */
+  /**
+   * A point on the trace as a reading. A starred day missing from the export
+   * gained nothing; a day that lost more stars than it gained states no gain
+   * at all, because a negative figure is never put on a repository's page.
+   */
   function readingOf(point: TracePoint): Reading {
     const day = point.date.slice(0, 10);
+    const gained = gains ? (gains.get(day) ?? 0) : null;
     return {
       date: day,
       total: point.value,
-      gained: gains ? (gains.get(day) ?? 0) : null,
+      gained: gained !== null && gained >= 0 ? gained : null,
       since: view.rebase ? view.from : null,
     };
   }
+
+  const highlights = useMemo(
+    () =>
+      read && data
+        ? starHighlights(data.star_history_insights, data.history, data.total_stars)
+        : [],
+    [data, read],
+  );
 
   function onReading(next: TraceReading) {
     setReading(next);
@@ -170,9 +185,16 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
         }
       />
       {read && (
-        <div className="mt-5">
-          <CompareField repo={repo} />
-        </div>
+        <>
+          {highlights.length > 0 && (
+            <div className="mt-6">
+              <StarHighlights items={highlights} />
+            </div>
+          )}
+          <div className="mt-6">
+            <CompareField repo={repo} />
+          </div>
+        </>
       )}
     </div>
   );

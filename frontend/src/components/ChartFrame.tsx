@@ -401,8 +401,10 @@ export function ChartFrame({
       onReset();
       return;
     }
-    onFromChange(monthsBefore(end, months));
+    // The open end first: a window still closed on an earlier day would
+    // otherwise read as reversed for the moment the new start arrives.
     onToChange("");
+    onFromChange(monthsBefore(end, months));
   }
 
   return (

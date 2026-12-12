@@ -91,7 +91,7 @@ const NAV_LINK =
       </div>
       <div data-auth-slot>
         <div data-auth-control data-api-base={apiBase}>
-          <GitHubLoginButton client:load href={loginHref} />
+          <GitHubLoginButton href={loginHref} />
         </div>
       </div>
 
@@ -420,6 +420,45 @@ const NAV_LINK =
     avatar_url?: string | null;
   };
 
+  /**
+   * Whether this browser has signed in, as far as the site can tell.
+   *
+   * The session cookie is the API's and is HttpOnly, so the site cannot see
+   * it. Asking `/api/me` on every page made every anonymous visit end in a
+   * 401. So the site remembers a sign-in itself: the hint is set when a
+   * sign-in link is followed, and cleared by a 401 or a sign-out. A browser
+   * that never signed in never asks.
+   */
+  const SESSION_HINT = "gitdebt:signed-in";
+
+  function signedIn(): boolean {
+    try {
+      return localStorage.getItem(SESSION_HINT) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function setSignedIn(on: boolean) {
+    try {
+      if (on) localStorage.setItem(SESSION_HINT, "1");
+      else localStorage.removeItem(SESSION_HINT);
+    } catch {
+      // Storage refused: the header simply stays signed out.
+    }
+  }
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (link && /\/auth\/github\/start\b/.test(link.getAttribute("href") ?? "")) {
+        setSignedIn(true);
+      }
+    },
+    true,
+  );
+
   // These mirror the drafting control treatment. They live as strings because
   // this menu is built after a fetch resolves, outside Astro's render.
   const ACCOUNT_TRIGGER =
@@ -475,6 +514,7 @@ const NAV_LINK =
     signOut.type = "button";
     signOut.textContent = "Sign out";
     signOut.addEventListener("click", async () => {
+      setSignedIn(false);
       try {
         await fetch(`${apiBase}/auth/logout`, {
           method: "POST",
@@ -491,17 +531,18 @@ const NAV_LINK =
     return details;
   }
 
-  for (const root of document.querySelectorAll<HTMLElement>("[data-auth-control]")) {
+  for (const root of signedIn()
+    ? document.querySelectorAll<HTMLElement>("[data-auth-control]")
+    : []) {
     const apiBase = root.dataset.apiBase ?? "";
-    const controller = new AbortController();
     fetch(`${apiBase}/api/me`, {
       credentials: "include",
       headers: { accept: "application/json" },
-      signal: controller.signal,
     })
-      .then(async (response) =>
-        response.ok ? ((await response.json()) as SessionUser) : null,
-      )
+      .then(async (response) => {
+        if (response.status === 401) setSignedIn(false);
+        return response.ok ? ((await response.json()) as SessionUser) : null;
+      })
       .then((user) => {
         if (user?.login) root.replaceChildren(accountMenu(user, apiBase));
       })

@@ -539,8 +539,13 @@ async fn build_from_repos(
             _ => {
                 if enqueue && enqueued < star_enqueue_limit {
                     if user_id.is_some() {
-                        if let Err(error) =
-                            crate::queue::enqueue(db, slug, repo_analysis::WARM_PRIORITY).await
+                        if let Err(error) = crate::queue::enqueue(
+                            db,
+                            slug,
+                            repo_analysis::WARM_PRIORITY,
+                            crate::queue::Demand::Live,
+                        )
+                        .await
                         {
                             tracing::warn!(repo = %slug, %error, "interactive star enqueue failed");
                         }

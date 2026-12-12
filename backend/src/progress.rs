@@ -20,7 +20,7 @@ use axum::{
         sse::{Event, KeepAlive, Sse},
     },
 };
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use futures::stream;
 use serde::Serialize;
 use sqlx::Row;
@@ -175,7 +175,9 @@ struct RawProgress {
     star_priority: i64,
     star_position: Option<i64>,
     star_next_attempt_at: Option<DateTime<Utc>>,
-    archive_cursor: Option<NaiveDate>,
+    /// Star-history reads finished per minute across the fleet, measured over
+    /// the last ten minutes. `None` when nothing finished in that window.
+    star_reads_per_minute: Option<f64>,
     analysis_status: Option<String>,
     analysis_attempts: i32,
     analysis_phase: Option<String>,
@@ -267,38 +269,20 @@ impl ProgressSnapshot {
         let next_page = star_phase
             .active()
             .then(|| raw.star_next_page.unwrap_or(1).clamp(1, u32::MAX as i64) as u32);
-        let (mut star_processed, star_total, mut star_percent) =
-            archive_month_progress(raw.archive_cursor);
-        // The final archive window ends at yesterday rather than at a month
-        // boundary, so its cursor remains inside the current month. Once the
-        // cache completeness flag is committed, the terminal snapshot must
-        // still say 100% instead of leaving the UI at 99% forever.
-        if star_phase == ProgressPhase::Complete && raw.stars_complete {
-            star_processed = star_total;
-            star_percent = Some(100);
-        }
-        let provider_quota = raw.star_last_error.as_deref().is_some_and(|error| {
-            error
-                .to_ascii_lowercase()
-                .contains("free query bytes scanned")
-        });
-        let star_eta = if !star_phase.active() {
-            None
-        } else if provider_quota {
-            raw.star_next_attempt_at
-                .map(|retry| (retry - Utc::now()).num_seconds().max(0) as u64)
-        } else {
-            // Project-owned partitioned indexes complete a monthly window in
-            // roughly 1.5 seconds in production. Direct public-corpus scans
-            // remain deliberately conservative because their latency and
-            // bytes scanned are substantially less predictable.
-            let indexed_source = std::env::var("GH_ARCHIVE_SOURCE_TABLE")
-                .ok()
-                .is_some_and(|value| !value.trim().is_empty());
-            star_total
-                .zip(star_processed)
-                .map(|(total, done)| archive_eta_seconds(total, done, indexed_source))
-                .filter(|seconds| *seconds > 0)
+        // A history read is one to a few dozen requests: it has no progress
+        // worth a bar, only done or not done.
+        let star_percent =
+            (star_phase == ProgressPhase::Complete && raw.stars_complete).then_some(100);
+        let star_retry_at = raw
+            .star_next_attempt_at
+            .filter(|retry| star_phase.active() && *retry > Utc::now());
+        let star_eta = match star_phase {
+            ProgressPhase::Pending | ProgressPhase::Retrying => star_wait_seconds(
+                raw.star_position,
+                raw.star_reads_per_minute,
+                star_retry_at.map(|retry| (retry - Utc::now()).num_seconds().max(0) as u64),
+            ),
+            _ => None,
         };
 
         let analysis_detail = match raw.analysis_phase.as_deref() {
@@ -390,15 +374,15 @@ impl ProgressSnapshot {
                 next_page,
                 detail: None,
                 queue_position: bounded_position(raw.star_position),
-                processed_units: star_processed,
-                total_units: star_total,
+                processed_units: None,
+                total_units: None,
                 percent: star_percent,
                 elapsed_seconds: None,
                 eta_seconds: star_eta,
-                retry_at: provider_quota.then_some(raw.star_next_attempt_at).flatten(),
+                retry_at: star_retry_at,
                 priority: (raw.star_priority >= crate::repo_analysis::INTERACTIVE_PRIORITY)
                     .then_some("interactive"),
-                blocked_reason: provider_quota.then_some("provider_quota"),
+                blocked_reason: None,
             },
             analysis: WorkProgress {
                 phase: analysis_phase,
@@ -473,28 +457,55 @@ fn configured_analysis_workers() -> usize {
     crate::repo_analysis::configured_analysis_workers()
 }
 
-fn archive_month_progress(cursor: Option<NaiveDate>) -> (Option<u64>, Option<u64>, Option<u8>) {
-    let start_index = 2011_i64 * 12 + 1; // February 2011, zero-based month index.
-    let today = Utc::now().date_naive();
-    let end_index = i64::from(today.year()) * 12 + i64::from(today.month0());
-    let total = end_index.saturating_sub(start_index).saturating_add(1) as u64;
-    let done = cursor
-        .map(|date| {
-            let index = i64::from(date.year()) * 12 + i64::from(date.month0());
-            index.saturating_sub(start_index).clamp(0, total as i64) as u64
-        })
-        .unwrap_or(0);
-    let percent = (total > 0).then_some(((done as f64 / total as f64) * 100.0).round() as u8);
-    (Some(done), Some(total), percent)
+/// Seconds until a queued star-history read is likely done.
+///
+/// Measured, never assumed: the jobs ahead of this one divided by the rate
+/// the fleet finished reads at over the last ten minutes, plus one job's
+/// share for its own read, plus any backoff it still owes. With no reads
+/// finished recently there is no rate to divide by, and the honest answer is
+/// no estimate.
+fn star_wait_seconds(
+    position: Option<i64>,
+    reads_per_minute: Option<f64>,
+    backoff_seconds: Option<u64>,
+) -> Option<u64> {
+    let rate = reads_per_minute.filter(|rate| rate.is_finite() && *rate > 0.0)?;
+    let jobs = position.unwrap_or(1).max(1) as f64;
+    let queue = (jobs * 60.0 / rate).ceil() as u64;
+    Some(queue.saturating_add(backoff_seconds.unwrap_or(0)))
 }
 
-fn archive_eta_seconds(total: u64, done: u64, indexed_source: bool) -> u64 {
-    let remaining = total.saturating_sub(done);
-    if indexed_source {
-        remaining.saturating_mul(3).div_ceil(2)
-    } else {
-        remaining.saturating_mul(45)
+/// How long the fleet's star-history read rate is reused before it is
+/// measured again.
+const STAR_RATE_TTL: Duration = Duration::from_secs(30);
+
+/// Star-history reads finished per minute over the last ten minutes, cached
+/// per process like [`fleet_analysis_median_ms`], so a poll stays a handful
+/// of primary-key lookups.
+async fn star_reads_per_minute(state: &ApiState) -> Option<f64> {
+    /// When the rate was measured, and the rate.
+    type Measured = Option<(Instant, Option<f64>)>;
+    static CACHED: OnceLock<Mutex<Measured>> = OnceLock::new();
+    let cell = CACHED.get_or_init(|| Mutex::new(None));
+    let now = Instant::now();
+    if let Some((measured_at, value)) =
+        *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        && now.duration_since(measured_at) < STAR_RATE_TTL
+    {
+        return value;
     }
+    let finished: Option<i64> = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM repos \
+         WHERE stargazers_fetched_at > NOW() - INTERVAL '10 minutes'",
+    )
+    .fetch_one(&state.analyzer.cache.db().pool)
+    .await
+    .ok();
+    let value = finished
+        .filter(|count| *count > 0)
+        .map(|count| count as f64 / 10.0);
+    *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((now, value));
+    value
 }
 
 /// Rank among the analysis jobs a claimer could take right now.
@@ -531,24 +542,18 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
     // never copied into the public payload. The queue-position subqueries
     // mirror what the claimers actually take, including `next_attempt_at`:
     // counting rows parked in exponential backoff (up to half an hour out)
-    // as "ahead of you" inflates every reported wait.
+    // as "ahead of you" inflates every reported wait. The star position is
+    // built from the claim key itself (`queue::position_sql`).
     let sql = format!(
         "SELECT \
             COALESCE(r.missing, FALSE) AS missing, \
             COALESCE(r.history_complete, FALSE) AS stars_complete, \
-            r.archive_cursor, \
             stars.status AS star_status, stars.partial AS star_partial, \
             stars.next_page AS star_next_page, stars.last_error AS star_last_error, \
             COALESCE(stars.attempts, 0) AS star_attempts, \
             COALESCE(stars.priority, 0) AS star_priority, \
             stars.next_attempt_at AS star_next_attempt_at, \
-            CASE WHEN stars.status = 'pending' THEN ( \
-                SELECT COUNT(*)::BIGINT + 1 FROM star_fetch_queue ahead \
-                WHERE ahead.status = 'pending' \
-                  AND ahead.next_attempt_at <= NOW() \
-                  AND (ahead.priority > stars.priority OR \
-                       (ahead.priority = stars.priority AND ahead.enqueued_at < stars.enqueued_at)) \
-            ) END AS star_position, \
+            CASE WHEN stars.status = 'pending' THEN {star_position} END AS star_position, \
             analysis.status AS analysis_status, \
             COALESCE(analysis.attempts, 0) AS analysis_attempts, \
             analysis.phase AS analysis_phase, \
@@ -567,13 +572,20 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
          LEFT JOIN repos r ON r.repo = requested.repo \
          LEFT JOIN star_fetch_queue stars ON stars.repo = requested.repo \
          LEFT JOIN repo_analysis_queue analysis ON analysis.repo = requested.repo \
-         LEFT JOIN repo_history history ON history.repo = requested.repo"
+         LEFT JOIN repo_history history ON history.repo = requested.repo",
+        star_position = queue::position_sql(),
     );
+    // A poll is a person still waiting: keep the job they watch at the front
+    // of the claim order. Best effort; a failed touch only costs priority.
+    if let Err(error) = queue::touch_wanted(state.analyzer.cache.db(), repo).await {
+        tracing::debug!(%repo, %error, "star queue demand touch failed");
+    }
     let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(repo)
         .fetch_one(&state.analyzer.cache.db().pool)
         .await?;
     let analysis_median_ms = fleet_analysis_median_ms(state).await;
+    let star_reads_per_minute = star_reads_per_minute(state).await;
     Ok(ProgressSnapshot::from_raw(
         repo.to_string(),
         RawProgress {
@@ -589,7 +601,7 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
             star_priority: row.try_get("star_priority")?,
             star_position: row.try_get("star_position")?,
             star_next_attempt_at: row.try_get("star_next_attempt_at")?,
-            archive_cursor: row.try_get("archive_cursor")?,
+            star_reads_per_minute,
             analysis_status: row.try_get("analysis_status")?,
             analysis_attempts: row.try_get("analysis_attempts")?,
             analysis_phase: row.try_get("analysis_phase")?,
@@ -1077,12 +1089,10 @@ mod tests {
     fn either_independent_pipeline_can_complete_the_stream() {
         let stars = snapshot(RawProgress {
             stars_complete: true,
-            archive_cursor: Some(Utc::now().date_naive()),
             ..RawProgress::default()
         });
         assert_eq!(stars.phase, ProgressPhase::Complete);
         assert!(stars.terminal);
-        assert_eq!(stars.stars.processed_units, stars.stars.total_units);
         assert_eq!(stars.stars.percent, Some(100));
         assert_eq!(stars.stars.eta_seconds, None);
 
@@ -1095,10 +1105,28 @@ mod tests {
     }
 
     #[test]
-    fn indexed_archive_eta_uses_observed_partition_rate() {
-        assert_eq!(archive_eta_seconds(186, 58, true), 192);
-        assert_eq!(archive_eta_seconds(186, 58, false), 5_760);
-        assert_eq!(archive_eta_seconds(186, 186, true), 0);
+    fn star_wait_is_measured_or_absent() {
+        // Third in line while the fleet finishes 30 reads a minute: 6 seconds.
+        assert_eq!(star_wait_seconds(Some(3), Some(30.0), None), Some(6));
+        // Backoff still owed is added on top.
+        assert_eq!(star_wait_seconds(Some(1), Some(60.0), Some(20)), Some(21));
+        // Nothing finished recently: no rate, no estimate.
+        assert_eq!(star_wait_seconds(Some(3), None, None), None);
+        assert_eq!(star_wait_seconds(Some(3), Some(0.0), None), None);
+    }
+
+    #[test]
+    fn queued_star_read_reports_its_measured_wait() {
+        let value = snapshot(RawProgress {
+            star_status: Some("pending".into()),
+            star_position: Some(2),
+            star_reads_per_minute: Some(12.0),
+            ..RawProgress::default()
+        });
+        assert_eq!(value.stars.phase, ProgressPhase::Pending);
+        assert_eq!(value.stars.queue_position, Some(2));
+        assert_eq!(value.stars.eta_seconds, Some(10));
+        assert_eq!(value.stars.percent, None);
     }
 
     #[test]

@@ -1381,7 +1381,7 @@ async fn process(job: &AnalysisJob, ctx: &AnalysisCtx, beat: &Heartbeat) -> Resu
     // and renamed repositories all become the same non-readable tombstone.
     let cache = crate::cache::Cache::new(ctx.db.clone());
     if !cache
-        .repo_metadata_fresh_within(repo, chrono::Duration::hours(1))
+        .repo_metadata_fresh_within(repo, crate::analyzer::METADATA_VIEW_TTL)
         .await?
     {
         let (owner, name) = repo

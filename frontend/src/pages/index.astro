@@ -37,6 +37,7 @@ import {
   stateLabel,
 } from "@/lib/history-freshness";
 import { repoEmbedAssets } from "@/lib/readme-embeds";
+import { EXTENSION_STORES } from "@/lib/extension-links";
 import { ORGANIZATION_SAME_AS, organizationId } from "@/lib/organization";
 import { staticApiBase } from "@/lib/static-api-base";
 
@@ -411,7 +412,7 @@ const readings = [
   </section>
 
   {/* ── README embeds ────────────────────────────────────────────────────── */}
-  <section id="share" class="scroll-mt-24 bg-paper">
+  <section id="share" class="scroll-mt-24 border-b border-rule bg-paper">
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
         <h2 class={HEADING}>README charts, ready to paste</h2>
@@ -426,6 +427,41 @@ const readings = [
       <div class="mt-8">
         <ThemeEmbedPreview client:idle />
       </div>
+    </div>
+  </section>
+
+  {/* ── Browser extension ────────────────────────────────────────────────── */}
+  <section id="extension" class="scroll-mt-24 bg-table">
+    <div class="mx-auto grid max-w-6xl items-center gap-10 px-6 py-16 md:grid-cols-[1fr_auto]">
+      <div>
+        <h2 class={HEADING}>Star history on GitHub itself</h2>
+        <p class:list={["mt-3", BODY, MEASURE]}>
+          The gitdebt extension adds one section under About on a public
+          repository's front page: the whole star history, the stars of the
+          last 7 and 30 days, and a link to the full report. It needs no
+          account and uses GitHub's own colors.
+        </p>
+        <ul role="list" class="mt-6 flex flex-wrap gap-3">
+          {
+            EXTENSION_STORES.map((store) => (
+              <li>
+                <ButtonLink href={store.url} variant="quiet">
+                  Add to {store.name}
+                </ButtonLink>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <img
+        src="/extension-panel.png"
+        width="272"
+        height="338"
+        loading="lazy"
+        decoding="async"
+        alt="The gitdebt section in the GitHub sidebar of facebook/react: a star history sparkline, the stars of the last 7 and 30 days, and links to the full report and to compare."
+        class="border border-rule"
+      />
     </div>
   </section>
 

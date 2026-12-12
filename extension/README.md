@@ -3,6 +3,11 @@
 A Manifest V3 extension for Chrome and Firefox that adds a gitdebt section to
 the sidebar of public GitHub repository pages.
 
+## Install
+
+- [Chrome Web Store](https://chromewebstore.google.com/detail/gitdebt-github-star-history/amklcgeemgpjacfhdhcekhnekmlhjibl)
+- [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/gitdebt-github-star-history/)
+
 ## Behavior
 
 - On a public repository's front page, adds one section under About: a

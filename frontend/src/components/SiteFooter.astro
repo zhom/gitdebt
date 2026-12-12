@@ -45,6 +45,7 @@ const legal = [
   { label: "Terms", href: "/terms" },
 ];
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { EXTENSION_STORES } from "@/lib/extension-links";
 ---
 
 <footer class="mt-24 bg-table">
@@ -121,6 +122,21 @@ import { CONTACT_EMAIL } from "@/lib/contact";
               class="underline decoration-rule-strong underline-offset-[3px] outline-none transition-colors duration-[--duration-ui] hover:text-signal hover:decoration-signal focus-visible:outline-2 focus-visible:outline-signal"
               >{CONTACT_EMAIL}</a
             >
+          </dd>
+          <dt class="text-ink-3">Extension</dt>
+          <dd class="text-ink-2">
+            {
+              EXTENSION_STORES.map((store, index) => (
+                <>
+                  {index > 0 && ", "}
+                  <a
+                    href={store.url}
+                    class="underline decoration-rule-strong underline-offset-[3px] outline-none transition-colors duration-[--duration-ui] hover:text-signal hover:decoration-signal focus-visible:outline-2 focus-visible:outline-signal"
+                    >{store.name}</a
+                  >
+                </>
+              ))
+            }
           </dd>
           <dt class="text-ink-3">Licence</dt>
           <dd class="text-ink-2">

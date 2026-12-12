@@ -1,7 +1,11 @@
-export const EXTENSION_CHROME_URL: string =
-  import.meta.env.PUBLIC_EXTENSION_CHROME_URL ??
-  "https://chromewebstore.google.com/search/gitdebt";
-
-export const EXTENSION_FIREFOX_URL: string =
-  import.meta.env.PUBLIC_EXTENSION_FIREFOX_URL ??
-  "https://addons.mozilla.org/en-US/firefox/search/?q=gitdebt";
+/** The browser extension's store listings, in the order the site shows them. */
+export const EXTENSION_STORES = [
+  {
+    name: "Chrome",
+    url: "https://chromewebstore.google.com/detail/gitdebt-github-star-history/amklcgeemgpjacfhdhcekhnekmlhjibl",
+  },
+  {
+    name: "Firefox",
+    url: "https://addons.mozilla.org/firefox/addon/gitdebt-github-star-history/",
+  },
+] as const;

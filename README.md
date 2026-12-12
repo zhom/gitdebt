@@ -113,7 +113,7 @@ Replace `chart.svg` with another image:
 
 On the front page of a public GitHub repository, the extension adds a Star history section under About. It shows a sparkline of all the stars, the stars of the last 7 and 30 days, and links to the full report. It adds nothing to other GitHub pages, needs no account and uses GitHub's own light, dark and high-contrast colors.
 
-Install it from the [Chrome Web Store](CHROME_STORE_URL), [Firefox Add-ons](FIREFOX_STORE_URL) or [Microsoft Edge Add-ons](EDGE_STORE_URL). The [source](extension/) and the [privacy disclosure](extension/PRIVACY.md) are in this repository.
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/gitdebt-github-star-history/amklcgeemgpjacfhdhcekhnekmlhjibl) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/gitdebt-github-star-history/). The [source](extension/) and the [privacy disclosure](extension/PRIVACY.md) are in this repository.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="extension/store/captures/panel-dark.png">

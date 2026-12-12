@@ -1,7 +1,16 @@
 # Store listing
 
-Text and answers for the Chrome Web Store and addons.mozilla.org (AMO). Each
-answer matches the code in this folder; change both together.
+Text and answers for the Chrome Web Store, addons.mozilla.org (AMO) and
+Microsoft Edge Add-ons. Each answer matches the code in this folder. Change
+both together.
+
+## Listings
+
+| Store | Item | Account |
+| --- | --- | --- |
+| Chrome Web Store | `amklcgeemgpjacfhdhcekhnekmlhjibl` | publisher donutbrowser@gmail.com |
+| AMO | `gitdebt-github-star-history` (`gitdebt@gitdebt.com`) | contact@gitdebt.com |
+| Edge Add-ons | not yet listed | Partner Center publisher "gitdebt" |
 
 ## Package
 
@@ -9,6 +18,7 @@ answer matches the code in this folder; change both together.
 | --- | --- | --- |
 | Chrome Web Store | `dist/gitdebt-chrome-<version>.zip` | `media/screenshot-*.png` (1280x800), `media/promo-small-440x280.png`, `media/marquee-1400x560.png`, `media/icon-128.png` |
 | AMO | `dist/gitdebt-firefox-<version>.zip` | `media/screenshot-*.png` (1280x800) |
+| Edge Add-ons | `dist/gitdebt-chrome-<version>.zip` | as Chrome |
 
 Rebuild the media with `node store/capture.mjs` and `node store/render.mjs`.
 

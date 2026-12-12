@@ -51,7 +51,7 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="OWNER/REPO stars and forks" src="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>
@@ -174,7 +174,7 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>
@@ -298,7 +298,7 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>
@@ -421,7 +421,7 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>

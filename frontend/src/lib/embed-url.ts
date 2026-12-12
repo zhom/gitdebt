@@ -25,6 +25,15 @@ export function withFormat(path: string, format: AssetFormat): string {
   return base.replace(/\.svg$/, `.${format}`) + query;
 }
 
+/**
+ * A URL as a `srcset` value. GitHub splits a README's `srcset` at each comma,
+ * so `metrics=stars,forks` would reach the reader as `metrics=stars` without
+ * the rest of the query. The API decodes `%2C` back to a comma.
+ */
+export function srcsetUrl(url: string): string {
+  return url.replaceAll(",", "%2C");
+}
+
 /** Set each `key=value` on the URL's query, replacing any value it had. */
 export function appendParams(url: string, params: string[]): string {
   if (params.length === 0) return url;

@@ -18,6 +18,8 @@
  * extensionless specifier.
  */
 
+import { srcsetUrl } from "./embed-url.ts";
+
 /** Every raster/vector encoding an asset route can answer with. */
 export type EmbedFormat = "svg" | "png" | "webp" | "gif";
 
@@ -423,7 +425,7 @@ export function pictureEmbed(
   return [
     `<a href="${link}">`,
     "  <picture>",
-    `    <source media="(prefers-color-scheme: dark)" srcset="${assetUrl(apiBase, asset, { theme: "dark" })}" />`,
+    `    <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(assetUrl(apiBase, asset, { theme: "dark" }))}" />`,
     `    <img alt="${asset.alt}" src="${assetUrl(apiBase, asset, { theme: "light" })}" />`,
     "  </picture>",
     "</a>",

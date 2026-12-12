@@ -8,6 +8,7 @@ import { POPOVER, Segmented, Switch } from "@/components/ui/controls";
 import { Leader } from "@/components/ui/marks";
 import {
   appendParams,
+  srcsetUrl,
   stateParams,
   withFormat,
   type AssetFormat,
@@ -214,7 +215,7 @@ export function EmbedSnippet({
 
   const picture = `<a href="${page}">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="${darkUrl}" />
+    <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(darkUrl)}" />
     <img alt="${alt}" src="${lightUrl}" />
   </picture>
 </a>`;

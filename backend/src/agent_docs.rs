@@ -104,7 +104,7 @@ pub fn render_home(site: &str, api: &str) -> String {
         document_header("gitdebt", &format!("{site}/")),
         "> Star history and repository-health analytics for public GitHub repositories."
             .to_string(),
-        "Gitdebt shows star history, growth, contributors, ownership risk, \
+        "Gitdebt shows star history, growth, contributors, ownership, \
          language activity, file change frequency, fix-labelled changes, \
          maintenance cadence, and README-ready media. Private repositories are \
          never analyzed or counted."
@@ -267,7 +267,7 @@ Canonical HTML: https://gitdebt.com/
 
 > Star history and repository-health analytics for public GitHub repositories.
 
-Gitdebt shows star history, growth, contributors, ownership risk, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media. Private repositories are never analyzed or counted.
+Gitdebt shows star history, growth, contributors, ownership, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media. Private repositories are never analyzed or counted.
 
 The homepage carries a live health scorecard: four readings taken from a repository's own commit history — maintenance (commits in the trailing 90 days against the 90 before), ownership (how many contributors write half the commits), repair load (the fix-labelled share of file changes), and debt markers (TODO/FIXME movement).
 
@@ -360,7 +360,7 @@ Goes in the badge row directly under the project title, alongside CI and license
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="OWNER/REPO stars and forks" src="https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>
@@ -755,12 +755,14 @@ The `/badges` page and every repository report carry an *Ask an agent* button th
                 "{} lost its placement",
                 asset.id
             );
-            let theme = if asset.themed { Some("dark") } else { None };
-            assert!(
-                rendered.contains(&asset_url(API, &asset, theme, None)),
-                "{} lost its URL",
-                asset.id
-            );
+            // A themed asset's dark URL is a `srcset`, where commas are encoded.
+            let url = match asset.themed {
+                true => {
+                    crate::agent_embeds::srcset_url(&asset_url(API, &asset, Some("dark"), None))
+                }
+                false => asset_url(API, &asset, None, None),
+            };
+            assert!(rendered.contains(&url), "{} lost its URL", asset.id);
             // Attribution rides the link, never the image URL.
             assert!(!asset.path.contains("ref=readme"));
         }

@@ -654,7 +654,7 @@ fn picture_embed(view: &ReportView, embed: &Embed, link: &str) -> String {
         "  <picture>".to_string(),
         format!(
             "    <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\" />",
-            url("dark")
+            crate::agent_embeds::srcset_url(&url("dark"))
         ),
         format!(
             "    <img alt=\"{} {}\" src=\"{}\" />",
@@ -752,7 +752,7 @@ Stars and forks in one compact chip. Goes in the badge row directly under the pr
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>
@@ -944,7 +944,7 @@ Stars and forks in one compact chip. Goes in the badge row directly under the pr
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=dark" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
     <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
   </picture>
 </a>

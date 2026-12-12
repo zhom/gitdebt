@@ -47,6 +47,7 @@ import {
 } from "@/components/style-tokens";
 import { Button } from "@/components/ui/button";
 import { CONTROL, Checkbox, Segmented, Switch } from "@/components/ui/controls";
+import { srcsetUrl } from "@/lib/embed-url";
 import { MEDIA_RENDER_REVISION } from "@/lib/media";
 import { setLiveSubject } from "@/lib/live-title";
 import {
@@ -179,7 +180,7 @@ export function BadgeStudio({
     theme === "auto"
       ? `<a href="${linkHref}">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="${url("dark", false)}" />
+    <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(url("dark", false))}" />
     <img alt="${alt}" src="${url("light", false)}" />
   </picture>
 </a>`

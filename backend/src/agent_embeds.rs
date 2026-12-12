@@ -432,6 +432,13 @@ pub fn markdown_embed(api: &str, asset: &EmbedAsset, link: &str, theme: &str) ->
     )
 }
 
+/// A URL as a `srcset` value. GitHub splits a README's `srcset` at each comma,
+/// so `metrics=stars,forks` would reach the reader as `metrics=stars` without
+/// the rest of the query. The API decodes `%2C` back to a comma.
+pub(crate) fn srcset_url(url: &str) -> String {
+    url.replace(',', "%2C")
+}
+
 /// The theme-aware form. GitHub renders README images against the reader's OS
 /// preference rather than the page, and an SVG cannot answer that itself
 /// because its colors are baked, so both variants ship and `<picture>` chooses.
@@ -441,7 +448,7 @@ pub fn picture_embed(api: &str, asset: &EmbedAsset, link: &str) -> String {
         "  <picture>".to_string(),
         format!(
             "    <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\" />",
-            asset_url(api, asset, Some("dark"), None)
+            srcset_url(&asset_url(api, asset, Some("dark"), None))
         ),
         format!(
             "    <img alt=\"{}\" src=\"{}\" />",

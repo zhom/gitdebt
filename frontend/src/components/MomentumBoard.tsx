@@ -46,25 +46,11 @@ const GRID: Record<MomentumVariant, string> = {
     "grid grid-cols-[2.5rem_minmax(0,1fr)_4rem_4.25rem] sm:grid-cols-[2.75rem_9rem_minmax(0,1fr)_4.25rem_4.5rem]",
 };
 
-const TREND_LABEL: Record<Trend, string> = {
-  rising: "climbing, faster today than its monthly pace",
-  steady: "steady, today matches its monthly pace",
-  fading: "cooling, slower today than its monthly pace",
-  unknown: "ranked in only one window, so there is nothing to compare",
-};
-
 /**
- * Every compact row is ranked monthly, so `trendOf`'s long side is always the
- * month there while its short side is whichever tighter window ranked the repo.
- * The copy names the month and leaves the short side unquoted rather than
- * claiming a day the row may not have.
+ * Only a climb is stated. gitdebt never shows a figure that reads against a
+ * repository, so a steady or slower pace carries no mark and no words.
  */
-const TREND_LABEL_COMPACT: Record<Trend, string> = {
-  rising: "climbing, its recent pace beats its monthly pace",
-  steady: "steady, its recent pace matches its monthly pace",
-  fading: "cooling, its recent pace trails its monthly pace",
-  unknown: "ranked in only one window, so there is nothing to compare",
-};
+const RISING_LABEL = "climbing, faster recently than its monthly pace";
 
 const nf = new Intl.NumberFormat("en-US");
 const fmt = (value: number | null) => (value === null ? "—" : nf.format(value));
@@ -77,14 +63,8 @@ type Band = {
   head: number;
 };
 
-/**
- * The direction mark: a terminator, not a glyph borrowed from a font.
- *
- * Direction is carried by the shape — an arrowhead up, an arrowhead down, a
- * rule for level, a point for nothing-to-compare — and never by colour alone.
- * Each row also states its direction in words to a screen reader.
- */
-function TrendMark({ trend }: { trend: Trend }) {
+/** The climb mark: a terminator pointing up, carried by shape, not colour. */
+function RisingMark() {
   return (
     <svg
       width="9"
@@ -94,17 +74,7 @@ function TrendMark({ trend }: { trend: Trend }) {
       focusable="false"
       className="shrink-0 text-ink-3"
     >
-      {trend === "rising" && <path d="M4.5 1 8 7H1z" fill="currentColor" />}
-      {trend === "fading" && <path d="M4.5 8 1 2h7z" fill="currentColor" />}
-      {trend === "steady" && (
-        <path
-          d="M1 4.5h7"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      )}
-      {trend === "unknown" && <circle cx="4.5" cy="4.5" r="1.25" fill="currentColor" />}
+      <path d="M4.5 1 8 7H1z" fill="currentColor" />
     </svg>
   );
 }
@@ -222,7 +192,7 @@ export function MomentumBoard({ rows, variant = "full" }: MomentumBoardProps) {
 
       <ol>
         {rows.map((row, index) => {
-          const trend = trendOf(row);
+          const rising = trendOf(row) === "rising";
           return (
             <li key={row.repo}>
               <a
@@ -237,13 +207,11 @@ export function MomentumBoard({ rows, variant = "full" }: MomentumBoardProps) {
                   <PaceBar band={bands[index]} delay={Math.min(index, 14) * 45} />
                 </span>
                 <span className="flex min-w-0 items-center gap-2 px-2">
-                  <TrendMark trend={trend} />
+                  {rising && <RisingMark />}
                   <span className="min-w-0 truncate font-mono text-[0.8125rem] text-ink">
                     {row.repo}
                   </span>
-                  <span className="sr-only">
-                    , {compact ? TREND_LABEL_COMPACT[trend] : TREND_LABEL[trend]}
-                  </span>
+                  {rising && <span className="sr-only">, {RISING_LABEL}</span>}
                 </span>
                 {!compact && (
                   <span className={cn(DATUM, "px-2 text-right text-ink")}>

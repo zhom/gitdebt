@@ -11,16 +11,26 @@
  * `node --test` (see `scripts/leaderboard.test.mjs`).
  */
 
+/**
+ * One row. The API sends only figures that read in the repository's favour:
+ * a rise but never a drop, a GitHub rank only within reach, a milestone only
+ * once crossed. A developer who links here from their own README never finds
+ * a number that works against them, and nothing below adds one.
+ */
 export type BoardRow = {
   rank: number;
   repo: string;
   stars: number;
   /** Stars gained in the board's window; `null` when not measured. */
   velocity: number | null;
-  /** Rank on the previous date's board under the same filters. */
-  previousRank: number | null;
+  /** Places climbed since the previous date. */
+  rise: number | null;
+  /** Not on the previous date's board. */
+  isNew: boolean;
   /** Rank among all GitHub repositories by stars, forks excluded. */
   githubRank: number | null;
+  /** The largest round star count crossed inside the window. */
+  milestone: number | null;
   language: string | null;
   /** Stars on each of the 30 dates ending on `asOf`, oldest first. */
   spark: number[] | null;
@@ -163,13 +173,16 @@ export function parseBoard(body: unknown, view: View): Board | null {
     const spark = Array.isArray(row.spark)
       ? (row.spark as unknown[]).map((value) => num(value) ?? 0)
       : null;
+    const rise = num(row.rise);
     rows.push({
       rank,
       repo,
       stars,
       velocity: num(row.velocity),
-      previousRank: num(row.previous_rank),
+      rise: rise !== null && rise > 0 ? rise : null,
+      isNew: row.new === true,
       githubRank: num(row.github_rank),
+      milestone: num(row.milestone),
       language: str(row.language),
       spark: spark && spark.length > 1 ? spark : null,
     });
@@ -217,18 +230,11 @@ export function pageCount(board: Board): number | null {
 }
 
 /**
- * Places moved since the previous date: positive is up. `null` when the row
- * was not on the previous board, so it has no place to have moved from.
- */
-export function movement(row: BoardRow): number | null {
-  return row.previousRank === null ? null : row.previousRank - row.rank;
-}
-
-/**
  * A sparkline's points in a `width` × `height` box with `pad` clear at the top
- * and bottom. Every series is scaled to its own peak, because the line shows
- * shape and the column beside it shows size. A series with no stars at all is
- * a flat line on the baseline.
+ * and bottom: the stars gained since the first date, day by day. It is drawn
+ * cumulative, so it climbs where stars arrived and holds level where none did,
+ * and it never falls. Each line is scaled to its own 30-day gain, because the
+ * line shows shape and the figures beside it show size.
  */
 export function sparkPoints(
   spark: number[],
@@ -237,12 +243,17 @@ export function sparkPoints(
   pad = 1.5,
 ): [number, number][] {
   if (spark.length < 2) return [];
-  const peak = Math.max(...spark, 0);
+  const running: number[] = [];
+  let total = 0;
+  for (const value of spark) {
+    total += Math.max(0, value);
+    running.push(total);
+  }
   const step = width / (spark.length - 1);
   const usable = height - pad * 2;
-  return spark.map((value, index) => [
+  return running.map((value, index) => [
     round(index * step),
-    round(height - pad - (peak > 0 ? (Math.max(0, value) / peak) * usable : 0)),
+    round(height - pad - (total > 0 ? (value / total) * usable : 0)),
   ]);
 }
 
@@ -263,7 +274,7 @@ export function polylineLength(points: [number, number][]): number {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * The star tiers as bands, highest first: each band runs from its threshold
+ * The star tiers as bands, lowest first: each band runs from its threshold
  * to the next one up, and carries the repositories on this board that fall
  * inside it. `repos` is GitHub's count of repositories with at least the
  * threshold, as the API reports it.
@@ -284,8 +295,33 @@ export function tierBands(
           (row) => row.stars >= tier.minStars && (next === null || row.stars < next),
         ),
       };
-    })
-    .reverse();
+    });
+}
+
+/** "100K", "2.5M": a milestone as it is said aloud. */
+export function milestoneLabel(stars: number): string {
+  if (stars >= 1_000_000) return `${stars / 1_000_000}M`;
+  return `${stars / 1_000}K`;
+}
+
+/** The ISO date `days` before `date`. */
+export function daysBefore(date: string, days: number): string {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  parsed.setUTCDate(parsed.getUTCDate() - days);
+  return parsed.toISOString().slice(0, 10);
+}
+
+/**
+ * The dates a board's figures cover, as a phrase: "on December 9, 2026",
+ * "Dec 3 to Dec 9". `null` when the API did not say which date it ends on.
+ */
+export function windowPhrase(view: View, asOf: string | null): string | null {
+  if (!asOf) return null;
+  const days = windowDays(view);
+  if (days === 1) return `on ${longDate(asOf)}`;
+  const from = daysBefore(asOf, days - 1);
+  if (days === 365) return `${longDate(from)} to ${longDate(asOf)}`;
+  return `${shortDate(from)} to ${shortDate(asOf)}`;
 }
 
 /** "Dec 9" from an ISO date, read as a calendar date. */

@@ -5,12 +5,13 @@ import { Sparkline } from "@/components/leaderboard/Sparkline";
 import { useCountTo, useFlip } from "@/components/leaderboard/motion";
 import {
   avatarUrl,
-  movement,
+  milestoneLabel,
   shortDate,
   windowDays,
   type Board,
   type BoardRow,
 } from "@/lib/leaderboard";
+import { formatCompact } from "@/lib/star-insights";
 import { cn } from "@/lib/utils";
 
 export type BoardVariant = "full" | "compact";
@@ -21,15 +22,17 @@ export type BoardVariant = "full" | "compact";
  * at `sm` and, on the full board, the GitHub rank at `lg`.
  */
 const GRID: Record<BoardVariant, string> = {
-  full: "grid grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_4.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem] lg:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem_6.5rem]",
+  full: "grid grid-cols-[2.25rem_minmax(0,1fr)_3.75rem_3.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem] lg:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem_6.5rem]",
   compact:
-    "grid grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_4.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem]",
+    "grid grid-cols-[2.25rem_minmax(0,1fr)_3.75rem_3.75rem] sm:grid-cols-[3rem_minmax(0,1fr)_8rem_5.75rem_5.75rem]",
 };
 
 const AVATAR = 20;
 const grouped = new Intl.NumberFormat("en-US");
 const formatCount = (n: number) => grouped.format(n);
 const formatGain = (n: number) => `+${grouped.format(n)}`;
+const formatShortCount = (n: number) => formatCompact(n);
+const formatShortGain = (n: number) => `+${formatCompact(n)}`;
 const formatGithubRank = (n: number) => `#${grouped.format(n)}`;
 
 /** The gain column's heading: the date itself for one day, else the span. */
@@ -49,16 +52,37 @@ function gainPhrase(board: Board): string {
 
 function rowLabel(row: BoardRow, board: Board): string {
   const parts = [`${row.repo}, rank ${row.rank}`];
-  if (row.velocity !== null) parts.push(`${formatGain(row.velocity)} stars ${gainPhrase(board)}`);
+  if (row.velocity) parts.push(`${formatGain(row.velocity)} stars ${gainPhrase(board)}`);
   parts.push(`${formatCount(row.stars)} stars`);
   if (row.githubRank !== null) parts.push(`${formatGithubRank(row.githubRank)} on GitHub by stars`);
-  const moved = movement(row);
-  if (moved === null) {
-    if (board.previousAsOf) parts.push("new on the board");
-  } else if (moved !== 0) {
-    parts.push(`${moved > 0 ? "up" : "down"} ${Math.abs(moved)} since ${shortDate(board.previousAsOf) ?? "the previous date"}`);
+  if (row.milestone !== null) parts.push(`crossed ${milestoneLabel(row.milestone)} stars`);
+  if (row.rise !== null) {
+    parts.push(`up ${row.rise} since ${shortDate(board.previousAsOf) ?? "the previous date"}`);
+  } else if (row.isNew) {
+    parts.push("new on the board");
   }
   return parts.join(", ");
+}
+
+/**
+ * A figure in full from `sm` up and compact below it, where the repository
+ * name needs the room.
+ */
+function Figure({
+  value,
+  full,
+  short,
+}: {
+  value: number;
+  full: (n: number) => string;
+  short: (n: number) => string;
+}) {
+  return (
+    <>
+      <Count value={value} format={short} className="sm:hidden" />
+      <Count value={value} format={full} className="hidden sm:inline" />
+    </>
+  );
 }
 
 function Count({
@@ -79,24 +103,22 @@ function Count({
 }
 
 /**
- * Places moved since the previous date. The direction is carried by the
- * terminator's shape, never by colour alone; a row that held its place says
- * nothing, and a row new to the board says so.
+ * Places climbed since the previous date, or a new entry. The board states
+ * only movement in a repository's favour, so a row that held its place or
+ * fell says nothing at all.
  */
-function Movement({ row, board }: { row: BoardRow; board: Board }) {
-  const moved = movement(row);
-  if (moved === null) {
-    return board.previousAsOf ? <span className="text-ink-3">new</span> : null;
+function Rise({ row }: { row: BoardRow }) {
+  if (row.rise !== null) {
+    return (
+      <span className="inline-flex items-center gap-1 text-ink-3">
+        <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" focusable="false">
+          <path d="M3.5 0.5 6.5 6H0.5z" fill="currentColor" />
+        </svg>
+        {row.rise}
+      </span>
+    );
   }
-  if (moved === 0) return null;
-  return (
-    <span className="inline-flex items-center gap-1 text-ink-3">
-      <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" focusable="false">
-        <path d={moved > 0 ? "M3.5 0.5 6.5 6H0.5z" : "M3.5 6.5 0.5 1h6z"} fill="currentColor" />
-      </svg>
-      {Math.abs(moved)}
-    </span>
-  );
+  return row.isNew ? <span className="text-ink-3">new</span> : null;
 }
 
 export function BoardTable({
@@ -114,8 +136,8 @@ export function BoardTable({
   const grid = GRID[variant];
   const full = variant === "full";
   const byStars = board.view === "all";
-  const head = cn(FIELD, "px-2 py-2.5 text-right");
-  const figure = cn(DATUM, "px-2 text-right text-[0.75rem] sm:text-[0.8125rem]");
+  const head = cn(FIELD, "whitespace-nowrap px-1 py-2.5 text-right sm:px-2");
+  const figure = cn(DATUM, "px-1 text-right text-[0.75rem] sm:px-2 sm:text-[0.8125rem]");
 
   return (
     <div className="border border-rule-strong bg-paper" data-draw>
@@ -142,7 +164,7 @@ export function BoardTable({
               <span className="flex flex-col px-2 py-1.5 leading-tight">
                 <Count value={row.rank} format={formatCount} className={cn(DATUM, "text-ink-2")} />
                 <span className="font-mono text-[0.6875rem] tabular-nums">
-                  <Movement row={row} board={board} />
+                  <Rise row={row} />
                 </span>
               </span>
               <span className="flex min-w-0 items-center gap-2.5 px-2 py-1.5">
@@ -159,9 +181,13 @@ export function BoardTable({
                   <span className="block truncate font-mono text-[0.8125rem] text-ink">
                     {row.repo}
                   </span>
-                  {row.language && (
-                    <span className="hidden truncate text-[0.6875rem] leading-tight text-ink-3 sm:block">
-                      {row.language}
+                  {(row.language || row.milestone !== null) && (
+                    <span className="block truncate text-[0.6875rem] leading-tight text-ink-3">
+                      {row.language && <span className="hidden sm:inline">{row.language}</span>}
+                      {row.language && row.milestone !== null && (
+                        <span className="hidden sm:inline"> · </span>
+                      )}
+                      {row.milestone !== null && `crossed ${milestoneLabel(row.milestone)}`}
                     </span>
                   )}
                 </span>
@@ -172,20 +198,18 @@ export function BoardTable({
                 )}
               </span>
               <span className={cn(figure, byStars ? "text-ink-3" : "text-ink")}>
-                {row.velocity === null ? (
-                  "—"
-                ) : (
-                  <Count value={row.velocity} format={formatGain} />
-                )}
+                {/* A gain of zero or one not measured prints nothing: last
+                    on a growth column reads against the repository. */}
+                {row.velocity ? (
+                  <Figure value={row.velocity} full={formatGain} short={formatShortGain} />
+                ) : null}
               </span>
               <span className={cn(figure, byStars ? "text-ink" : "text-ink-3")}>
-                <Count value={row.stars} format={formatCount} />
+                <Figure value={row.stars} full={formatCount} short={formatShortCount} />
               </span>
               {full && (
                 <span className={cn(figure, "hidden text-ink-3 lg:block")}>
-                  {row.githubRank === null ? (
-                    "—"
-                  ) : (
+                  {row.githubRank !== null && (
                     <Count value={row.githubRank} format={formatGithubRank} />
                   )}
                 </span>

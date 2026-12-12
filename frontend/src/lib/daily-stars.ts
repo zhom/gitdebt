@@ -46,36 +46,34 @@ export type Reading = {
   total: number;
   /** Stars gained that day, or null when only the thinned series is loaded. */
   gained: number | null;
+  /** The day a rebased total counts from, or null for the running total. */
+  since: string | null;
 };
 
-const LONG_DAY: Intl.DateTimeFormatOptions = {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-};
-
-export function longDay(day: string): string {
-  return new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString(
-    "en-US",
-    LONG_DAY,
-  );
+function formatDay(day: string, month: "long" | "short"): string {
+  return new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", {
+    month,
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 const count = (value: number) => Math.round(value).toLocaleString("en-US");
 
-/** The reading as its three parts, ready to letter. */
-export function readingParts(reading: Reading, unit: string) {
+/** The reading as its three parts, ready to letter on one short line. */
+export function readingParts(reading: Reading, unit: string, month: "long" | "short" = "short") {
+  const since = reading.since ? ` since ${formatDay(reading.since, month)}` : "";
   return {
-    date: longDay(reading.date),
-    total: `${count(reading.total)} ${unit}`,
+    date: formatDay(reading.date, month),
+    total: `${count(reading.total)} ${unit}${since}`,
     gained: reading.gained === null ? null : `+${count(reading.gained)} that day`,
   };
 }
 
 /** The reading as one sentence, for the live region. */
 export function readingSentence(reading: Reading, unit: string): string {
-  const parts = readingParts(reading, unit);
+  const parts = readingParts(reading, unit, "long");
   return parts.gained === null
     ? `${parts.date}: ${parts.total}.`
     : `${parts.date}: ${parts.total}, ${parts.gained}.`;

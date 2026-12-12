@@ -89,7 +89,7 @@ export function presetView(view: ChartView, preset: RangePreset, end: string): C
 }
 
 /** Which preset the view is showing, or null for a window drawn by hand. */
-export function presetOf(view: ChartView, end: string): RangePreset | null {
+export function presetOf(view: Pick<ChartView, "from" | "to">, end: string): RangePreset | null {
   if (!view.from && !view.to) return "all";
   if (view.to) return null;
   const match = RANGE_PRESETS.find(

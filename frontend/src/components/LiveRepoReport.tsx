@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from "react";
 
 import { ButtonLink } from "@/components/ButtonLink";
-import { ChartViewer } from "@/components/ChartViewer";
 import { EarnedBadges } from "@/components/EarnedBadges";
 import { InteractiveRepoSignals } from "@/components/InteractiveRepoSignals";
 import { LiveUserProfile } from "@/components/LiveUserProfile";
 import { RepoHero } from "@/components/RepoHero";
+import { RepoStarChart } from "@/components/RepoStarChart";
 import {
   BODY,
   CAPTION,
@@ -176,35 +176,22 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
   const { owner, repo } = selected;
   const embedLink = `https://gitdebt.com/${slug}`;
 
+  // The same order as a prerendered report: the title and its figures, the
+  // chart, then everything the commit history says.
   return (
     <div className="space-y-16">
-      <RepoHero owner={owner} repo={repo} apiBase={apiBase} initialData={null} />
-
-      <section>
-        <div className={SECTION_HEADER}>
-          <h2 className={HEADING}>Earned badges</h2>
-          <p className={CAPTION}>Computed from commit and star history</p>
-        </div>
-        <div className="mt-6">
-          <EarnedBadges
-            owner={owner}
-            repo={repo}
+      <div>
+        <RepoHero owner={owner} repo={repo} apiBase={apiBase} initialData={null} />
+        <div className="mt-6 min-w-0">
+          <h2 className="sr-only">Star history</h2>
+          <RepoStarChart
             apiBase={apiBase}
+            repo={slug}
+            initialData={null}
             embedLink={embedLink}
           />
         </div>
-      </section>
-
-      <ChartViewer
-        apiBase={apiBase}
-        path={`/api/repos/${owner}/${repo}/chart.svg`}
-        alt={`Star activity history of ${slug}`}
-        caption="Cumulative star activity"
-        priority
-        liveRepo={slug}
-        embedLink={embedLink}
-        label={slug}
-      />
+      </div>
 
       <section>
         <h2 className={HEADING}>What deserves attention first</h2>
@@ -230,6 +217,21 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
             repo={repo}
             apiBase={apiBase}
             showEmbed={false}
+          />
+        </div>
+      </section>
+
+      <section>
+        <div className={SECTION_HEADER}>
+          <h2 className={HEADING}>Earned badges</h2>
+          <p className={CAPTION}>Computed from commit and star history</p>
+        </div>
+        <div className="mt-6">
+          <EarnedBadges
+            owner={owner}
+            repo={repo}
+            apiBase={apiBase}
+            embedLink={embedLink}
           />
         </div>
       </section>

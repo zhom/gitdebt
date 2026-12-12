@@ -112,7 +112,8 @@ export type SegmentedOption<T extends string> = {
 };
 
 export type SegmentedProps<T extends string> = {
-  value: T;
+  /** Null selects none of the options. */
+  value: T | null;
   options: ReadonlyArray<SegmentedOption<T>>;
   onValueChange: (value: T) => void;
   role?: "tablist" | "radiogroup";
@@ -139,10 +140,9 @@ export function Segmented<T extends string>({
   itemClassName,
   ...props
 }: SegmentedProps<T>) {
-  const index = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
+  // A value outside the options selects none of them: a range drawn by hand
+  // is no preset, and the rule must not claim it is the first one.
+  const index = options.findIndex((option) => option.value === value);
   const isTabs = role === "tablist";
 
   return (
@@ -180,6 +180,7 @@ export function Segmented<T extends string>({
 
       {/* The indicator. It sits on the track's bottom edge and travels; it is
           never a second border drawn around the active item. */}
+      {index >= 0 && (
       <span
         aria-hidden="true"
         className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-signal transition-transform duration-[--duration-ui] ease-[--ease-land] motion-reduce:transition-none"
@@ -188,6 +189,7 @@ export function Segmented<T extends string>({
           transform: `translateX(${index * 100}%)`,
         }}
       />
+      )}
     </div>
   );
 }

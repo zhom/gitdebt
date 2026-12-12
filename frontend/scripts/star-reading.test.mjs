@@ -29,12 +29,17 @@ test("the daily export is narrowed at the boundary", () => {
 });
 
 test("a reading states the day, the total and the gain that day", () => {
-  const reading = { date: "2026-12-11", total: 252542, gained: 38 };
+  const reading = { date: "2026-12-11", total: 252542, gained: 38, since: null };
   assert.deepEqual(readingParts(reading, "stars"), {
-    date: "December 11, 2026",
+    date: "Dec 11, 2026",
     total: "252,542 stars",
     gained: "+38 that day",
   });
+  // A rebased total says what it counts from.
+  assert.equal(
+    readingParts({ ...reading, total: 1747, since: "2026-11-12" }, "stars").total,
+    "1,747 stars since Nov 12, 2026",
+  );
   assert.equal(
     readingSentence(reading, "stars"),
     "December 11, 2026: 252,542 stars, +38 that day.",

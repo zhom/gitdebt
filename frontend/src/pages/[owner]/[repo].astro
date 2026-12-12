@@ -13,7 +13,7 @@ import { AgentReadmePrompt } from "@/components/AgentReadmePrompt";
 import { ButtonLink } from "@/components/ButtonLink";
 import { CodeBlock } from "@/components/CodeBlock";
 import { RepoHero } from "@/components/RepoHero";
-import { ChartViewer } from "@/components/ChartViewer";
+import { RepoStarChart } from "@/components/RepoStarChart";
 import { EarnedBadges } from "@/components/EarnedBadges";
 import { InteractiveRepoSignals } from "@/components/InteractiveRepoSignals";
 import { UsageSection, type UsageResponse } from "@/components/UsageSection";
@@ -28,7 +28,6 @@ import {
   ROW,
   SECTION_ACTION,
   SECTION_HEADER,
-  VALUE,
 } from "@/components/style-tokens";
 import { categoriesForRepo, relatedRepos } from "@/data/categories";
 import { starFacts } from "@/lib/agent-prompt";
@@ -42,7 +41,6 @@ import {
   formatMonthYear,
   gainedInTrailingDays,
   growthTrend,
-  lifetimePacePerDay,
   starMilestones,
   formatCompact,
 } from "@/lib/star-insights";
@@ -158,7 +156,6 @@ const firstYear = historyFirstYear(history);
 const firstStarYear = firstYear !== null ? String(firstYear) : null;
 const gained90 = hasHistory ? gainedInTrailingDays(history, 90) : null;
 const gained30 = hasHistory ? gainedInTrailingDays(history, 30) : null;
-const pace = hasHistory ? lifetimePacePerDay(history) : null;
 const trend = hasHistory ? growthTrend(history) : null;
 const milestones = hasHistory ? starMilestones(history) : [];
 const createdFull = formatFullDate(data?.created_at ?? null);
@@ -167,30 +164,6 @@ const firstStarMonth = hasHistory ? formatMonthYear(history[0].date) : null;
 // Source, coverage date, state — the only three things gitdebt can observe
 // about how this series was read. Never a count and never a share.
 const freshness = historyFreshness(data);
-
-/**
- * The three spans the trace is dimensioned by.
- *
- * Each one is a real measurement of the series that is drawn directly above it,
- * which is what earns them the measured-value ink. None of them is a claim
- * about what the series is missing.
- */
-const nf = new Intl.NumberFormat("en-US");
-const dimensions: { field: string; value: string }[] = [];
-if (gained30 !== null) {
-  dimensions.push({ field: "Last 30 days", value: `+${nf.format(gained30)}` });
-}
-if (gained90 !== null) {
-  dimensions.push({ field: "Last 90 days", value: `+${nf.format(gained90)}` });
-}
-if (pace !== null) {
-  // The unit is set by the heading these sit on the baseline of — "Star
-  // history" or "Public star activity" — so it is stated once, not three times.
-  dimensions.push({
-    field: archiveHistory ? "Actions / day" : "Stars / day",
-    value: pace >= 10 ? nf.format(Math.round(pace)) : pace.toFixed(1),
-  });
-}
 
 const trendNote =
   trend === "accelerating"
@@ -302,8 +275,8 @@ if (data && hasHistory) {
 }
 
 // Owner segments accept dots and any length; the profile route does not. A
-// catalog entry with a dotted owner would otherwise link a 404 breadcrumb and
-// assert a structured-data URL for a page that is never emitted.
+// catalog entry with a dotted owner would otherwise assert a structured-data
+// URL for a page that is never emitted.
 const ownerProfile = profileLogin(owner);
 
 // Coverage is asserted in markup only where the page actually shows it. The
@@ -444,115 +417,57 @@ const readmeBlock = provenanceReadmeBlock({
 
   {/*
     ── THE SHEET ──────────────────────────────────────────────────────────────
-    The head, the dimensions, and the object are one band, because they are one
-    drawing: a repository, measured. Everything below this band is a note on it.
+    The title, its figures, and the chart are one band, because they are one
+    drawing: a repository, measured. The chart comes first under the title;
+    everything below this band is a note on it. The breadcrumb lives only in
+    the JSON-LD.
   */}
   <section class="registered border-b border-rule bg-paper">
-    <div class="mx-auto max-w-6xl px-6 pt-8 pb-16">
-      <nav aria-label="Breadcrumb" class="font-mono text-[0.75rem] text-ink-3">
-        <a
-          href="/"
-          class="outline-none transition-colors duration-[--duration-ui] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >gitdebt</a
-        >
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        {ownerProfile ? (
-          <a
-            href={`/${ownerProfile}`}
-            class="outline-none transition-colors duration-[--duration-ui] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-            >{owner}</a
-          >
-        ) : (
-          <span>{owner}</span>
-        )}
-        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
-        <span class="text-ink">{repo}</span>
-      </nav>
+    <div class="mx-auto max-w-6xl px-6 pt-10 pb-14">
+      {/* The sheet head owns the page's one `<h1>` and the live read. */}
+      <RepoHero
+        client:load
+        owner={owner}
+        repo={repo}
+        apiBase={apiBase}
+        initialData={data}
+      />
 
-      {/* The sheet head: the slug lettered as the drawing's subject, its star
-          total, and whatever the live read is doing right now. It owns the
-          page's one `<h1>` and its one primary action. */}
-      <div class="mt-6">
-        <RepoHero
+      {/* The trace is drawn as SVG in the served markup, with its readings
+          under it as a table, so the series is present before any script runs
+          and readable by a screen reader either way. Its source, coverage date
+          and state are stated on one line under it. */}
+      <div class="mt-6 min-w-0">
+        <h2 class="sr-only">
+          {archiveHistory ? "Public star activity" : "Star history"}
+        </h2>
+        <RepoStarChart
           client:load
-          owner={owner}
-          repo={repo}
           apiBase={apiBase}
+          repo={repoSlug}
           initialData={data}
+          embedLink={canonical}
         />
       </div>
 
-      {/* ── The object ──────────────────────────────────────────────────────
-          The trace is drawn as SVG in the served markup, with its readings
-          under it as a table, so the series is present before any script runs
-          and readable by a screen reader either way. The dimensions sit on the
-          heading's baseline: they measure the drawing directly beneath them. */}
-      <div class="mt-14">
-        <div class={SECTION_HEADER}>
-          <h2 class={HEADING}>
-            {archiveHistory ? "Public star activity" : "Star history"}
-          </h2>
-          {dimensions.length > 0 && (
-            <dl class="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-              {dimensions.map((dimension) => (
-                <div class="flex items-baseline gap-2">
-                  <dt class={FIELD}>{dimension.field}</dt>
-                  <dd class:list={[VALUE, "text-[1.0625rem]"]}>
-                    {dimension.value}
-                  </dd>
-                </div>
+      {(trendNote || milestones.length > 0) && (
+        <div class="mt-5 max-w-[72ch] space-y-1.5">
+          {trendNote && <p class={CAPTION}>{trendNote}</p>}
+          {milestones.length > 0 && (
+            <p class={CAPTION}>
+              {archiveHistory ? "Observed activity milestones" : "Star milestones"}:{" "}
+              {milestones.map((m, i) => (
+                <>
+                  {i > 0 && <span aria-hidden="true"> · </span>}
+                  <span class="whitespace-nowrap tabular-nums">
+                    {formatCompact(m.threshold)} around {formatMonthYear(m.date)}
+                  </span>
+                </>
               ))}
-            </dl>
+            </p>
           )}
         </div>
-
-        {/* The panel's own field label names the plotted quantity, which is a
-            different statement from the heading above it: the heading names
-            the section, the label names what the line measures.
-
-            COUPLING, on purpose: `RepoHero` renders `SeriesProvenance` with
-            `variant="panel"` a few rows above this, so SOURCE, COVERAGE and
-            STATE are already stated once on this page and are deliberately not
-            repeated under the drawing. If that panel ever leaves the hero, this
-            section has to state them instead — a chart without its source is
-            the one thing this product may not publish. */}
-        <div class="mt-6 min-w-0">
-          <ChartViewer
-            client:load
-            apiBase={apiBase}
-            path={`/api/repos/${owner}/${repo}/chart.svg`}
-            alt={`${archiveHistory ? "Approximate public star activity" : "Star history"} for ${repoSlug}`}
-            caption={archiveHistory ? "Public star actions" : "Cumulative stars"}
-            priority={true}
-            liveRepo={repoSlug}
-            embedLink={canonical}
-            label={repoSlug}
-            points={history}
-          />
-        </div>
-
-        {/* Two captions under the drawing, both left on the same margin as
-            everything else on the sheet. They are not flung to opposite edges
-            of a 72rem row with a dead gulf between them. */}
-        {(trendNote || milestones.length > 0) && (
-          <div class="mt-5 max-w-[72ch] space-y-1.5">
-            {trendNote && <p class={CAPTION}>{trendNote}</p>}
-            {milestones.length > 0 && (
-              <p class={CAPTION}>
-                {archiveHistory ? "Observed activity milestones" : "Star milestones"}:{" "}
-                {milestones.map((m, i) => (
-                  <>
-                    {i > 0 && <span aria-hidden="true"> · </span>}
-                    <span class="whitespace-nowrap tabular-nums">
-                      {formatCompact(m.threshold)} around {formatMonthYear(m.date)}
-                    </span>
-                  </>
-                ))}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   </section>
 
@@ -575,7 +490,7 @@ const readmeBlock = provenanceReadmeBlock({
       </p>
       <div class="mt-8">
         <InteractiveRepoSignals
-          client:load
+          client:visible
           apiBase={apiBase}
           slug={repoSlug}
           embedLink={canonical}
@@ -722,9 +637,9 @@ const readmeBlock = provenanceReadmeBlock({
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
         The block below publishes the chart with its source and coverage date
-        stated beside it — the same three facts the title block above shows, as
-        text a reader can check. The prompt underneath hands a coding agent the
-        badges and repo-health charts as well.
+        beside it, as text a reader can check: the same facts stated under the
+        chart above. The prompt underneath hands a coding agent the badges and
+        repo-health charts as well.
       </p>
       {readmeBlock ? (
         <div class="mt-8">

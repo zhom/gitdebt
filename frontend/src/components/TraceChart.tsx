@@ -1,4 +1,13 @@
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 
 import {
   MAX_DRAWN_VERTICES,
@@ -64,8 +73,34 @@ type Props = {
   interactive?: boolean;
   /** Mark round-number crossings. Only a cumulative series has them. */
   milestones?: boolean;
+  /**
+   * Read recorded points only: the leader stands on a real reading, never
+   * between two, and the arrow keys step through the readings one by one.
+   */
+  snap?: boolean;
+  /**
+   * The reading the sheet states: the one under the leader, or the latest
+   * when nothing is probing. When given, the caller letters and announces it,
+   * so this component does not keep a live region of its own.
+   */
+  onReading?: (reading: TraceReading) => void;
+  /** Dragging across the plot with a mouse or pen selects this time window. */
+  onSelectRange?: (from: number, to: number) => void;
+  /** The accessible name of the plot when it takes keyboard focus. */
+  label?: string;
   className?: string;
 };
+
+export type TraceReading = {
+  point: TracePoint;
+  /** False when the sheet states its own latest reading. */
+  probing: boolean;
+  /** How the reading was reached: the keyboard's are announced. */
+  via: "pointer" | "key";
+};
+
+/** The shortest drag that is a selection rather than a click, in px. */
+const MIN_DRAG = 8;
 
 const PAD_L = 14;
 const PAD_T = 30;
@@ -93,6 +128,10 @@ export function TraceChart({
   valueFormatter = (value) => Math.round(value).toLocaleString(),
   interactive = true,
   milestones = false,
+  snap = false,
+  onReading,
+  onSelectRange,
+  label,
   className,
 }: Props) {
   const uid = useId();
@@ -107,6 +146,11 @@ export function TraceChart({
   /** Fraction of the plot the pointer is measuring. `null` means the drawing
    *  states its own latest reading, which is what it must say untouched. */
   const [probe, setProbe] = useState<number | null>(null);
+  /** A window being dragged out, as two stations in sheet units. */
+  const [drag, setDrag] = useState<{ x0: number; x1: number } | null>(null);
+  const via = useRef<"pointer" | "key">("pointer");
+  const onReadingRef = useRef(onReading);
+  onReadingRef.current = onReading;
 
   const parsed = useMemo<Parsed[]>(
     () =>
@@ -161,16 +205,116 @@ export function TraceChart({
     };
   }, [axis, logScale, parsed, plotH, plotW]);
 
-  const onPointer = useCallback(
-    (event: React.PointerEvent<SVGSVGElement>) => {
+  /** Where a recorded reading stands across the plot, as a fraction. */
+  const fractionOf = useCallback(
+    (index: number) => {
+      if (parsed.length < 2) return 1;
+      if (axis === "timeline") return index / (parsed.length - 1);
+      const t0 = parsed[0].at;
+      return (parsed[index].at - t0) / Math.max(1, parsed[parsed.length - 1].at - t0);
+    },
+    [axis, parsed],
+  );
+
+  /** The recorded reading nearest a fraction of the plot. */
+  const nearestIndex = useCallback(
+    (fraction: number) => {
+      const last = parsed.length - 1;
+      if (axis === "timeline") return Math.round(clamp01(fraction) * last);
+      const target = parsed[0].at + clamp01(fraction) * (parsed[last].at - parsed[0].at);
+      let lo = 0;
+      let hi = last;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (parsed[mid].at < target) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo > 0 && target - parsed[lo - 1].at < parsed[lo].at - target ? lo - 1 : lo;
+    },
+    [axis, parsed],
+  );
+
+  /** The time at a station across the plot. */
+  const timeAt = useCallback(
+    (x: number) => {
+      const fraction = clamp01((x - PAD_L) / plotW);
+      if (axis === "timeline") return parsed[nearestIndex(fraction)].at;
+      return parsed[0].at + fraction * (parsed[parsed.length - 1].at - parsed[0].at);
+    },
+    [axis, nearestIndex, parsed, plotW],
+  );
+
+  /** The pointer's station in sheet units, or null while the pen still draws. */
+  const stationOf = useCallback(
+    (event: PointerEvent<SVGSVGElement>) => {
       const svg = svgRef.current;
-      if (!svg || stillDrawing(svg)) return;
+      if (!svg || stillDrawing(svg)) return null;
       const box = svg.getBoundingClientRect();
-      if (box.width === 0) return;
+      if (box.width === 0) return null;
       const vx = ((event.clientX - box.left) / box.width) * width;
-      setProbe(clamp01((vx - PAD_L) / plotW));
+      return Math.min(PAD_L + plotW, Math.max(PAD_L, vx));
     },
     [plotW, width],
+  );
+
+  const onPointer = useCallback(
+    (event: PointerEvent<SVGSVGElement>) => {
+      const x = stationOf(event);
+      if (x === null) return;
+      via.current = "pointer";
+      setProbe((x - PAD_L) / plotW);
+      setDrag((current) => (current ? { ...current, x1: x } : current));
+    },
+    [plotW, stationOf],
+  );
+
+  const onPointerDown = useCallback(
+    (event: PointerEvent<SVGSVGElement>) => {
+      onPointer(event);
+      if (!onSelectRange || event.pointerType === "touch" || event.button !== 0) return;
+      const x = stationOf(event);
+      if (x === null) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDrag({ x0: x, x1: x });
+    },
+    [onPointer, onSelectRange, stationOf],
+  );
+
+  const onPointerUp = useCallback(() => {
+    if (!drag) return;
+    setDrag(null);
+    const a = Math.min(drag.x0, drag.x1);
+    const b = Math.max(drag.x0, drag.x1);
+    if (b - a >= MIN_DRAG && parsed.length >= 2) onSelectRange?.(timeAt(a), timeAt(b));
+  }, [drag, onSelectRange, parsed.length, timeAt]);
+
+  /** The arrow keys step through the readings; Escape returns to the latest. */
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (parsed.length < 2) return;
+      const last = parsed.length - 1;
+      const current = probe === null ? last : nearestIndex(probe);
+      const steps: Record<string, number> = {
+        ArrowLeft: event.shiftKey ? -7 : -1,
+        ArrowRight: event.shiftKey ? 7 : 1,
+        PageUp: -30,
+        PageDown: 30,
+        Home: -last,
+        End: last,
+      };
+      if (event.key === "Escape") {
+        if (drag) setDrag(null);
+        via.current = "key";
+        setProbe(null);
+        return;
+      }
+      const step = steps[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      via.current = "key";
+      setProbe(fractionOf(Math.min(last, Math.max(0, current + step))));
+    },
+    [drag, fractionOf, nearestIndex, parsed.length, probe],
   );
 
   const marks = useMemo(() => {
@@ -200,17 +344,34 @@ export function TraceChart({
 
   // The reading the sheet is currently stating. Untouched, it states its own
   // latest value; under the pointer it states the reading there, and says so
-  // with "≈" when that reading falls between two recorded ones.
+  // with "≈" when that reading falls between two recorded ones. A snapped
+  // sheet only ever stands on a recorded reading.
+  const probing = geometry !== null && probe !== null && interactive;
+  const snapped = probing && snap ? nearestIndex(probe) : null;
   const reading = !geometry
     ? null
-    : probe === null || !interactive
+    : !probing
       ? { at: geometry.last.at, value: geometry.last.value, approximate: false }
-      : sampleAt(parsed, probe, axis);
+      : snapped !== null
+        ? { at: parsed[snapped].at, value: parsed[snapped].value, approximate: false }
+        : sampleAt(parsed, probe, axis);
   const activeX = !geometry
     ? 0
-    : probe === null || !interactive
+    : !probing
       ? geometry.last.x
-      : PAD_L + probe * plotW;
+      : PAD_L + (snapped !== null ? fractionOf(snapped) : probe) * plotW;
+
+  // The caller hears every change of reading, and how it was reached.
+  const readingIndex = !probing ? null : (snapped ?? nearestIndex(probe));
+  useEffect(() => {
+    if (parsed.length < 2) return;
+    const point = parsed[readingIndex ?? parsed.length - 1];
+    onReadingRef.current?.({
+      point: { date: point.date, value: point.value },
+      probing: readingIndex !== null,
+      via: via.current,
+    });
+  }, [parsed, readingIndex]);
   const activeY =
     !geometry || !reading
       ? 0
@@ -266,7 +427,15 @@ export function TraceChart({
   }
 
   const { max, d, length, easing, first, last, span } = geometry;
-  const isProbing = probe !== null && interactive;
+  const isProbing = probing;
+  const selection =
+    drag && Math.abs(drag.x1 - drag.x0) >= 1
+      ? {
+          a: Math.min(drag.x0, drag.x1),
+          b: Math.max(drag.x0, drag.x1),
+        }
+      : null;
+  const keyboard = interactive && snap;
   /** A new scale, axis or range is a new drawing, so the pen draws it. */
   const drawing = `${axis}:${logScale}:${first.at}:${last.at}`;
 
@@ -283,6 +452,17 @@ export function TraceChart({
         ["--duration-draw" as string]: `${milestones ? STAR_DRAW_MS : DRAW_MS}ms`,
       }}
       data-draw
+      // The plot reads by keyboard: it takes focus, the arrow keys step
+      // through the readings, and the caller announces each one.
+      {...(keyboard
+        ? {
+            tabIndex: 0,
+            role: "group",
+            "aria-label": `${label ?? valueLabel}. Arrow keys read each recorded day; Home and End jump to the first and the latest.`,
+            onKeyDown,
+            onBlur: () => setProbe(null),
+          }
+        : {})}
     >
       <svg
         ref={svgRef}
@@ -292,10 +472,18 @@ export function TraceChart({
         preserveAspectRatio="none"
         role="img"
         aria-labelledby={`${uid}-title`}
-        className="block touch-pan-y select-none"
+        className={`block touch-pan-y select-none ${onSelectRange ? "cursor-crosshair" : ""}`}
         onPointerMove={interactive ? onPointer : undefined}
-        onPointerDown={interactive ? onPointer : undefined}
-        onPointerLeave={interactive ? () => setProbe(null) : undefined}
+        onPointerDown={interactive ? onPointerDown : undefined}
+        onPointerUp={interactive ? onPointerUp : undefined}
+        onPointerCancel={interactive ? () => setDrag(null) : undefined}
+        onPointerLeave={
+          interactive
+            ? () => {
+                if (!drag) setProbe(null);
+              }
+            : undefined
+        }
       >
         <title id={`${uid}-title`}>
           {`${valueLabel} from ${fullDate(first.at)} to ${fullDate(last.at)}, peaking at ${valueFormatter(max)}.`}
@@ -448,6 +636,52 @@ export function TraceChart({
           </g>
         </g>
 
+        {/* ── A window being drawn out. Two extension lines rise from the
+            baseline at its ends and a dimension line between them carries
+            its span, the notation a drawing uses for any measured length. */}
+        {selection && (
+          <g aria-hidden="true" pointerEvents="none" stroke="var(--ink-2)" strokeWidth="1">
+            <line x1={selection.a} y1={PAD_T} x2={selection.a} y2={baselineY} />
+            <line x1={selection.b} y1={PAD_T} x2={selection.b} y2={baselineY} />
+            <line
+              x1={selection.a}
+              y1={PAD_T + 12}
+              x2={selection.b}
+              y2={PAD_T + 12}
+            />
+            <path
+              d={`M${selection.a} ${PAD_T + 12} l5 -3.2 l0 6.4 z`}
+              fill="var(--ink-2)"
+              stroke="none"
+            />
+            <path
+              d={`M${selection.b} ${PAD_T + 12} l-5 -3.2 l0 6.4 z`}
+              fill="var(--ink-2)"
+              stroke="none"
+            />
+            <text
+              x={(selection.a + selection.b) / 2}
+              y={PAD_T + 12}
+              dy="0.34em"
+              textAnchor="middle"
+              className="font-draft tnum"
+              fontSize="12"
+              letterSpacing="0.08em"
+              fill="var(--ink-2)"
+              stroke="none"
+            >
+              <tspan
+                stroke="var(--paper)"
+                strokeWidth="6"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+              >
+                {spanLabel(timeAt(selection.a), timeAt(selection.b))}
+              </tspan>
+            </text>
+          </g>
+        )}
+
         {/* ── The measured value. A leader drops from the datum to the
             baseline and a second runs out to the value at the right margin.
             Both terminate on real points. ───────────────────────────────── */}
@@ -544,10 +778,13 @@ export function TraceChart({
 
       {/* The reading, announced. The visible statement of it is lettered into
           the drawing above, which a screen reader cannot follow inside an
-          image; this says the same words. */}
-      <p className="sr-only" aria-live="polite">
-        {`${reading.approximate ? "About " : ""}${valueFormatter(reading.value)} ${valueLabel} on ${fullDate(reading.at)}.`}
-      </p>
+          image; this says the same words. A caller that letters the reading
+          itself announces it too. */}
+      {!onReading && (
+        <p className="sr-only" aria-live="polite">
+          {`${reading.approximate ? "About " : ""}${valueFormatter(reading.value)} ${valueLabel} on ${fullDate(reading.at)}.`}
+        </p>
+      )}
 
       {/* The reading behind the drawing. A chart that only exists as a picture
           is unreadable to a screen reader and to an agent; the numbers are on

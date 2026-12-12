@@ -46,9 +46,10 @@ use crate::star_history;
 const FULL_READ_EVERY: chrono::Duration = chrono::Duration::days(30);
 
 /// Share of the hourly budget kept for repositories with no history at all.
-/// Below it a worker claims only cold jobs, so a person opening a repository
-/// gitdebt has never read is not queued behind refreshes until the reset.
-const COLD_RESERVE_SHARE: f64 = 0.1;
+/// Below it a worker claims only cold jobs, and background GitHub work
+/// (metadata refresh, author enrichment) stops, so a person opening a
+/// repository gitdebt has never read is not queued until the reset.
+pub(crate) const COLD_RESERVE_SHARE: f64 = 0.1;
 
 /// Backoff ceiling for transient errors (1, 2, 4, … capped at 32s),
 /// matching the AGENTS.md-documented schedule.
@@ -205,7 +206,7 @@ pub async fn sweep_stale_metadata(cache: &Cache, github: &Arc<GithubClient>) -> 
 
     let mut refreshed = 0usize;
     for repo in candidates {
-        if !github.has_budget().await {
+        if !github.has_spare_budget(COLD_RESERVE_SHARE).await {
             break;
         }
         let Some((owner, name)) = repo.split_once('/') else {

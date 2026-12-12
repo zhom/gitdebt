@@ -5183,7 +5183,8 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// Render-revision constant baked into every media cache key (badges,
 /// cards, OG images, GIFs, charts). Bump it whenever renderer output
 /// changes for identical data so stale in-process/CDN entries can never
-/// serve the previous look under the same key. `r22` = the comparison
+/// serve the previous look under the same key. `r24` = a race frame letters
+/// its station in the title row, off the date graduations. `r22` = the comparison
 /// overlay letters each series' count beside its name, marks its 100 to 1M
 /// crossings, and moves its title block off the data. `r21` was: the
 /// contributors grid draws the same roster the rank-addressed avatars resolve against, so tied
@@ -5194,7 +5195,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r23";
+pub(crate) const RENDER_REVISION: &str = "r24";
 
 struct RepoRenderReadiness {
     stars: bool,

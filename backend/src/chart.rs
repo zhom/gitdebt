@@ -444,7 +444,7 @@ fn bounded_overlay(series_per_repo: &[(String, Vec<Point>)]) -> Vec<(String, Vec
         .collect()
 }
 
-/// Lettering size of the playhead's station, under the baseline. Larger than
+/// Lettering size of the playhead's station, in the title row. Larger than
 /// the span it stands in for: it is the one figure a reader follows while
 /// the race runs.
 const STATION_SIZE: f32 = 16.0;
@@ -895,8 +895,7 @@ impl<'a> MultiSheet<'a> {
 
         // The finished sheet dimensions its whole span. While the race runs
         // that dimension gives way to the playhead: a section line at the
-        // moment being drawn, and that moment lettered under the baseline
-        // where the span was. Drafting red, because it is the one travelling
+        // moment being drawn, and that moment lettered in the title row. Drafting red, because it is the one travelling
         // station on the sheet.
         let station = if finished {
             span_dimension(
@@ -941,7 +940,9 @@ impl<'a> MultiSheet<'a> {
     }
 
     /// The playhead: a section line from the top of the plot down to a
-    /// terminator on the baseline, and its station lettered beneath.
+    /// terminator on the baseline, and its station lettered at the right of
+    /// the title row. Under the baseline the station would sit on the date
+    /// graduations, and at its larger size it overlapped them.
     fn playhead(&self, at: f32) -> String {
         let (geom, theme) = (&self.geom, self.theme);
         let x = self.x_at(at);
@@ -955,9 +956,9 @@ impl<'a> MultiSheet<'a> {
             terminator = texture::terminator(x, baseline, Side::Up, theme.accent),
             // No rule runs under the station, so nothing is cut for it.
             value = format_args!(
-                "<text x=\"{x}\" y=\"{y}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{accent}\" font-family=\"{MONO}\" font-size=\"{size}\" font-variant-numeric=\"tabular-nums\">{station}</text>",
-                x = texture::coord((geom.left() + geom.right()) / 2.0),
-                y = texture::coord(baseline + SPAN_DROP),
+                "<text x=\"{x}\" y=\"{y}\" text-anchor=\"end\" fill=\"{accent}\" font-family=\"{MONO}\" font-size=\"{size}\" font-variant-numeric=\"tabular-nums\">{station}</text>",
+                x = texture::coord(geom.right()),
+                y = texture::coord(geom.top() - TITLE_RISE),
                 accent = theme.accent,
                 size = texture::coord(STATION_SIZE),
                 station = escape_xml(&format_x_tick(at, self.opts.axis)),

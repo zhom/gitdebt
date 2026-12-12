@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 
+/**
+ * Seconds left of a measured wait, ticking down between progress frames.
+ * `resetKey` restarts the count when the work it measures changes.
+ */
 export function useLiveCountdown(
   etaSeconds: number | undefined,
   resetKey: string,
@@ -22,14 +26,3 @@ export function useLiveCountdown(
 
   return remaining;
 }
-
-export function formatCountdown(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds));
-  if (safe < 60) return `${safe}s`;
-  const minutes = Math.floor(safe / 60);
-  const remainder = safe % 60;
-  if (minutes < 60) return `${minutes}m ${String(remainder).padStart(2, "0")}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
-}
-

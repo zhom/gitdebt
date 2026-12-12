@@ -300,7 +300,6 @@ function FallbackSignals({ apiBase, slug, embedLink }: Props) {
             caption={label}
             apiBase={apiBase}
             embedLink={embedLink}
-            priority={true}
             liveRepo={slug}
           />
         </div>
@@ -617,7 +616,6 @@ export function InteractiveRepoSignals(props: Props) {
             caption="Commit activity"
             apiBase={apiBase}
             embedLink={embedLink}
-            priority={true}
             liveRepo={slug}
           />
           <p className={cn(CAPTION, MEASURE, "mt-2.5")}>

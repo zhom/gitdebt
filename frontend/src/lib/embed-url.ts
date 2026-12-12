@@ -9,6 +9,8 @@ export type EmbedState = {
   log?: boolean;
   from?: string;
   to?: string;
+  /** Count from zero at `from`; ignored without one. */
+  rebase?: boolean;
 };
 
 export type AssetFormat = "svg" | "gif" | "png" | "webp";
@@ -44,6 +46,7 @@ export function stateParams(state: EmbedState | undefined): string[] {
   if (state.log) params.push("log=1");
   if (state.from && DATE_RE.test(state.from)) params.push(`from=${state.from}`);
   if (state.to && DATE_RE.test(state.to)) params.push(`to=${state.to}`);
+  if (state.rebase && state.from && DATE_RE.test(state.from)) params.push("rebase=1");
   return params;
 }
 

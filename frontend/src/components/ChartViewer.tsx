@@ -1,50 +1,71 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { ChartFrame, DATE_RE, type ChartAxis } from "@/components/ChartFrame";
+import { ChartFrame } from "@/components/ChartFrame";
 import { EmbedSnippet } from "@/components/EmbedSnippet";
-import { TraceChart } from "@/components/TraceChart";
+import { PANEL } from "@/components/style-tokens";
+import { TraceChart, type TracePoint, type TraceReading } from "@/components/TraceChart";
+import {
+  FULL_VIEW,
+  dayOf,
+  parseChartView,
+  viewUrl,
+  windowSeries,
+  withChartView,
+  withRange,
+  type ChartAxis,
+  type ChartView,
+} from "@/lib/chart-range";
 import { MEDIA_RENDER_REVISION } from "@/lib/media";
+import type { StarPoint } from "@/lib/repo-live";
 import { useRenderedTheme } from "@/lib/rendered-theme";
+import { cn } from "@/lib/utils";
 
 /**
- * One repository's star history, on a sheet with its controls.
+ * One star series, on a sheet with its controls.
  *
- * The chrome, the range fields, the scale and axis switches, the embed menu and
- * the inverted-range note all live in `ChartFrame`, which the comparison sheet
- * uses too — those two components carried the same caption row twice, down to
- * the same sentence about an inverted range.
+ * It owns the view: the window, the scale, the axis, and whether the window
+ * counts from zero. It windows the series the way the API windows its assets,
+ * so the drawing, the embed snippet and every download agree. With `syncUrl`
+ * the view lives in the page address, so a copied link opens the same chart.
  *
- * What stays here is everything only this component knows: the live listeners
- * that pick up a finished analysis, the cache-busting revision, the flag that
- * stops the server renderer from replaying its animation once a control has
- * been touched, and the fallback to the server-rendered SVG when there are
- * fewer than two readings to plot.
+ * Everything that belongs to one repository (the live read, the daily
+ * readings, the waiting state, provenance, sharing) is the caller's, handed
+ * in through the slots. With fewer than two readings and no placeholder, the
+ * sheet shows the server-rendered SVG, the same drawing a README embeds.
  */
 
 export type ChartType = ChartAxis;
-export type StarPoint = { date: string; stars: number };
 
-/**
- * One shared empty series, not a fresh `[]` per render.
- *
- * The default used to be written inline, so every render of a caller that
- * passes no points produced a new array, which changed the effect's dependency,
- * which set state, which rendered again — a loop that started the moment any
- * control was touched on the pages that let the live listeners supply the data.
- */
+/** One shared empty series, so a caller passing none never loops an effect. */
 const NO_POINTS: StarPoint[] = [];
+
+const CHART_HEIGHT = 440;
 
 type Props = {
   apiBase: string;
   path: string;
   alt: string;
   caption?: string;
-  delay?: number;
   embedLink?: string;
   label?: string;
   priority?: boolean;
-  liveRepo?: string;
   points?: StarPoint[];
+  /** Plural noun for the plotted value. */
+  unit?: string;
+  /** Read the view from the page address and keep it there. */
+  syncUrl?: boolean;
+  /** Stand on recorded readings only, and read them by keyboard. */
+  snap?: boolean;
+  onReading?: (reading: TraceReading) => void;
+  onViewChange?: (view: ChartView) => void;
+  /** Lettered above the plot. */
+  readout?: ReactNode;
+  /** Under the plot, inside the sheet. */
+  footer?: ReactNode;
+  /** Instead of the server image while there are fewer than two readings. */
+  placeholder?: ReactNode;
+  /** Dated notes drawn on the trace. */
+  notes?: { date: string; label: string }[];
 };
 
 export function ChartViewer({
@@ -55,120 +76,85 @@ export function ChartViewer({
   embedLink,
   label,
   priority = false,
-  liveRepo,
   points = NO_POINTS,
+  unit = "stars",
+  syncUrl = false,
+  snap = false,
+  onReading,
+  onViewChange,
+  readout,
+  footer,
+  placeholder,
+  notes,
 }: Props) {
-  const [type, setType] = useState<ChartType>("date");
-  const [logScale, setLogScale] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [controlsChanged, setControlsChanged] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [series, setSeries] = useState<StarPoint[]>(points);
+  const [view, setView] = useState<ChartView>(FULL_VIEW);
+  const [synced, setSynced] = useState(!syncUrl);
+  const [touched, setTouched] = useState(false);
   const theme = useRenderedTheme();
+  const viewListener = useRef(onViewChange);
+  viewListener.current = onViewChange;
+
+  // The address is read after hydration, never during it: the server drew the
+  // full range, and a first client render that disagreed would be a mismatch.
+  // A view arriving from the address is a new drawing, so it is drawn again.
+  useEffect(() => {
+    if (!syncUrl) return;
+    setView(parseChartView(window.location.search));
+    setSynced(true);
+  }, [syncUrl]);
 
   useEffect(() => {
-    setSeries(points);
-  }, [points]);
-
-  useEffect(() => {
-    const targetRepo = liveRepo?.toLowerCase();
-    if (!targetRepo) return;
-    function refresh(event: Event) {
-      if (!targetRepo) return;
-      const detail = (event as CustomEvent<{
-        repo?: string;
-        stars?: { phase?: string };
-      }>).detail;
-      if (
-        detail?.repo?.toLowerCase() === targetRepo &&
-        detail.stars?.phase === "complete"
-      ) {
-        setRevision((value) => value + 1);
-      }
+    viewListener.current?.(view);
+    if (!syncUrl || !synced) return;
+    const { pathname, search, hash } = window.location;
+    const next = withChartView(search, view);
+    if (next !== search) {
+      window.history.replaceState(window.history.state, "", `${pathname}${next}${hash}`);
     }
-    window.addEventListener("gitdebt:repo-progress", refresh);
-    function updateSeries(event: Event) {
-      const detail = (event as CustomEvent<{
-        repo?: string;
-        history?: StarPoint[];
-      }>).detail;
-      if (
-        detail?.repo?.toLowerCase() === targetRepo &&
-        Array.isArray(detail.history)
-      ) {
-        setSeries(detail.history);
-      }
-    }
-    window.addEventListener("gitdebt:repo-data", updateSeries);
-    return () => {
-      window.removeEventListener("gitdebt:repo-progress", refresh);
-      window.removeEventListener("gitdebt:repo-data", updateSeries);
-    };
-  }, [liveRepo]);
+  }, [view, syncUrl, synced]);
 
-  const validFrom = DATE_RE.test(from) ? from : "";
-  const validTo = DATE_RE.test(to) ? to : "";
-  // An inverted range is reported rather than silently applied: emptying the
-  // series without saying why reads as a broken chart.
-  const invertedRange = Boolean(validFrom && validTo && validFrom > validTo);
-  const appliedFrom = invertedRange ? "" : validFrom;
-  const appliedTo = invertedRange ? "" : validTo;
-  const visibleSeries = useMemo(() => {
-    const fromMs = appliedFrom
-      ? Date.parse(`${appliedFrom}T00:00:00Z`)
-      : -Infinity;
-    const toMs = appliedTo ? Date.parse(`${appliedTo}T23:59:59Z`) : Infinity;
-    return series.filter((point) => {
-      const at = Date.parse(point.date);
-      return Number.isFinite(at) && at >= fromMs && at <= toMs;
-    });
-  }, [series, appliedFrom, appliedTo]);
+  /** Every control writes through an updater: a preset sets both ends in one
+   *  click, and each end must see the other's new value. */
+  function change(update: (current: ChartView) => ChartView) {
+    setTouched(true);
+    setView(update);
+  }
 
-  const params: string[] = [
-    `type=${type}`,
-    `animate=${controlsChanged ? "0" : "1"}`,
-    `render=${MEDIA_RENDER_REVISION}`,
-  ];
-  if (logScale) params.push("log=1");
-  if (appliedFrom) params.push(`from=${appliedFrom}`);
-  if (appliedTo) params.push(`to=${appliedTo}`);
-  if (revision > 0) params.push(`v=${revision}`);
+  const latest = points[points.length - 1]?.date.slice(0, 10);
+  const visible = useMemo(() => windowSeries(points, view), [points, view]);
+  const trace = useMemo<TracePoint[]>(
+    () => visible.map((point) => ({ date: point.date, value: point.stars })),
+    [visible],
+  );
 
-  const src = `${apiBase}${path}`;
-  const sep = path.includes("?") ? "&" : "?";
-  const withParams = (renderedTheme: "light" | "dark") =>
-    `${src}${sep}${params.join("&")}&theme=${renderedTheme}`;
+  const imageSrc = viewUrl(`${apiBase}${path}`, view, [
+    ["animate", touched ? "0" : "1"],
+    ["render", String(MEDIA_RENDER_REVISION)],
+    ["theme", theme],
+  ]);
+
+  // While a placeholder holds the chart's place there is nothing to set a
+  // range on, so the sheet carries the placeholder and no controls.
+  if (trace.length < 2 && placeholder) {
+    return <figure className={cn(PANEL, "min-w-0 max-w-full")}>{placeholder}</figure>;
+  }
 
   return (
     <ChartFrame
       title={caption}
-      axis={type}
-      onAxisChange={(next) => {
-        setControlsChanged(true);
-        setType(next);
-      }}
-      logScale={logScale}
-      onLogScaleChange={(next) => {
-        setControlsChanged(true);
-        setLogScale(next);
-      }}
-      from={from}
-      to={to}
-      onFromChange={(value) => {
-        setControlsChanged(true);
-        setFrom(value);
-      }}
-      onToChange={(value) => {
-        setControlsChanged(true);
-        setTo(value);
-      }}
-      onReset={() => {
-        setControlsChanged(true);
-        setFrom("");
-        setTo("");
-      }}
-      inverted={invertedRange}
+      axis={view.axis}
+      onAxisChange={(axis) => change((current) => ({ ...current, axis }))}
+      logScale={view.log}
+      onLogScaleChange={(log) => change((current) => ({ ...current, log }))}
+      from={view.from}
+      to={view.to}
+      onFromChange={(from) => change((current) => withRange(current, from, current.to))}
+      onToChange={(to) => change((current) => withRange(current, current.from, to))}
+      onReset={() => change((current) => withRange(current, "", ""))}
+      inverted={false}
+      latest={latest}
+      rebase={view.rebase}
+      onRebaseChange={(rebase) => change((current) => ({ ...current, rebase }))}
       embed={
         embedLink && label ? (
           <EmbedSnippet
@@ -177,82 +163,47 @@ export function ChartViewer({
             linkHref={embedLink}
             label={label}
             state={{
-              type,
-              log: logScale,
-              from: appliedFrom,
-              to: appliedTo,
+              type: view.axis,
+              log: view.log,
+              from: view.from,
+              to: view.to,
+              rebase: view.rebase,
             }}
             variant="menu"
           />
         ) : undefined
       }
     >
-      <InteractiveChart
-        src={withParams(theme)}
-        alt={alt}
-        points={visibleSeries}
-        logScale={logScale}
-        axis={type}
-        priority={priority}
-      />
+      {readout}
+      {trace.length >= 2 ? (
+        <TraceChart
+          points={trace}
+          axis={view.axis}
+          logScale={view.log}
+          height={CHART_HEIGHT}
+          valueLabel={unit}
+          milestones={!view.rebase}
+          snap={snap}
+          notes={notes}
+          onReading={onReading}
+          onSelectRange={(from, to) => {
+            const [first, last] = [dayOf(from), dayOf(to)];
+            if (first !== last) change((current) => withRange(current, first, last));
+          }}
+          label={alt}
+        />
+      ) : (
+        <img
+          src={imageSrc}
+          alt={alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
+          className="block w-full select-none"
+          draggable={false}
+        />
+      )}
+      {footer}
     </ChartFrame>
-  );
-}
-
-/**
- * Two readings are the minimum a trace can be drawn from. Below that the sheet
- * shows the server-rendered SVG, which is the same drawing produced by the
- * renderer that also serves README embeds.
- */
-function InteractiveChart({
-  src,
-  alt,
-  points,
-  logScale,
-  axis,
-  priority,
-}: {
-  src: string;
-  alt: string;
-  points: StarPoint[];
-  logScale: boolean;
-  axis: ChartType;
-  priority: boolean;
-}) {
-  const parsed = useMemo(
-    () =>
-      points
-        .map((point) => ({ ...point, at: Date.parse(point.date) }))
-        .filter((point) => Number.isFinite(point.at))
-        .sort((a, b) => a.at - b.at),
-    [points],
-  );
-
-  if (parsed.length >= 2) {
-    return (
-      <TraceChart
-        points={parsed.map((point) => ({
-          date: point.date,
-          value: point.stars,
-        }))}
-        axis={axis}
-        logScale={logScale}
-        height={440}
-        valueLabel="stars"
-        milestones
-      />
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : "auto"}
-      decoding="async"
-      className="block w-full select-none"
-      draggable={false}
-    />
   );
 }

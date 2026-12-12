@@ -1,133 +1,37 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 
 import { ButtonLink } from "@/components/ButtonLink";
-import { SeriesProvenance } from "@/components/SeriesProvenance";
-import { StatStrip } from "@/components/StatStrip";
-import { BODY, LEAD, MEASURE, PANEL, TITLE } from "@/components/style-tokens";
-import { historyFreshness, noticeText } from "@/lib/history-freshness";
-import { formatCountdown, useLiveCountdown } from "@/lib/live-eta";
+import { BODY, FIELD, LEAD, MEASURE, TITLE } from "@/components/style-tokens";
 import { DURATION, EASE_DRAW } from "@/lib/motion";
+import {
+  emitRepoData,
+  emitRepoProgress,
+  isArchiveHistory,
+  normalizeAnalyze,
+  type AnalyzePayload,
+  type AnalyzeResponse,
+  type RepoProgress,
+} from "@/lib/repo-live";
+import {
+  formatMonthYear,
+  gainedInTrailingDays,
+  lifetimePacePerDay,
+} from "@/lib/star-insights";
 import { cn } from "@/lib/utils";
 
 /**
- * The sheet's title: which repository this drawing is of, and the three
- * quantities that dimension it.
+ * The sheet's title: which repository this is, what it says it is, and the few
+ * figures a reader came for. The chart sits directly under it.
  *
- * The slug is the subject, so it is lettered in the drawing's own hand at title
- * scale. The three figures below it are drawn fields — a label naming the
- * measured quantity and the value under it — sitting on one enclosed strip with
- * extension ticks between them, so they read across as one measurement rather
- * than as three cards.
+ * It also owns the live read. A cold or stale report polls `/analyze` and
+ * follows the progress stream here, once, and every other island hears the
+ * result through `lib/repo-live.ts`. A complete report asks for nothing.
  *
- * Nothing here is invisible until script runs. The figures render from whatever
- * snapshot the build had; the live read replaces them in place, and the counting
- * animation starts from the value already on screen.
+ * Nothing here is invisible until script runs. The figures render from the
+ * build's snapshot; the live read replaces them in place, and the star total
+ * counts from the value already on screen.
  */
-
-export type StarPoint = { date: string; stars: number };
-export type HistoryKind =
-  /** GitHub's own star history: exact per day, complete, refreshed. */
-  | "daily_stargazers"
-  | "current_stargazers"
-  | "public_star_actions"
-  /** Exact through `history_splice_at`, archive-derived after it. */
-  | "stargazers_then_activity"
-  | "unavailable";
-/**
- * `restricted` is a real terminal value the analyzer emits: the repository is
- * not public, so there is nothing left to attempt. It was missing from this
- * union, which is why the report used to poll a no-store endpoint forever and
- * offer a retry that was never scheduled.
- */
-const HISTORY_STATUSES = [
-  "ready",
-  "queued",
-  "retrying",
-  "restricted",
-  "not_public",
-] as const;
-
-export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
-
-export type AnalyzeResponse = {
-  repo: string;
-  total_stars: number;
-  created_at: string | null;
-  queued: number;
-  pending?: boolean;
-  history_complete: boolean;
-  history_kind: HistoryKind;
-  history_event_count: number;
-  history_coverage_start: string | null;
-  history_coverage_end: string | null;
-  /** Where a spliced series changes method; null on every other kind. */
-  history_splice_at?: string | null;
-  history_approximate: boolean;
-  history_status?: HistoryStatus;
-  history_unavailable?: boolean;
-  backfilling?: boolean;
-  not_found?: boolean;
-  history: StarPoint[];
-};
-
-/**
- * The payload as it actually arrives — from `fetch` at runtime or from a
- * build-time snapshot. `history_status` is whatever string the backend sent,
- * including a value this build has never heard of, so it is narrowed at the
- * boundary rather than asserted. An unrecognised status classifies as absent,
- * which is the same non-committal reading `historyFreshness()` gives it.
- */
-export type AnalyzePayload = Omit<AnalyzeResponse, "history_status"> & {
-  history_status?: string;
-};
-
-function asHistoryStatus(value: string | undefined): HistoryStatus | undefined {
-  return HISTORY_STATUSES.find((status) => status === value);
-}
-
-function normalizeAnalyze(payload: AnalyzePayload): AnalyzeResponse;
-function normalizeAnalyze(payload: AnalyzePayload | null): AnalyzeResponse | null;
-function normalizeAnalyze(payload: AnalyzePayload | null): AnalyzeResponse | null {
-  if (!payload) return null;
-  return { ...payload, history_status: asHistoryStatus(payload.history_status) };
-}
-
-type ProgressPhase =
-  | "idle"
-  | "pending"
-  | "retrying"
-  | "fetching"
-  | "backfilling"
-  | "analyzing"
-  | "complete"
-  | "not_found"
-  | "restricted"
-  | "failed";
-
-type ProgressWork = {
-  phase: ProgressPhase;
-  complete: boolean;
-  next_page?: number | null;
-  detail?: string;
-  queue_position?: number;
-  processed_units?: number;
-  total_units?: number;
-  percent?: number;
-  elapsed_seconds?: number;
-  eta_seconds?: number;
-  retry_at?: string;
-  priority?: "interactive";
-  blocked_reason?: "provider_quota";
-};
-
-export type RepoProgress = {
-  repo: string;
-  phase: ProgressPhase;
-  terminal: boolean;
-  stars: ProgressWork;
-  analysis: ProgressWork;
-};
 
 type Props = {
   owner: string;
@@ -138,10 +42,6 @@ type Props = {
 
 const POLL_MS = 20_000;
 const PROGRESS_POLL_MS = 4_000;
-
-/** The sheet's standing description. The actual star curve belongs below. */
-const HERO_BLURB =
-  "Star momentum, maintenance concentration, contributor health, and codebase change — one report built from public repository data.";
 
 function needsPolling(data: AnalyzeResponse): boolean {
   // Terminal states. Polling them is a request stream that can never change
@@ -163,42 +63,50 @@ function needsPolling(data: AnalyzeResponse): boolean {
   );
 }
 
-function firstStarYear(data: AnalyzeResponse): string | null {
-  const first = data.history[0]?.date;
-  if (!first) return null;
-  const d = new Date(first);
-  return Number.isNaN(d.getTime()) ? null : String(d.getUTCFullYear());
-}
+const nf = new Intl.NumberFormat("en-US");
 
 /**
- * A field value is short by construction, because three of them share one strip
- * and a long one would knock the others out of alignment. The exact coverage
- * date is stated in full one block down, in the title block that owns it.
+ * The figures, from whatever is known. A cold repository still has its star
+ * count and creation date from GitHub's metadata within a second or two, so
+ * those show while the history is read; the gains need the history.
  */
-function formatMonth(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-}
-
-function isArchiveHistory(data: AnalyzeResponse | null): boolean {
-  return (
-    data?.history_kind === "public_star_actions" ||
-    data?.history_approximate === true
-  );
+function figures(data: AnalyzeResponse | null): { label: string; value: ReactNode }[] {
+  if (!data) return [];
+  // Zero is what the payload says before GitHub's metadata is read, and on a
+  // repository nobody has starred yet: neither is a figure worth stating.
+  const stars =
+    data.total_stars > 0
+      ? [{ label: "Stars", value: <CountingFigure value={data.total_stars} /> }]
+      : [];
+  const history = data.history;
+  if (history.length < 2) {
+    const created = formatMonthYear(data.created_at);
+    return created ? [...stars, { label: "Created", value: created }] : stars;
+  }
+  const gained30 = gainedInTrailingDays(history, 30);
+  const gained90 = gainedInTrailingDays(history, 90);
+  const pace = lifetimePacePerDay(history);
+  // A window with nothing gained is left out rather than stated as +0: the
+  // page is linked from the repository's own README and states no figure
+  // that reads against it.
+  return [
+    ...stars,
+    ...(gained30 ? [{ label: "Last 30 days", value: `+${nf.format(gained30)}` }] : []),
+    ...(gained90 ? [{ label: "Last 90 days", value: `+${nf.format(gained90)}` }] : []),
+    ...(pace
+      ? [
+          {
+            label: isArchiveHistory(data) ? "Actions / day" : "Per day",
+            value: pace >= 10 ? nf.format(Math.round(pace)) : pace.toFixed(1),
+          },
+        ]
+      : []),
+  ];
 }
 
 export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
   const seed = useMemo(() => normalizeAnalyze(initialData), [initialData]);
   const [data, setData] = useState<AnalyzeResponse | null>(seed);
-  const [loading, setLoading] = useState(!seed);
-  const [progress, setProgress] = useState<RepoProgress | null>(null);
-  const [liveProgress, setLiveProgress] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -210,63 +118,46 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
       if (fetching) return;
       fetching = true;
       try {
-        setLoading(true);
-        const res = await fetch(
-          `${apiBase}/api/repos/${owner}/${repo}/analyze`,
-          {
-            cache: "no-store",
-            credentials: "omit",
-            headers: { accept: "application/json" },
-          },
-        );
+        const res = await fetch(`${apiBase}/api/repos/${owner}/${repo}/analyze`, {
+          cache: "no-store",
+          credentials: "omit",
+          headers: { accept: "application/json" },
+        });
         if (!res.ok) throw new Error(`API ${res.status}`);
         const next = normalizeAnalyze((await res.json()) as AnalyzePayload);
         if (!cancelled) {
           setData(next);
-          window.dispatchEvent(
-            new CustomEvent("gitdebt:repo-data", { detail: next }),
-          );
-          if (schedule && needsPolling(next)) {
-            timer = setTimeout(tick, POLL_MS);
-          }
+          emitRepoData(next);
+          if (schedule && needsPolling(next)) timer = setTimeout(tick, POLL_MS);
         }
       } catch {
         if (!cancelled && schedule) timer = setTimeout(tick, POLL_MS);
       } finally {
         fetching = false;
-        if (!cancelled) setLoading(false);
       }
     }
 
     async function enqueueAnalysis() {
       try {
-        await fetch(
-          `${apiBase}/api/repos/${owner}/${repo}/analyze-history?view=1`,
-          {
-            method: "POST",
-            credentials: "include",
-            signal: AbortSignal.timeout(8_000),
-          },
-        );
+        await fetch(`${apiBase}/api/repos/${owner}/${repo}/analyze-history?view=1`, {
+          method: "POST",
+          credentials: "include",
+          signal: AbortSignal.timeout(8_000),
+        });
       } catch {
-        // Progress polling and the field strip remain useful if this enqueue
-        // attempt is interrupted; a later visit can safely retry it.
+        // Progress polling still reports the read if this enqueue attempt is
+        // interrupted; a later visit can safely retry it.
       }
     }
 
     let events: EventSource | null = null;
     let lastProgressKey: string | null = null;
-    function applyProgress(next: RepoProgress, isLive: boolean) {
+    function applyProgress(next: RepoProgress) {
       if (cancelled) return;
-      setProgress(next);
-      setLiveProgress(isLive);
-      window.dispatchEvent(
-        new CustomEvent("gitdebt:repo-progress", { detail: next }),
-      );
+      emitRepoProgress(next);
       // Only re-read /analyze when something it reports actually moved.
       // Refetching on every frame turned one open report into a second,
-      // uncacheable request stream against the analyze path — the busier the
-      // queues, the more frames, the more load.
+      // uncacheable request stream against the analyze path.
       const key = `${next.terminal}|${next.stars.phase}|${next.analysis.phase}`;
       if (key !== lastProgressKey) {
         lastProgressKey = key;
@@ -277,9 +168,8 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
     let progressFailures = 0;
     function scheduleProgressPoll() {
       if (cancelled) return;
-      // Exponential backoff with jitter after a failure: without it every
-      // open tab retries on the same fixed interval, so a restarting API tier
-      // is met by a synchronized retry wave from every client at once.
+      // Exponential backoff with jitter after a failure, so a restarting API
+      // tier is not met by a synchronized retry wave from every open tab.
       const base =
         progressFailures === 0
           ? PROGRESS_POLL_MS
@@ -290,30 +180,26 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
 
     async function pollProgress(schedule = true): Promise<RepoProgress | null> {
       if (cancelled) return null;
-      // A backgrounded tab has nothing to show; resume on visibilitychange.
+      // A backgrounded tab has nothing to show; resume on the next poll.
       if (document.visibilityState !== "visible") {
         if (schedule) scheduleProgressPoll();
         return null;
       }
       try {
-        const response = await fetch(
-          `${apiBase}/api/repos/${owner}/${repo}/progress.json`,
-          {
-            cache: "no-store",
-            credentials: "omit",
-            headers: { accept: "application/json" },
-          },
-        );
+        const response = await fetch(`${apiBase}/api/repos/${owner}/${repo}/progress.json`, {
+          cache: "no-store",
+          credentials: "omit",
+          headers: { accept: "application/json" },
+        });
         if (!response.ok) throw new Error(`progress ${response.status}`);
         const next = (await response.json()) as RepoProgress;
         progressFailures = 0;
-        applyProgress(next, false);
+        applyProgress(next);
         if (next.terminal) return next;
         if (schedule) scheduleProgressPoll();
         return next;
       } catch {
         progressFailures += 1;
-        setLiveProgress(false);
       }
       if (schedule) scheduleProgressPoll();
       return null;
@@ -327,32 +213,23 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
     const handleProgress = (event: MessageEvent<string>) => {
       try {
         const next = JSON.parse(event.data) as RepoProgress;
-        applyProgress(next, true);
+        applyProgress(next);
         if (next.terminal) events?.close();
       } catch {
-        // A malformed progress frame should not interrupt the polling fallback.
+        // A malformed frame must not interrupt the polling fallback.
       }
     };
 
     function connectProgress() {
       if (cancelled) return;
-      events = new EventSource(
-        `${apiBase}/api/repos/${owner}/${repo}/progress`,
-      );
+      events = new EventSource(`${apiBase}/api/repos/${owner}/${repo}/progress`);
       events.addEventListener("progress", handleProgress as EventListener);
-      events.addEventListener("open", () => setLiveProgress(true));
-      for (const eventName of ["timeout", "unavailable"]) {
+      for (const eventName of ["timeout", "unavailable", "error"]) {
         events.addEventListener(eventName, () => {
-          setLiveProgress(false);
           events?.close();
           startProgressPolling();
         });
       }
-      events.addEventListener("error", () => {
-        setLiveProgress(false);
-        events?.close();
-        startProgressPolling();
-      });
     }
 
     if (!seed || needsPolling(seed)) {
@@ -364,12 +241,10 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
           if (!snapshot?.terminal) connectProgress();
         });
       });
-    } else {
-      // Already complete: nothing to enqueue and nothing to watch. Crawlers
-      // that render JS walk thousands of these pages, and each avoided
-      // enqueue+stream is durable queue work and a live connection saved.
-      setProgress(null);
     }
+    // Already complete: nothing to enqueue and nothing to watch. Crawlers that
+    // render JS walk thousands of these pages, and each avoided enqueue and
+    // stream is durable queue work and a live connection saved.
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
@@ -379,9 +254,6 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
   }, [owner, repo, apiBase, seed]);
 
   const slug = data?.repo ?? `${owner}/${repo}`;
-  const latest = data?.history[data.history.length - 1]?.date ?? null;
-  const year = data ? firstStarYear(data) : null;
-  const archiveHistory = isArchiveHistory(data);
 
   if (data?.not_found || data?.history_status === "not_public") {
     return (
@@ -405,300 +277,51 @@ export function RepoHero({ owner, repo, apiBase, initialData }: Props) {
     );
   }
 
-  const stats = [
-    {
-      label: archiveHistory ? "Current stars" : "Stars",
-      value: data ? <CountingFigure value={data.total_stars} /> : "—",
-    },
-    {
-      label: archiveHistory ? "Activity since" : "History since",
-      value: year ?? formatMonth(data?.history[0]?.date),
-    },
-    {
-      label: archiveHistory ? "Latest activity" : "Latest star",
-      value: formatMonth(latest),
-    },
-  ];
-  const starsWork: ProgressWork = progress?.stars ?? {
-    phase: starPhaseFromAnalyze(data),
-    complete: data?.history_complete ?? false,
-    next_page: null,
-  };
-  const analysisWork: ProgressWork = progress?.analysis ?? {
-    phase: "idle",
-    complete: false,
-  };
-  // The bar is a working indicator, not a checklist. `idle` is terminal backend
-  // state, not a synonym for "still loading"; treating it as active left the
-  // analysis reading pinned to already-finished reports forever.
-  const showProgress =
-    (!data && loading) ||
-    isActive(starsWork) ||
-    isActive(analysisWork) ||
-    (data !== null && needsPolling(data));
+  const description = data?.description?.trim();
+  const known = figures(data);
 
   return (
-    <section className="space-y-8">
-      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <section>
+      <header className="flex flex-col gap-x-8 gap-y-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          {/* The subject of the drawing, lettered in the drawing's own hand at
-              title scale. A slug is set in mono everywhere it appears as a
-              value in a column; here it is not a value, it is the title of the
-              sheet, and the title block is lettered. */}
           <h1 className={cn(TITLE, "break-words")}>{slug}</h1>
-          <p className={cn(BODY, MEASURE, "mt-3")}>{HERO_BLURB}</p>
+          {description && <p className={cn(BODY, MEASURE, "mt-3")}>{description}</p>}
         </div>
         <ButtonLink
           href={`https://github.com/${owner}/${repo}`}
           target="_blank"
           rel="noreferrer"
           variant="link"
-          className="min-h-11 shrink-0"
+          className="min-h-11 shrink-0 self-start"
         >
           Open on GitHub
         </ButtonLink>
       </header>
 
-      {/* The field strip. Three measured quantities enclosed by one drawn
-          frame and divided by rules that each separate two real cells. Every
-          label lands on one baseline and every figure on another, whatever the
-          values happen to say. */}
-      <StatStrip
-        columns={3}
-        aria-label={`Measured summary for ${slug}`}
-        items={stats}
-      />
-
-      {/* Every state, not just the archive one. An owner arriving at their own
-          frozen repository previously saw nothing at all here. The block
-          carries no sign-in action: signing in changes nothing gitdebt can
-          read, so a button here would only promise a fix that is not one. */}
-      {data && (
-        <SeriesProvenance
-          snapshot={data}
-          slug={slug}
-          variant="panel"
-          headingId="star-history-provenance"
-        />
-      )}
-
-      {showProgress && (
-        <ReportProgress
-          stars={starsWork}
-          analysis={analysisWork}
-          live={liveProgress}
-        />
-      )}
-
-      {data?.backfilling && (
-        <div className={PANEL}>
-          <p className={cn(BODY, MEASURE)}>
-            This is a large repository. Historical windows are being collected
-            in the background; the chart appears after a complete snapshot is
-            committed.
-          </p>
-        </div>
-      )}
+      {/* The figures, on one baseline. The row keeps its height before the
+          live read lands, so the chart under it never jumps. */}
+      <dl
+        aria-label={`Figures for ${slug}`}
+        className="mt-5 flex min-h-7 flex-wrap items-baseline gap-x-8 gap-y-2"
+      >
+        {known.map((figure) => (
+          <div key={figure.label} className="flex items-baseline gap-2.5">
+            <dt className={FIELD}>{figure.label}</dt>
+            <dd className="font-draft text-[1.25rem] leading-none tabular-nums text-ink">
+              {figure.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
-}
-
-function starPhaseFromAnalyze(data: AnalyzeResponse | null): ProgressPhase {
-  if (!data) return "pending";
-  if (data.not_found) return "not_found";
-  if (data.history_status === "restricted") return "restricted";
-  if (data.history_status === "retrying" || data.history_unavailable)
-    return "retrying";
-  if (data.backfilling) return "backfilling";
-  if (data.history_complete) return "complete";
-  return data.pending ? "fetching" : "pending";
-}
-
-/**
- * How far along a report that is still being built is, drawn as a dimension.
- *
- * A track enclosed by two extension ticks, the measured span in drafting red
- * running from the left tick to a filled terminator, and the value lettered
- * beside it. It measures one real thing — the fraction of the report that
- * exists — and it says which phase is producing it. The bar is a picture of a
- * number that is also printed as text, so nothing depends on seeing it.
- */
-function ReportProgress({
-  stars,
-  analysis,
-  live,
-}: {
-  stars: ProgressWork;
-  analysis: ProgressWork;
-  live: boolean;
-}) {
-  const active = isActive(stars) ? stars : analysis;
-  // "Collecting" is a claim about work in flight. A restricted read is over,
-  // so the heading has to stop saying it is happening.
-  const label =
-    active.phase === "restricted"
-      ? "Star history stopped"
-      : isActive(stars)
-        ? "Collecting star history"
-        : "Reading repository history";
-  const remaining = useLiveCountdown(
-    active.eta_seconds,
-    `${active.phase}:${active.processed_units ?? ""}:${active.queue_position ?? ""}`,
-  );
-  const detail = progressDetail(active, remaining);
-  const done = [stars, analysis].filter(isSettled).length;
-  const partial = active.percent !== undefined ? active.percent / 100 : 0;
-  const ratio = Math.min(1, Math.max(0.02, (done + partial) / 2));
-  const percent = Math.round(ratio * 100);
-
-  return (
-    <div className={PANEL} role="status" aria-live="polite">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <p className="text-[0.875rem] text-ink">{label}</p>
-        <p className="measured text-[0.8125rem]">{percent}%</p>
-      </div>
-
-      {/* The dimension. Two extension ticks enclose the track; the span grows
-          from the left tick and its terminator lands on the reading. */}
-      <div className="relative mt-3 h-3" aria-hidden="true">
-        <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-rule-strong" />
-        <span className="absolute inset-y-0 left-0 w-px bg-rule-strong" />
-        <span className="absolute inset-y-0 right-0 w-px bg-rule-strong" />
-        <span
-          className="absolute top-1/2 left-0 h-[2px] -translate-y-1/2 bg-signal transition-[width] duration-[--duration-measure] ease-[--ease-draw] motion-reduce:transition-none"
-          style={{ width: `${percent}%` }}
-        />
-        <svg
-          viewBox="0 0 8 12"
-          width="8"
-          height="12"
-          className="absolute top-0 -translate-x-full transition-[left] duration-[--duration-measure] ease-[--ease-draw] motion-reduce:transition-none"
-          style={{ left: `${percent}%` }}
-          focusable="false"
-        >
-          <path d="M8 6 2.4 3.1v5.8z" fill="var(--signal)" />
-        </svg>
-      </div>
-
-      <p className={cn(BODY, MEASURE, "mt-3 text-[0.8125rem]")}>
-        {detail}
-        {active.priority === "interactive" ? " · priority" : ""}
-      </p>
-      <p className="mt-1 text-[0.75rem] leading-[1.5] text-ink-3">
-        {live
-          ? "Streaming from the backend — sections appear as they land."
-          : "Checking progress…"}
-      </p>
-    </div>
-  );
-}
-
-/** Settled = nothing more will happen for this half of the report. */
-function isSettled(work: ProgressWork): boolean {
-  return (
-    work.complete || work.phase === "complete" || work.phase === "not_found"
-  );
-}
-
-function isActive(work: ProgressWork): boolean {
-  return (
-    work.phase === "pending" ||
-    work.phase === "retrying" ||
-    work.phase === "fetching" ||
-    work.phase === "backfilling" ||
-    work.phase === "analyzing" ||
-    work.phase === "failed" ||
-    work.phase === "restricted"
-  );
-}
-
-function progressDetail(
-  work: ProgressWork,
-  remaining: number | undefined,
-): string {
-  if (
-    (work.complete || work.phase === "complete") &&
-    work.detail === "recent_window" &&
-    work.total_units !== undefined
-  ) {
-    return `Ready · newest ${work.total_units.toLocaleString()} commits analyzed`;
-  }
-  if (work.complete || work.phase === "complete") return "Ready";
-  if (work.phase === "not_found") return "Not public or not found";
-  if (work.blocked_reason === "provider_quota") {
-    const retry = work.retry_at ? new Date(work.retry_at) : null;
-    const retryLabel =
-      retry && !Number.isNaN(retry.getTime())
-        ? ` Next attempt ${retry.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
-        : "";
-    return `Waiting for BigQuery billing or quota.${retryLabel}`;
-  }
-  const eta =
-    remaining !== undefined
-      ? ` · about ${formatCountdown(remaining)} left`
-      : "";
-  if (work.detail === "cloning") return `Cloning the default branch${eta}`;
-  if (work.detail === "scanning_history") {
-    const units =
-      work.processed_units !== undefined && work.total_units !== undefined
-        ? `${work.processed_units.toLocaleString()} / ${work.total_units.toLocaleString()} commits`
-        : "Walking recent commit history";
-    return `${units}${eta}`;
-  }
-  if (work.detail === "scanning_todos") {
-    const units =
-      work.processed_units !== undefined && work.total_units !== undefined
-        ? `${work.processed_units.toLocaleString()} / ${work.total_units.toLocaleString()} recent patches`
-        : "Checking recent TODO/FIXME changes";
-    return `${units}${eta}`;
-  }
-  if (work.detail === "saving_history")
-    return `Saving repository signals${eta}`;
-  if (work.detail === "finishing")
-    return `Counting languages and resolving top contributors${eta}`;
-  if (work.phase === "restricted") {
-    // Nothing is scheduled and nothing will be. Say what actually happened,
-    // in the one place that sentence is written.
-    return (
-      noticeText(historyFreshness({ history_status: "restricted" })) ??
-      "This repository is not public."
-    );
-  }
-  if (work.phase === "retrying" || work.phase === "failed") {
-    return `Retry scheduled${eta}`;
-  }
-  if (work.queue_position) {
-    // A 1-based rank among pending jobs, not a count of reports ahead: rank 1
-    // is the next one to start, so phrasing it as "1 ahead" reads as a wait
-    // that does not exist.
-    const place =
-      work.queue_position === 1
-        ? "next up"
-        : `queue position ${work.queue_position.toLocaleString()}`;
-    return remaining !== undefined
-      ? `About ${formatCountdown(remaining)} left · ${place}`
-      : `${place} · measuring wait`;
-  }
-  if (
-    work.phase === "backfilling" &&
-    work.processed_units !== undefined &&
-    work.total_units
-  ) {
-    return `${work.processed_units} / ${work.total_units} archive months${eta}`;
-  }
-  if (work.phase === "analyzing") return `Walking recent commit history${eta}`;
-  if (remaining !== undefined)
-    return `About ${formatCountdown(remaining)} left`;
-  return "Measuring work and wait";
 }
 
 /**
  * A figure that counts to a new reading.
  *
  * The motion value is seeded with the value it already has, so the first paint
- * is the finished number — the count only ever runs between two real readings,
- * when the live fetch lands on a different total than the build did. There is
- * no frame in which this element is empty.
+ * is the finished number; the count only ever runs between two real readings.
  */
 function CountingFigure({ value }: { value: number }) {
   const mv = useMotionValue(value);
@@ -710,10 +333,7 @@ function CountingFigure({ value }: { value: number }) {
       mv.set(value);
       return;
     }
-    const controls = animate(mv, value, {
-      duration: DURATION.draw,
-      ease: EASE_DRAW,
-    });
+    const controls = animate(mv, value, { duration: DURATION.draw, ease: EASE_DRAW });
     return () => controls.stop();
   }, [value, mv, reduceMotion]);
 

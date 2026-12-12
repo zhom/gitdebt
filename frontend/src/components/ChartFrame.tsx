@@ -8,10 +8,18 @@ import {
   type RefObject,
 } from "react";
 
-import { FIELD, PANEL } from "@/components/style-tokens";
-import { Button } from "@/components/ui/button";
-import { CONTROL, Segmented, Separator } from "@/components/ui/controls";
+import { CAPTION, FIELD, PANEL } from "@/components/style-tokens";
+import { Segmented, Separator, Switch } from "@/components/ui/controls";
 import { Terminator } from "@/components/ui/marks";
+import {
+  RANGE_PRESETS,
+  dayOf,
+  monthsBefore,
+  presetOf,
+  rangeLabel,
+  type ChartAxis,
+  type RangePreset,
+} from "@/lib/chart-range";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -19,12 +27,10 @@ import { cn } from "@/lib/utils";
  * The sheet a plotted chart is drawn on, and the pure geometry every chart on
  * this site shares.
  *
- * `ChartViewer` and `ComparisonSheet` used to carry two copies of the same
- * caption row — the same two date fields, the same log toggle, the same axis
- * switch, the same embed menu, and the same inverted-range sentence, word for
- * word. Two copies of one control row is not two components, it is one
- * component written twice, and the second copy is where the drift starts. It
- * lives here once.
+ * `ChartViewer` and `ComparisonSheet` share one control row: the range
+ * presets, the scale and axis switches, and the embed menu. A range is picked
+ * in one click (1M, 3M, 1Y, 3Y, All) or drawn by dragging across the plot;
+ * there are no date fields to type into.
  *
  * The measuring helpers sit here too, because both charts measure the same way
  * and neither of them may guess: `usePlotWidth` reads the real drawn width so
@@ -33,10 +39,8 @@ import { cn } from "@/lib/utils";
  * segments rather than asking the DOM for them after the fact.
  */
 
-export type ChartAxis = "date" | "timeline";
-
-/** A calendar day, the only shape the range fields accept. */
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export type { ChartAxis } from "@/lib/chart-range";
+export { DATE_RE } from "@/lib/chart-range";
 
 const AXIS_OPTIONS = [
   { value: "date" as const, label: "Date" },
@@ -48,8 +52,10 @@ const SCALE_OPTIONS = [
   { value: "log" as const, label: "Log" },
 ];
 
-const DATE_FIELD =
-  "min-h-11 w-[8.75rem] px-2 font-mono text-[0.8125rem] tabular-nums";
+const PRESET_OPTIONS = RANGE_PRESETS.map((preset) => ({
+  value: preset.value,
+  label: preset.label,
+}));
 
 /* ── Interpolation ───────────────────────────────────────────────────────── */
 
@@ -171,6 +177,10 @@ export function stride<T>(items: T[], limit: number): T[] {
 /** Whole months between two epoch times, as a drawing states a span. */
 export function spanLabel(from: number, to: number): string {
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return "";
+  // A window shorter than a month is stated in days: "1 MO" over nine days
+  // would be a dimension that measures something else.
+  const days = Math.round((to - from) / 86_400_000);
+  if (days < 28) return `${Math.max(1, days)} D`;
   const months = Math.max(1, Math.round((to - from) / 2_629_800_000));
   const years = Math.floor(months / 12);
   const rest = months % 12;
@@ -341,13 +351,20 @@ export type ChartFrameProps = {
   onAxisChange: (axis: ChartAxis) => void;
   logScale: boolean;
   onLogScaleChange: (logScale: boolean) => void;
+  /** Inclusive window, `YYYY-MM-DD` or "" for an open end. */
   from: string;
   to: string;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
+  /** The full range. The `All` preset calls it. */
   onReset: () => void;
   /** True when `to` precedes `from`. Reported, never silently applied. */
   inverted: boolean;
+  /** The last day of the series; presets count back from it. Today when omitted. */
+  latest?: string;
+  /** Count from zero at the window's start. Offered only while a window is set. */
+  rebase?: boolean;
+  onRebaseChange?: (rebase: boolean) => void;
   /** The embed menu, built by the caller because only it knows the asset URL. */
   embed?: ReactNode;
   className?: string;
@@ -366,55 +383,59 @@ export function ChartFrame({
   onToChange,
   onReset,
   inverted,
+  latest,
+  rebase = false,
+  onRebaseChange,
   embed,
   className,
   children,
 }: ChartFrameProps) {
   const id = useId();
-  const hasRange = Boolean(from || to);
+  const end = latest?.slice(0, 10) || dayOf(Date.now());
+  const preset = presetOf({ from, to }, end);
+  const custom = preset === null && !inverted ? rangeLabel({ from, to }) : "";
+
+  function pick(next: RangePreset) {
+    const months = RANGE_PRESETS.find((item) => item.value === next)?.months ?? 0;
+    if (months === 0) {
+      onReset();
+      return;
+    }
+    // The open end first: a window still closed on an earlier day would
+    // otherwise read as reversed for the moment the new start arrives.
+    onToChange("");
+    onFromChange(monthsBefore(end, months));
+  }
 
   return (
     <figure className={cn(PANEL, "min-w-0 max-w-full", className)}>
-      <figcaption className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <figcaption className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
         {title && <span className={FIELD}>{title}</span>}
 
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-            <label htmlFor={`${id}-from`} className={FIELD}>
-              From
-              <span className="sr-only"> date (YYYY-MM-DD)</span>
-            </label>
-            <input
-              id={`${id}-from`}
-              name="from"
-              type="date"
-              value={from}
-              onChange={(event) => onFromChange(event.target.value)}
-              className={cn(CONTROL, DATE_FIELD)}
-            />
-            <label htmlFor={`${id}-to`} className={FIELD}>
-              To
-              <span className="sr-only"> date (YYYY-MM-DD)</span>
-            </label>
-            <input
-              id={`${id}-to`}
-              name="to"
-              type="date"
-              value={to}
-              onChange={(event) => onToChange(event.target.value)}
-              className={cn(CONTROL, DATE_FIELD)}
-            />
-            {hasRange && (
-              <Button variant="quiet" onClick={onReset}>
-                Reset
-              </Button>
-            )}
-          </div>
-
-          {/* Two settings, two identical controls. The log switch used to be a
-              filled button beside an outlined one, which is a preset pair and
-              says nothing about what it selects; a scale is a choice between
-              two named things, so it is drawn as one. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+          <Segmented
+            role="radiogroup"
+            aria-label="Range"
+            value={preset}
+            options={PRESET_OPTIONS}
+            onValueChange={pick}
+            itemClassName="min-h-11 px-2.5 sm:px-3"
+          />
+          {custom && (
+            <span className={cn(CAPTION, "font-mono tabular-nums")}>{custom}</span>
+          )}
+          {from && onRebaseChange && (
+            <span className="inline-flex min-h-11 items-center gap-2">
+              <Switch
+                checked={rebase}
+                onCheckedChange={onRebaseChange}
+                aria-labelledby={`${id}-rebase`}
+              />
+              <span id={`${id}-rebase`} className={FIELD}>
+                From zero
+              </span>
+            </span>
+          )}
           <Segmented
             role="radiogroup"
             aria-label="Value scale"
@@ -440,10 +461,7 @@ export function ChartFrame({
           role="alert"
           className="mt-3 flex items-start gap-2 text-[0.8125rem] leading-[1.5] text-ink"
         >
-          <Terminator
-            size={14}
-            className="mt-[0.2rem] shrink-0 text-signal"
-          />
+          <Terminator size={14} className="mt-[0.2rem] shrink-0 text-signal" />
           The end date is before the start date. Showing the full range.
         </p>
       )}

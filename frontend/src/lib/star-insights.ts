@@ -6,6 +6,8 @@
  * SSR output stays stable within an edge-cache window.
  */
 
+import { isDay } from "./chart-range.ts";
+
 export type HistoryPoint = { date: string; stars: number };
 
 const DAY_MS = 86_400_000;
@@ -144,4 +146,187 @@ export function growthTrend(
   if (recentPace > lifetime * 1.25) return "accelerating";
   if (recentPace < lifetime * 0.75) return "slowing";
   return "steady";
+}
+
+/* ── Highlights ─────────────────────────────────────────────────────────── */
+
+type GainWindow = { stars_gained: number; from: string; to: string; window_days: number };
+
+/**
+ * `star_history_insights` from the analyze payload, read from the full daily
+ * series. Every field is optional: an older payload simply has fewer facts.
+ */
+export type StarHistoryInsights = {
+  /** Every round number up to the next unreached one, which has nulls. */
+  milestones?: { stars: number; reached_at: string | null; days_from_creation: number | null }[];
+  largest_day?: GainWindow | null;
+  largest_week?: GainWindow | null;
+  largest_month?: GainWindow | null;
+  /** Days on which any star arrived. */
+  days_with_stars?: number;
+  /** The longest run of consecutive starred days; only runs of two or more. */
+  longest_streak?: { days: number; from: string; to: string } | null;
+  best_year?: { year: number; stars_gained: number } | null;
+  /** Present only while stars arrive and the date is within three years. */
+  next_milestone?: { stars: number; expected_on: string; stars_last_90_days: number } | null;
+  /** Stories that linked the repository, most points first. */
+  moments?: {
+    source: string;
+    title: string;
+    url: string;
+    points: number;
+    comments: number;
+    /** `YYYY-MM-DD` */
+    posted_on: string;
+    /** Stars that day and the two days after. */
+    stars_gained: number;
+  }[];
+};
+
+export type StarHighlight = { label: string; value: string; note: string };
+
+const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
+
+function shortDay(date: string): string | null {
+  const t = Date.parse(date.length === 10 ? `${date}T00:00:00Z` : date);
+  if (Number.isNaN(t)) return null;
+  return new Date(t).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** "560 days", "5.3 years": how long a milestone took, as a person says it. */
+function duration(days: number): string {
+  if (days < 730) return `${thousands(Math.max(1, days))} day${days === 1 ? "" : "s"}`;
+  return `${(days / 365.25).toFixed(1)} years`;
+}
+
+/**
+ * The facts worth a glance beside the chart, each in a positive or neutral
+ * frame: the latest round number reached and how long it took, the next one
+ * when stars are arriving, the best day, month and year, and the longest run
+ * of starred days.
+ *
+ * A figure that could only read as bad news for the repository is left out,
+ * never softened: no slowdown, no decline, no zero. The page is linked from
+ * the repository's own README, and a stat that reads against it there is one
+ * the owner cannot safely link to. The backend already withholds a next
+ * milestone that is not in sight, so this states it whenever it is given.
+ */
+export function starHighlights(insights: StarHistoryInsights | null | undefined): StarHighlight[] {
+  if (!insights) return [];
+  const out: StarHighlight[] = [];
+
+  const reached = insights.milestones?.filter((m) => m.reached_at !== null).at(-1);
+  const reachedOn = formatMonthYear(reached?.reached_at);
+  const took = reached?.days_from_creation;
+  if (reached && reachedOn && typeof took === "number" && took >= 0) {
+    out.push({
+      label: `Reached ${formatCompact(reached.stars)}`,
+      value: duration(took),
+      note: `after creation, ${reachedOn}`,
+    });
+  }
+
+  const next = insights.next_milestone;
+  const expected = formatMonthYear(next?.expected_on);
+  if (next && expected && next.stars_last_90_days > 0) {
+    out.push({
+      label: `Next ${formatCompact(next.stars)}`,
+      value: expected,
+      note: "at the pace of the last 90 days",
+    });
+  }
+
+  const gain = (label: string, window: GainWindow | null | undefined, prefix: string) => {
+    const day = window ? shortDay(window.from) : null;
+    if (window && day && window.stars_gained > 0) {
+      out.push({ label, value: `+${thousands(window.stars_gained)}`, note: `${prefix}${day}` });
+    }
+  };
+  gain("Best day", insights.largest_day, "");
+  gain("Best month", insights.largest_month, "30 days from ");
+
+  const year = insights.best_year;
+  if (year && year.stars_gained > 0) {
+    out.push({ label: "Best year", value: `+${thousands(year.stars_gained)}`, note: String(year.year) });
+  }
+
+  const streak = insights.longest_streak;
+  const streakFrom = streak ? shortDay(streak.from) : null;
+  const streakTo = streak ? shortDay(streak.to) : null;
+  if (streak && streak.days >= 2 && streakFrom && streakTo) {
+    out.push({
+      label: "Longest streak",
+      value: `${thousands(streak.days)} days`,
+      note: `${streakFrom} to ${streakTo}`,
+    });
+  }
+
+  const starred = insights.days_with_stars;
+  if (typeof starred === "number" && starred > 0) {
+    out.push({ label: "Starred days", value: thousands(starred), note: "days with a new star" });
+  }
+  return out;
+}
+
+/* ── Moments ────────────────────────────────────────────────────────────── */
+
+export type StarMoment = {
+  title: string;
+  url: string;
+  points: number;
+  /** `YYYY-MM-DD` */
+  postedOn: string;
+  starsGained: number;
+};
+
+/** An address a link may point at: http or https, nothing else. */
+function safeUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Hacker News stories that explain a spike, most points first: only those
+ * after which stars arrived, and only as many as the chart marks. Validated
+ * here, at the boundary: the title is plain text, the link is http or https,
+ * and the day is a real day.
+ */
+export function starMoments(
+  insights: StarHistoryInsights | null | undefined,
+  limit = 3,
+): StarMoment[] {
+  const out: StarMoment[] = [];
+  for (const moment of insights?.moments ?? []) {
+    const url = safeUrl(moment?.url);
+    const title = typeof moment?.title === "string" ? moment.title.trim() : "";
+    const day = typeof moment?.posted_on === "string" ? moment.posted_on : "";
+    if (
+      moment?.source !== "hacker_news" ||
+      !url ||
+      !title ||
+      !isDay(day) ||
+      !(moment.stars_gained > 0)
+    ) {
+      continue;
+    }
+    out.push({
+      title,
+      url,
+      points: Math.max(0, Math.round(moment.points) || 0),
+      postedOn: day,
+      starsGained: moment.stars_gained,
+    });
+    if (out.length === limit) break;
+  }
+  return out;
 }

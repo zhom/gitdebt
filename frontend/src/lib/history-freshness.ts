@@ -250,8 +250,10 @@ export function sourceLabel(freshness: HistoryFreshness): string {
       return "GitHub stargazer list, then historical star data";
     case "restricted":
       return "No readable source";
+    // Cold, queued, or a payload too old to classify. Says the one true thing
+    // without the jargon of a source being "established".
     case "unknown":
-      return "Source not established";
+      return "Not read yet";
   }
 }
 
@@ -271,14 +273,14 @@ export function stateLabel(freshness: HistoryFreshness): string {
     case "restricted":
       return "Cannot be read";
     case "unknown":
-      return "Being read";
+      return "Waiting to be read";
   }
 }
 
 /** How far the series runs. A date, never a proportion of anything. */
 export function coverageLabel(freshness: HistoryFreshness): string {
   const through = formatThrough(freshness.through);
-  return through ? `Covers through ${through}` : "Coverage window not established";
+  return through ? `Covers through ${through}` : "No coverage date yet";
 }
 
 /** The paragraph under the mark. Three states delegate, so they are never retyped. */
@@ -310,7 +312,7 @@ export function sourceDetail(freshness: HistoryFreshness): string {
 }
 
 const UNESTABLISHED =
-  "gitdebt has not established a source for this series yet. The chart appears once one is.";
+  "gitdebt has not read this repository's star history yet. The chart draws here when it arrives.";
 
 /**
  * The line weight a drawing would give this series, as an SVG dash array.

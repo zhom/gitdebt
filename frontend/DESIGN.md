@@ -195,6 +195,16 @@ trace and states the reading there, so it never cuts a chord across the curve
 and its value always matches its height. Its last frame is exactly what React
 rendered.
 
+A star chart is read, windowed and taken away from the sheet itself. The
+reading under the leader is also lettered as one line above the plot (the day,
+the total, the stars gained that day) and the arrow keys step through the
+readings. A window is picked in one click (1M, 3M, 1Y, 3Y, All) or drawn by
+dragging across the plot: while the drag lasts, two extension lines rise from
+the baseline at its ends and a dimension line between them carries the span.
+The window lives in the page address in the asset URLs' own words (`from`,
+`to`, `rebase`, `log`, `type`), so a copied link and a saved PNG draw the same
+chart.
+
 The absolute rule: **nothing is invisible until an animation runs.** No
 `opacity: 0` initial state, anywhere. Content is in the markup and painted at
 first paint; the motion happens over a finished drawing. Reduced motion removes

@@ -244,31 +244,27 @@ const readings = [
   {/* ── The sheet. The drawing owns the fold; the words are lettered on it. ── */}
   <section class="registered border-b border-rule bg-paper">
     <div class="mx-auto max-w-6xl px-6 pt-14 pb-10 sm:pt-20">
-      <div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-end">
-        {/*
-          No terminal punctuation. The drawing's hand sets its full stop as an
-          open ring — authentic to a face built from modules, and unmistakable
-          for a CJK full stop at the end of a sentence. A two-line display
-          headline does not need the periods: the line break separates the
-          clauses, which is ordinary display typography and sidesteps the one
-          glyph in this face that fights its own reading.
-        */}
-        <h1 class={TITLE}>
-          Stars say a repository is popular<br />
-          Its commits say whether it is alive
-        </h1>
+      {/*
+        No terminal punctuation. The drawing's hand sets its full stop as an
+        open ring — authentic to a face built from modules, and unmistakable
+        for a CJK full stop at the end of a sentence. A two-line display
+        headline does not need the periods: the line break separates the
+        clauses.
+      */}
+      <h1 class={TITLE}>
+        Stars say a repository is popular<br />
+        Its commits say whether it is alive
+      </h1>
 
-        {/*
-          The lookup is the drawing's input field, not a hero CTA. It is
-          labelled the way a field on a drawing is labelled, and it sits under
-          the title rather than in a panel floated to the right — that
-          arrangement is the one every tool ships and it is not this one.
-        */}
-        <div id="lookup" class="scroll-mt-24 lg:pb-1">
-          <p class={FIELD}>Repository</p>
-          <div class="mt-2.5">
-            <LandingRepoLookup client:load />
-          </div>
+      {/*
+        The lookup is the page's main action, so it sits directly under the
+        title at full measure: a field on the drawing, labelled the way a
+        drawing labels a field.
+      */}
+      <div id="lookup" class="mt-10 max-w-2xl scroll-mt-24">
+        <p class={FIELD}>Repository</p>
+        <div class="mt-2">
+          <LandingRepoLookup client:load />
         </div>
       </div>
 

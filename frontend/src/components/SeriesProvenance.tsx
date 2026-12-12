@@ -1,14 +1,10 @@
 import { type JSX } from "react";
 
-import {
-  BODY,
-  CAPTION,
-  HEADING,
-  MEASURE,
-} from "@/components/style-tokens";
+import { BODY, CAPTION, HEADING, MEASURE } from "@/components/style-tokens";
 import {
   coverageLabel,
   historyFreshness,
+  needsNotice,
   seriesOpen,
   sourceDetail,
   sourceLabel,
@@ -20,8 +16,9 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * The drawing's title block: where this star series came from, said in the only
- * three terms gitdebt can actually observe — SOURCE, COVERAGE DATE, STATE.
+ * Where this star series came from, said in the only three terms gitdebt can
+ * actually observe — SOURCE, COVERAGE DATE, STATE — as one line under the
+ * chart it describes.
  *
  * It is not a verification badge and it must never become one. gitdebt stores
  * star timestamps and an opaque event id — no actors, no stargazer profiles —
@@ -54,7 +51,7 @@ import { cn } from "@/lib/utils";
  * all. There is no animation that content waits for.
  */
 
-export type ProvenanceVariant = "panel" | "inline" | "explainer";
+export type ProvenanceVariant = "inline" | "explainer";
 
 /**
  * A series ink, as the comparison surfaces hand it over. Declared structurally
@@ -70,48 +67,34 @@ export type SeriesProvenanceProps = {
   snapshot?: HistorySnapshot | null;
   /** owner/repo the series belongs to. Used only in copy; omit on explainer. */
   slug?: string;
-  /** Default "panel". */
+  /** Default "inline": one line under the chart it describes. */
   variant?: ProvenanceVariant;
+  /** Under the line, the sentence a spliced, frozen or private series needs. */
+  notice?: boolean;
   /** Series ink on multi-series surfaces (pass comparisonColors()[slug]).
    *  When omitted the line is drawn in graphite. Ink never encodes source on a
    *  multi-series surface: ink = which series, pattern = which source. */
   fill?: SeriesInk;
-  /** aria-labelledby target for variant="panel"; default "series-provenance". */
-  headingId?: string;
   className?: string;
 };
 
 export function SeriesProvenance({
   snapshot,
   slug,
-  variant = "panel",
+  variant = "inline",
+  notice = false,
   fill,
-  headingId = "series-provenance",
   className,
 }: SeriesProvenanceProps): JSX.Element {
   if (variant === "explainer") {
     return <ProvenanceExplainer className={className} />;
   }
-
-  const freshness = historyFreshness(snapshot);
-
-  if (variant === "inline") {
-    return (
-      <ProvenanceInline
-        freshness={freshness}
-        fill={fill}
-        slug={slug}
-        className={className}
-      />
-    );
-  }
-
   return (
-    <ProvenanceTitleBlock
-      freshness={freshness}
+    <ProvenanceInline
+      freshness={historyFreshness(snapshot)}
       fill={fill}
       slug={slug}
-      headingId={headingId}
+      notice={notice}
       className={className}
     />
   );
@@ -235,93 +218,17 @@ function SeriesSpecimen({ freshness, fill, length, className }: SpecimenProps) {
  * Variants
  * -------------------------------------------------------------------------- */
 
-/** The three fields, in the order a title block states them. */
-function fields(freshness: HistoryFreshness): [string, string][] {
-  return [
-    ["Source", sourceLabel(freshness)],
-    ["Coverage", coverageLabel(freshness)],
-    ["State", stateLabel(freshness)],
-  ];
-}
-
-function ProvenanceTitleBlock({
-  freshness,
-  fill,
-  slug,
-  headingId,
-  className,
-}: {
-  freshness: HistoryFreshness;
-  fill?: SeriesInk;
-  slug?: string;
-  headingId: string;
-  className?: string;
-}) {
-  return (
-    <aside
-      className={cn(
-        "cut-edge p-5 [--pad-x:1.25rem] [--pad-y:1.25rem]",
-        className,
-      )}
-      aria-labelledby={headingId}
-    >
-      {/* The block's own head. The rule under it separates two real regions of
-          the block — the title from the fields — which is the only reason a
-          rule is allowed to exist here. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-rule pb-3.5">
-        <h2 id={headingId} className={HEADING}>
-          How this series was read
-          {slug ? <span className="sr-only"> for {slug}</span> : null}
-        </h2>
-        <SeriesSpecimen freshness={freshness} fill={fill} length={120} />
-      </div>
-
-      {/* The fields. Every row lands on the same two columns regardless of how
-          long its value runs, which is what makes it read as a block and not
-          as three stacked pairs.
-          The cells stretch rather than align on a baseline: a baseline-aligned
-          row lets the two boxes start at different heights, and the dividing
-          rule then arrives at the label in one place and at the value in
-          another — a rule drawn in two pieces, which is worse than no rule.
-          The label's extra half-step is what sets its cap line level with the
-          value's first line, since the two are lettered at different leading. */}
-      <dl className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-6 pt-2">
-        {fields(freshness).map(([term, value], index) => (
-          <div key={term} className="contents">
-            <dt
-              className={cn(
-                "drafted pt-2.5 pb-2",
-                index > 0 && "border-t border-rule",
-              )}
-            >
-              {term}
-            </dt>
-            <dd
-              className={cn(
-                "py-2 font-mono text-[0.75rem] leading-[1.5] text-ink-2",
-                index > 0 && "border-t border-rule",
-              )}
-            >
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <p className={cn(BODY, MEASURE, "mt-4")}>{sourceDetail(freshness)}</p>
-    </aside>
-  );
-}
-
 function ProvenanceInline({
   freshness,
   fill,
   slug,
+  notice,
   className,
 }: {
   freshness: HistoryFreshness;
   fill?: SeriesInk;
   slug?: string;
+  notice: boolean;
   className?: string;
 }) {
   // Unknown says one thing and stops. A coverage phrase next to "not
@@ -335,13 +242,23 @@ function ProvenanceInline({
           ...(seriesOpen(freshness) ? [] : [stateLabel(freshness)]),
         ].join(" · ");
 
+  // One line leaves the method unsaid. That is enough for a measured series
+  // and misleading for any other, so those carry their sentence under it.
+  const sentence =
+    notice && (needsNotice(freshness) || freshness.state === "archive")
+      ? sourceDetail(freshness)
+      : null;
+
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <SeriesSpecimen freshness={freshness} fill={fill} length={64} />
-      <span className={CAPTION}>
-        {slug ? <span className="sr-only">{slug}: </span> : null}
-        {text}
-      </span>
+    <div className={className}>
+      <div className="flex items-center gap-2.5">
+        <SeriesSpecimen freshness={freshness} fill={fill} length={64} />
+        <span className={CAPTION}>
+          {slug ? <span className="sr-only">{slug}: </span> : null}
+          {text}
+        </span>
+      </div>
+      {sentence && <p className={cn(CAPTION, MEASURE, "mt-1.5")}>{sentence}</p>}
     </div>
   );
 }

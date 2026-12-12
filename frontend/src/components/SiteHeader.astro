@@ -91,7 +91,7 @@ const NAV_LINK =
       </div>
       <div data-auth-slot>
         <div data-auth-control data-api-base={apiBase}>
-          <GitHubLoginButton client:load href={loginHref} />
+          <GitHubLoginButton href={loginHref} />
         </div>
       </div>
 
@@ -414,11 +414,15 @@ const NAV_LINK =
 </script>
 
 <script>
+  import { maybeSignedIn, rememberSignIn, watchSignInLinks } from "@/lib/session-hint";
+
   type SessionUser = {
     login?: string;
     name?: string | null;
     avatar_url?: string | null;
   };
+
+  watchSignInLinks();
 
   // These mirror the drafting control treatment. They live as strings because
   // this menu is built after a fetch resolves, outside Astro's render.
@@ -475,6 +479,7 @@ const NAV_LINK =
     signOut.type = "button";
     signOut.textContent = "Sign out";
     signOut.addEventListener("click", async () => {
+      rememberSignIn(false);
       try {
         await fetch(`${apiBase}/auth/logout`, {
           method: "POST",
@@ -491,17 +496,18 @@ const NAV_LINK =
     return details;
   }
 
-  for (const root of document.querySelectorAll<HTMLElement>("[data-auth-control]")) {
+  for (const root of maybeSignedIn()
+    ? document.querySelectorAll<HTMLElement>("[data-auth-control]")
+    : []) {
     const apiBase = root.dataset.apiBase ?? "";
-    const controller = new AbortController();
     fetch(`${apiBase}/api/me`, {
       credentials: "include",
       headers: { accept: "application/json" },
-      signal: controller.signal,
     })
-      .then(async (response) =>
-        response.ok ? ((await response.json()) as SessionUser) : null,
-      )
+      .then(async (response) => {
+        if (response.status === 401) rememberSignIn(false);
+        return response.ok ? ((await response.json()) as SessionUser) : null;
+      })
       .then((user) => {
         if (user?.login) root.replaceChildren(accountMenu(user, apiBase));
       })

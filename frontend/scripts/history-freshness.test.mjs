@@ -230,7 +230,7 @@ test("sourceLabel names the method that produced the points", () => {
     "GitHub stargazer list, then historical star data",
   );
   assert.equal(sourceLabel(STATES.restricted), "No readable source");
-  assert.equal(sourceLabel(STATES.unknown), "Source not established");
+  assert.equal(sourceLabel(STATES.unknown), "Not read yet");
 });
 
 test("stateLabel says whether the series still receives points", () => {
@@ -243,10 +243,10 @@ test("stateLabel says whether the series still receives points", () => {
   assert.equal(stateLabel(STATES.spliced), "Still updating");
   assert.equal(stateLabel(STATES.exact_frozen), "No longer updating");
   assert.equal(stateLabel(STATES.restricted), "Cannot be read");
-  assert.equal(stateLabel(STATES.unknown), "Being read");
+  assert.equal(stateLabel(STATES.unknown), "Waiting to be read");
 });
 
-test("coverageLabel states a date or says the window is not established", () => {
+test("coverageLabel states a date or says there is none yet", () => {
   assert.equal(coverageLabel(STATES.daily), "Covers through October 3, 2026");
   assert.equal(coverageLabel(STATES.exact_frozen), "Covers through July 20, 2026");
   assert.equal(coverageLabel(STATES.archive), "Covers through August 8, 2026");
@@ -254,8 +254,8 @@ test("coverageLabel states a date or says the window is not established", () => 
   // instant is the detail's business, and conflating them would understate how
   // far a spliced series actually runs.
   assert.equal(coverageLabel(STATES.spliced), "Covers through August 15, 2026");
-  assert.equal(coverageLabel(STATES.restricted), "Coverage window not established");
-  assert.equal(coverageLabel(STATES.unknown), "Coverage window not established");
+  assert.equal(coverageLabel(STATES.restricted), "No coverage date yet");
+  assert.equal(coverageLabel(STATES.unknown), "No coverage date yet");
 });
 
 test("sourceDetail delegates the July 2026 sentences instead of retyping them", () => {
@@ -265,7 +265,7 @@ test("sourceDetail delegates the July 2026 sentences instead of retyping them", 
   assert.equal(sourceDetail(STATES.spliced), noticeText(STATES.spliced));
   assert.match(sourceDetail(STATES.exact_current), /stargazer list/);
   assert.match(sourceDetail(STATES.archive), /unstars are not/);
-  assert.match(sourceDetail(STATES.unknown), /has not established a source/);
+  assert.match(sourceDetail(STATES.unknown), /has not read this repository's star history yet/);
   for (const freshness of Object.values(STATES)) {
     assert.equal(typeof sourceDetail(freshness), "string");
     assert.ok(sourceDetail(freshness).length > 0);
@@ -378,6 +378,21 @@ test("no copy offers connecting a repository, because no such flow exists", () =
     ]) {
       assert.doesNotMatch(text, CONNECT, text);
     }
+  }
+});
+
+test("the pending state reads as plain English, with no jargon and no figure", () => {
+  // A cold repository used to say "Source not established", "Coverage window
+  // not established" and "Being read" over a progress bar at 2%. Each pending
+  // string now states one plain fact, and none of them is a measurement.
+  const pending = [
+    sourceLabel(STATES.unknown),
+    stateLabel(STATES.unknown),
+    coverageLabel(STATES.unknown),
+    sourceDetail(STATES.unknown),
+  ];
+  for (const text of pending) {
+    assert.doesNotMatch(text, /establish|window|\d/i, text);
   }
 });
 

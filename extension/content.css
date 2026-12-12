@@ -1,11 +1,7 @@
+/* The panel host is one more section of GitHub's repository sidebar: the
+   same rule above it and the same spacing as the sections around it. */
 #gitdebt-panel-host {
   display: block;
-  width: 100%;
-  contain: layout style;
-}
-#gitdebt-panel-host[data-gd-mode="sidebar"] {
-  margin-top: 16px;
-}
-#gitdebt-panel-host[data-gd-mode="main"] {
-  margin: 16px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--borderColor-default, var(--color-border-default, #d1d9e0));
 }

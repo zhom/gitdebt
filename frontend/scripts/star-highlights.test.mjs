@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starHighlights } from "../src/lib/star-insights.ts";
+import { starHighlights, starMoments } from "../src/lib/star-insights.ts";
 
 /** facebook/react's insights, as the analyze payload carries them. */
 const REACT = {
@@ -70,4 +70,39 @@ test("nothing that reads as bad news is stated", () => {
       /slow|declin|drop|down|-\d|behind|below|;/i,
     );
   }
+});
+
+test("moments keep the stories after which stars arrived, safely, most points first", () => {
+  const story = (overrides) => ({
+    source: "hacker_news",
+    title: "React: a JavaScript library for building user interfaces",
+    url: "https://news.ycombinator.com/item?id=5789055",
+    points: 412,
+    comments: 120,
+    posted_on: "2013-05-29",
+    stars_gained: 2493,
+    ...overrides,
+  });
+  const moments = starMoments({
+    moments: [
+      story({}),
+      story({ title: "No stars after this one", stars_gained: 0 }),
+      story({ title: "<img src=x onerror=alert(1)>", url: "javascript:alert(1)" }),
+      story({ title: "Bad day", posted_on: "2013-02-30" }),
+      story({ title: "  Second  ", points: 90, stars_gained: 300 }),
+      story({ title: "Third", points: 50, stars_gained: 12 }),
+      story({ title: "Fourth", points: 40, stars_gained: 9 }),
+    ],
+  });
+  assert.deepEqual(
+    moments.map((m) => [m.title, m.points, m.starsGained]),
+    [
+      ["React: a JavaScript library for building user interfaces", 412, 2493],
+      ["Second", 90, 300],
+      ["Third", 50, 12],
+    ],
+  );
+  assert.equal(moments[0].url, "https://news.ycombinator.com/item?id=5789055");
+  assert.deepEqual(starMoments(null), []);
+  assert.deepEqual(starMoments({}), []);
 });

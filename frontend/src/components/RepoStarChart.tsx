@@ -5,6 +5,7 @@ import { ChartViewer } from "@/components/ChartViewer";
 import { CompareField } from "@/components/CompareField";
 import { SeriesProvenance } from "@/components/SeriesProvenance";
 import { StarHighlights } from "@/components/StarHighlights";
+import { StarMoments } from "@/components/StarMoments";
 import { StarWait } from "@/components/StarWait";
 import type { TracePoint, TraceReading } from "@/components/TraceChart";
 import { FULL_VIEW, type ChartView } from "@/lib/chart-range";
@@ -25,7 +26,7 @@ import {
   type AnalyzeResponse,
   type StarPoint,
 } from "@/lib/repo-live";
-import { starHighlights } from "@/lib/star-insights";
+import { starHighlights, starMoments } from "@/lib/star-insights";
 import type { StarWork } from "@/lib/star-wait";
 
 /**
@@ -118,11 +119,17 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
   }
 
   const highlights = useMemo(
-    () =>
-      read && data
-        ? starHighlights(data.star_history_insights)
-        : [],
+    () => (read && data ? starHighlights(data.star_history_insights) : []),
     [data, read],
+  );
+  // The stories that sent stars: marked on the trace and listed under it.
+  const moments = useMemo(
+    () => (read && data ? starMoments(data.star_history_insights) : []),
+    [data, read],
+  );
+  const notes = useMemo(
+    () => moments.map((moment) => ({ date: moment.postedOn, label: "HN" })),
+    [moments],
   );
 
   function onReading(next: TraceReading) {
@@ -179,6 +186,7 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
         embedLink={embedLink}
         label={repo}
         readout={readout}
+        notes={notes}
         placeholder={data?.history_complete ? undefined : placeholder}
         footer={
           read && (
@@ -194,6 +202,11 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
           {highlights.length > 0 && (
             <div className="mt-6">
               <StarHighlights items={highlights} />
+            </div>
+          )}
+          {moments.length > 0 && (
+            <div className="mt-6">
+              <StarMoments moments={moments} />
             </div>
           )}
           <div className="mt-6">

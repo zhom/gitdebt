@@ -64,6 +64,8 @@ type Props = {
   footer?: ReactNode;
   /** Instead of the server image while there are fewer than two readings. */
   placeholder?: ReactNode;
+  /** Dated notes drawn on the trace. */
+  notes?: { date: string; label: string }[];
 };
 
 export function ChartViewer({
@@ -83,6 +85,7 @@ export function ChartViewer({
   readout,
   footer,
   placeholder,
+  notes,
 }: Props) {
   const [view, setView] = useState<ChartView>(FULL_VIEW);
   const [synced, setSynced] = useState(!syncUrl);
@@ -181,6 +184,7 @@ export function ChartViewer({
           valueLabel={unit}
           milestones={!view.rebase}
           snap={snap}
+          notes={notes}
           onReading={onReading}
           onSelectRange={(from, to) => {
             const [first, last] = [dayOf(from), dayOf(to)];

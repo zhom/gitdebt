@@ -88,8 +88,17 @@ type Props = {
   onSelectRange?: (from: number, to: number) => void;
   /** The accessible name of the plot when it takes keyboard focus. */
   label?: string;
+  /**
+   * Dated notes on the trace, such as a story that sent stars: a short leader
+   * drops onto the reading that day and the note is lettered above it. The
+   * caller states the same facts as text; these marks are only the picture.
+   */
+  notes?: { date: string; label: string }[];
   className?: string;
 };
+
+/** Notes closer together than this share one place, so the later is dropped. */
+const NOTE_CLEARANCE = 28;
 
 export type TraceReading = {
   point: TracePoint;
@@ -130,6 +139,7 @@ export function TraceChart({
   onReading,
   onSelectRange,
   label,
+  notes,
   className,
 }: Props) {
   const uid = useId();
@@ -339,6 +349,35 @@ export function TraceChart({
       calendar: true,
     });
   }, [geometry, milestones, baselineY, plotR, width, height]);
+
+  // Notes are placed on the reading of their day and arrive as the pen does:
+  // the trace draws in calendar time, so that is its share of the sheet's x.
+  const placedNotes = useMemo(() => {
+    if (!geometry || !notes?.length) return [];
+    const { vertices, first, last } = geometry;
+    const placed: { x: number; y: number; label: string; delay: number; key: string }[] = [];
+    for (const note of notes) {
+      const at = Date.parse(note.date.length === 10 ? `${note.date}T00:00:00Z` : note.date);
+      if (!Number.isFinite(at) || at < first.at || at > last.at) continue;
+      const fraction =
+        axis === "timeline"
+          ? fractionOf(nearestIndex((at - first.at) / Math.max(1, last.at - first.at)))
+          : (at - first.at) / Math.max(1, last.at - first.at);
+      const x = PAD_L + fraction * plotW;
+      if (placed.some((other) => Math.abs(other.x - x) < NOTE_CLEARANCE)) continue;
+      const { index, fraction: along } = segmentAtX(vertices, x);
+      const a = vertices[index];
+      const b = vertices[Math.min(vertices.length - 1, index + 1)];
+      placed.push({
+        x,
+        y: a.y + (b.y - a.y) * along,
+        label: note.label,
+        delay: Math.round(((x - first.x) / Math.max(1, last.x - first.x)) * STAR_DRAW_MS),
+        key: `${note.date}:${note.label}`,
+      });
+    }
+    return placed;
+  }, [axis, fractionOf, geometry, nearestIndex, notes, plotW]);
 
   // The reading the sheet is currently stating. Untouched, it states its own
   // latest value; under the pointer it states the reading there, and says so
@@ -617,6 +656,45 @@ export function TraceChart({
                   strokeLinejoin="round"
                 >
                   {mark.label}
+                </tspan>
+              </text>
+            </g>
+          ))}
+
+          {/* Dated notes: a leader dropping onto the day's reading, lettered
+              above. The lettering is there at first paint; the leader falls
+              as the pen reaches the day. */}
+          {placedNotes.map((note) => (
+            <g
+              key={note.key}
+              aria-hidden="true"
+              style={{ ["--draw-delay" as string]: `${note.delay}ms` }}
+            >
+              <line
+                x1={note.x}
+                y1={Math.max(PAD_T, note.y - 18)}
+                x2={note.x}
+                y2={note.y - 4}
+                stroke="var(--ink-2)"
+                strokeWidth="1"
+                className="drops"
+              />
+              <text
+                x={note.x}
+                y={Math.max(PAD_T, note.y - 18) - 4}
+                textAnchor="middle"
+                className="font-draft tnum"
+                fontSize="10.5"
+                letterSpacing="0.08em"
+                fill="var(--ink-2)"
+              >
+                <tspan
+                  stroke="var(--paper)"
+                  strokeWidth="4"
+                  paintOrder="stroke"
+                  strokeLinejoin="round"
+                >
+                  {note.label}
                 </tspan>
               </text>
             </g>

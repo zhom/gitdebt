@@ -6,6 +6,8 @@
  * SSR output stays stable within an edge-cache window.
  */
 
+import { isDay } from "./chart-range.ts";
+
 export type HistoryPoint = { date: string; stars: number };
 
 const DAY_MS = 86_400_000;
@@ -167,6 +169,18 @@ export type StarHistoryInsights = {
   best_year?: { year: number; stars_gained: number } | null;
   /** Present only while stars arrive and the date is within three years. */
   next_milestone?: { stars: number; expected_on: string; stars_last_90_days: number } | null;
+  /** Stories that linked the repository, most points first. */
+  moments?: {
+    source: string;
+    title: string;
+    url: string;
+    points: number;
+    comments: number;
+    /** `YYYY-MM-DD` */
+    posted_on: string;
+    /** Stars that day and the two days after. */
+    stars_gained: number;
+  }[];
 };
 
 export type StarHighlight = { label: string; value: string; note: string };
@@ -255,6 +269,64 @@ export function starHighlights(insights: StarHistoryInsights | null | undefined)
   const starred = insights.days_with_stars;
   if (typeof starred === "number" && starred > 0) {
     out.push({ label: "Starred days", value: thousands(starred), note: "days with a new star" });
+  }
+  return out;
+}
+
+/* ── Moments ────────────────────────────────────────────────────────────── */
+
+export type StarMoment = {
+  title: string;
+  url: string;
+  points: number;
+  /** `YYYY-MM-DD` */
+  postedOn: string;
+  starsGained: number;
+};
+
+/** An address a link may point at: http or https, nothing else. */
+function safeUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Hacker News stories that explain a spike, most points first: only those
+ * after which stars arrived, and only as many as the chart marks. Validated
+ * here, at the boundary: the title is plain text, the link is http or https,
+ * and the day is a real day.
+ */
+export function starMoments(
+  insights: StarHistoryInsights | null | undefined,
+  limit = 3,
+): StarMoment[] {
+  const out: StarMoment[] = [];
+  for (const moment of insights?.moments ?? []) {
+    const url = safeUrl(moment?.url);
+    const title = typeof moment?.title === "string" ? moment.title.trim() : "";
+    const day = typeof moment?.posted_on === "string" ? moment.posted_on : "";
+    if (
+      moment?.source !== "hacker_news" ||
+      !url ||
+      !title ||
+      !isDay(day) ||
+      !(moment.stars_gained > 0)
+    ) {
+      continue;
+    }
+    out.push({
+      title,
+      url,
+      points: Math.max(0, Math.round(moment.points) || 0),
+      postedOn: day,
+      starsGained: moment.stars_gained,
+    });
+    if (out.length === limit) break;
   }
   return out;
 }

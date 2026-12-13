@@ -154,12 +154,32 @@ var gitdebtLogic = (() => {
     };
   }
 
+  /** "Jun 10, 2013" for an ISO date, in UTC; null when unparseable. */
+  function dayMonthYear(date) {
+    const at = date ? Date.parse(date) : NaN;
+    if (Number.isNaN(at)) return null;
+    return new Date(at).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC"
+    });
+  }
+
+  /** "1 star", "252,564 stars": an exact total. */
+  function formatStars(n) {
+    const exact = Math.max(0, Math.round(Number(n) || 0));
+    return exact.toLocaleString("en-US") + (exact === 1 ? " star" : " stars");
+  }
+
   /**
    * Geometry for a cumulative star sparkline, `width` x `height` user units
    * at 1:1. x is time, y runs from zero stars to the highest total, so the
-   * curve keeps its true proportions. Null with fewer than two dated points,
-   * and null when the curve ends more than 1% below its own peak: the panel
-   * never draws a repository's growth as a decline.
+   * curve keeps its true proportions. `marks` are the recorded readings in
+   * time order, for the pointer to stand on, and `baseline` is the y of zero
+   * stars. Null with fewer than two dated points, and null when the curve
+   * ends more than 1% below its own peak: the panel never draws a
+   * repository's growth as a decline.
    */
   function sparkline(history, width, height, inset) {
     if (!Array.isArray(history) || !(width > 0) || !(height > 0)) return null;
@@ -179,17 +199,35 @@ var gitdebtLogic = (() => {
     const w = width - pad * 2;
     const h = height - pad * 2;
     const round = (v) => Math.round(v * 10) / 10;
-    const xy = points.map((p) => [
-      round(pad + ((p.at - first) / span) * w),
-      round(pad + h - (p.stars / top) * h)
-    ]);
-    const end = xy[xy.length - 1];
+    const marks = points.map((p) => ({
+      x: round(pad + ((p.at - first) / span) * w),
+      y: round(pad + h - (p.stars / top) * h),
+      date: utcDay(p.at),
+      stars: p.stars
+    }));
+    const end = marks[marks.length - 1];
     return {
-      points: xy.map((p) => p[0] + "," + p[1]).join(" "),
-      end: { x: end[0], y: end[1] },
+      points: marks.map((m) => m.x + "," + m.y).join(" "),
+      marks,
+      end: { x: end.x, y: end.y },
+      baseline: round(pad + h),
       from: utcDay(first),
       to: utcDay(points[points.length - 1].at)
     };
+  }
+
+  /** The mark closest to `x` in marks sorted by x; null when there are none. */
+  function nearestMark(marks, x) {
+    if (!Array.isArray(marks) || marks.length === 0 || !Number.isFinite(x)) return null;
+    let lo = 0;
+    let hi = marks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (marks[mid].x < x) lo = mid + 1;
+      else hi = mid;
+    }
+    const before = marks[Math.max(0, lo - 1)];
+    return Math.abs(before.x - x) <= Math.abs(marks[lo].x - x) ? before : marks[lo];
   }
 
   function plural(count, one, many) {
@@ -261,7 +299,8 @@ var gitdebtLogic = (() => {
 
   return {
     resolveRepoPath, repoKey, parseCount, pingPayload, classifyAnalyze,
-    formatCompact, formatChange, utcDay, monthYear, gainsWindowStart,
-    starGains, favourableGains, sparkline, healthReadings, reportUrl, compareUrl
+    formatCompact, formatChange, formatStars, utcDay, monthYear, dayMonthYear,
+    gainsWindowStart, starGains, favourableGains, sparkline, nearestMark,
+    healthReadings, reportUrl, compareUrl
   };
 })();

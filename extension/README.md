@@ -33,7 +33,8 @@ the sidebar of public GitHub repository pages.
   a minute, pauses in background tabs, and shows one quiet line if the API is
   slow or down.
 - Draws the sparkline in the page from data, in GitHub's own colors, so it
-  follows light, dark and high-contrast themes. The section sits in a Shadow
+  follows light, dark and high-contrast themes. Pointing at it shows the date
+  and exact star count there. The section sits in a Shadow
   DOM, so neither stylesheet can reach the other.
 
 The extension does not request GitHub API access, inject remote code, run in

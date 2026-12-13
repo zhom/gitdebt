@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "gitdebt: GitHub Star History",
   "short_name": "gitdebt",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Star history, recent star gains and repository health in the sidebar of public GitHub repository pages.",
   "homepage_url": "https://gitdebt.com",
   "minimum_chrome_version": "102",

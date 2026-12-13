@@ -304,16 +304,49 @@
       class: "gd-spark", viewBox: "0 0 " + width + " " + SPARK_HEIGHT,
       width: String(width), height: String(SPARK_HEIGHT), role: "img", "aria-label": label
     });
-    chart.append(
-      svg("polyline", { class: "gd-trace", points: geometry.points }),
-      svg("circle", { class: "gd-datum", cx: geometry.end.x, cy: geometry.end.y, r: "2.5" })
-    );
+    // The datum states the reading: the latest one until a pointer stands on
+    // the trace, then the recorded one under it, with a leader dropped from
+    // it to zero stars.
+    const leader = svg("line", { class: "gd-drop", y2: geometry.baseline, hidden: "" });
+    const datum = svg("circle", { class: "gd-datum", cx: geometry.end.x, cy: geometry.end.y, r: "2.5" });
+    chart.append(svg("polyline", { class: "gd-trace", points: geometry.points }), leader, datum);
     const span = el("div", { class: "gd-span", "aria-hidden": "true" }, [
       el("span", { text: L.monthYear(geometry.from) || "" }),
       el("span", { class: "gd-span-line" }),
       el("span", { text: L.monthYear(geometry.to) || "" })
     ]);
-    panel.plot.append(chart, span);
+    const day = el("span");
+    const stars = el("span", { class: "gd-reading-stars" });
+    const reading = el("div", { class: "gd-reading", "aria-hidden": "true", hidden: "" }, [day, stars]);
+    panel.plot.append(chart, span, reading);
+
+    let shown = null;
+    const stand = (mark) => {
+      if (mark === shown) return;
+      shown = mark;
+      const at = mark || geometry.end;
+      datum.setAttribute("cx", at.x);
+      datum.setAttribute("cy", at.y);
+      leader.setAttribute("x1", at.x);
+      leader.setAttribute("x2", at.x);
+      leader.setAttribute("y1", at.y);
+      leader.toggleAttribute("hidden", !mark);
+      span.hidden = Boolean(mark);
+      reading.hidden = !mark;
+      if (!mark) return;
+      day.textContent = L.dayMonthYear(mark.date) || mark.date;
+      stars.textContent = L.formatStars(mark.stars);
+    };
+    const probe = (event) => {
+      const box = chart.getBoundingClientRect();
+      if (!(box.width > 0)) return;
+      const mark = L.nearestMark(geometry.marks, ((event.clientX - box.left) / box.width) * width);
+      if (mark) stand(mark);
+    };
+    chart.addEventListener("pointerdown", probe);
+    chart.addEventListener("pointermove", probe);
+    chart.addEventListener("pointerleave", () => stand(null));
+    chart.addEventListener("pointercancel", () => stand(null));
   }
 
   function renderGains(panel, gains) {
@@ -568,9 +601,20 @@
 
 .gd-plot { min-height: ${SPARK_HEIGHT}px; }
 .gd-plot:empty { min-height: 0; }
-.gd-spark { display: block; width: 100%; height: ${SPARK_HEIGHT}px; overflow: visible; }
+.gd-spark {
+  display: block; width: 100%; height: ${SPARK_HEIGHT}px; overflow: visible;
+  touch-action: pan-y; -webkit-user-select: none; user-select: none;
+}
 .gd-trace { fill: none; stroke: var(--gd-fg); stroke-width: 1; stroke-linejoin: round; }
 .gd-datum { fill: var(--gd-signal); }
+.gd-drop {
+  stroke: var(--gd-signal); stroke-width: 1; stroke-dasharray: 3 3; stroke-linecap: round;
+}
+.gd-reading {
+  display: flex; justify-content: space-between; gap: 8px; margin-top: 4px;
+  font: 11px/1.5 var(--gd-mono); color: var(--gd-muted);
+}
+.gd-reading-stars { color: var(--gd-fg); font-variant-numeric: tabular-nums; }
 .gd-span {
   display: flex; align-items: center; gap: 6px; margin-top: 4px;
   font: 11px/1.5 var(--gd-mono); color: var(--gd-muted);
@@ -608,6 +652,7 @@ a:focus-visible { outline: 2px solid var(--gd-signal); outline-offset: 2px; }
 @media (forced-colors: active) {
   .gd-trace { stroke: CanvasText; }
   .gd-datum { fill: Highlight; }
+  .gd-drop { stroke: Highlight; }
 }
 `;
 })();

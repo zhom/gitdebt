@@ -38,7 +38,7 @@ manifest description.
 > gitdebt adds one section to the sidebar of a public GitHub repository's front page, under About.
 >
 > The section shows:
-> - a sparkline of the repository's whole star history, from GitHub's daily star counts
+> - a sparkline of the repository's whole star history, from GitHub's daily star counts. Point at it to read the exact star count on that date
 > - the stars it gained in the last 7 and 30 days
 > - maintenance and ownership readings from the commit history
 > - links to the full gitdebt report and to compare the repository with others
@@ -104,6 +104,6 @@ Certifications (all true):
 
 ### Notes to reviewer
 
-> To test: open https://github.com/react/react. A "Star history" section appears in the right sidebar under About, with a sparkline, recent star gains, two readings and links to gitdebt.com. Open an issue or a file in the same repository: the section is not shown there. Turn the section off in the toolbar popup: it is removed at once.
+> To test: open https://github.com/react/react. A "Star history" section appears in the right sidebar under About, with a sparkline, recent star gains, two readings and links to gitdebt.com. Point at the sparkline: the row under it shows the date and star count there. Open an issue or a file in the same repository: the section is not shown there. Turn the section off in the toolbar popup: it is removed at once.
 >
 > The background script relays the section's requests to https://api.gitdebt.com because GitHub's Content-Security-Policy blocks a content script's own cross-origin requests in Firefox. It accepts only the fixed API paths the section reads and one POST to /api/ext/ping, and only from this extension's content scripts on github.com. No host permissions are requested; the API answers with CORS.

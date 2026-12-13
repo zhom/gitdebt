@@ -89,10 +89,23 @@ test("the sparkline spans time on x and zero to the peak on y", () => {
   // 2022-01-01 is 731 of the 1461 days, so x lands just short of the middle.
   assert.equal(g.points, "2,52 52,27 102,2");
   assert.deepEqual(plain(g.end), { x: 102, y: 2 });
+  assert.equal(g.baseline, 52);
+  assert.deepEqual(plain(g.marks[1]), { x: 52, y: 27, date: "2022-01-01", stars: 50 });
   assert.equal(g.from, "2020-01-01");
   assert.equal(g.to, "2024-01-01");
   assert.equal(L.sparkline([{ date: "2020-01-01", stars: 1 }], 100, 50), null);
   assert.equal(L.sparkline("x", 100, 50), null);
+});
+
+test("the pointer stands on the nearest recorded reading", () => {
+  const marks = [{ x: 2 }, { x: 52 }, { x: 102 }];
+  assert.equal(L.nearestMark(marks, -40).x, 2);
+  assert.equal(L.nearestMark(marks, 26).x, 2);
+  assert.equal(L.nearestMark(marks, 28).x, 52);
+  assert.equal(L.nearestMark(marks, 80).x, 102);
+  assert.equal(L.nearestMark(marks, 500).x, 102);
+  assert.equal(L.nearestMark([], 10), null);
+  assert.equal(L.nearestMark(marks, NaN), null);
 });
 
 test("a sparkline that would end in a decline is not drawn", () => {
@@ -146,6 +159,10 @@ test("figures match the site's compact format", () => {
   assert.equal(L.formatCompact(1234567), "1.2M");
   assert.equal(L.monthYear("2013-05-29"), "May 2013");
   assert.equal(L.monthYear("nope"), null);
+  assert.equal(L.dayMonthYear("2013-06-10T00:00:00Z"), "Jun 10, 2013");
+  assert.equal(L.dayMonthYear("nope"), null);
+  assert.equal(L.formatStars(1), "1 star");
+  assert.equal(L.formatStars(252564), "252,564 stars");
 });
 
 test("report links carry the extension attribution", () => {

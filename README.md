@@ -111,7 +111,7 @@ Replace `chart.svg` with another image:
 
 ## Browser extension
 
-On the front page of a public GitHub repository, the extension adds a Star history section under About. It shows a sparkline of all the stars, the stars of the last 7 and 30 days, and links to the full report. It adds nothing to other GitHub pages, needs no account and uses GitHub's own light, dark and high-contrast colors.
+On the front page of a public GitHub repository, the extension adds a Star history section under About. It shows a sparkline of all the stars with the exact count on any date you point at, the stars of the last 7 and 30 days, and links to the full report. It adds nothing to other GitHub pages, needs no account and uses GitHub's own light, dark and high-contrast colors.
 
 Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/gitdebt-github-star-history/amklcgeemgpjacfhdhcekhnekmlhjibl) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/gitdebt-github-star-history/). The [source](extension/) and the [privacy disclosure](extension/PRIVACY.md) are in this repository.
 

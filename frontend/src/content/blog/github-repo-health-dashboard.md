@@ -20,6 +20,7 @@ tags:
   - bus factor
   - readme badges
 title: "GitHub repo health dashboard: Check if a dependency is alive"
+updatedDate: "2026-12-14"
 ---
 
 **A github repo health dashboard reads [four signals from commit history](https://gitdebt.com/): maintenance (commit cadence), ownership (how few contributors write half the commits), repair load (the fix-labelled share of changes) and debt markers (TODO/FIXME movement). The readings point in a direction and keep stars out of the calculation. gitdebt draws them as [plain image snippets](https://gitdebt.com/badges) you can paste into a README.**
@@ -65,7 +66,7 @@ For a dependency check, open the [report for any public repository](https://gitd
 
 You check whether a dependency is alive by reading its commit history on a GitHub repo health dashboard in four passes: trend, ownership, the gap since the last commits, and repair context.
 
-[Robert Gove's project page](https://rpgove.com/projects/github-dashboard) for his GitHub dashboard frames the problem as which libraries "represent risks because of their activity levels or underlying technologies". Its dashboard shows commits over time and a bus factor chart.
+[Robert Gove's project page](https://rpgove.com/projects/github-dashboard) for his GitHub dashboard frames the problem as which libraries "represent risks because of their activity levels or underlying technologies". Its dashboard shows commits over time and a [bus factor](https://gitdebt.com/blog/bus-factor) chart.
 
 1. **Read the commit trend and heatmap.** Open the repository's report and look at monthly commit volume, then at the commit heatmap for the last 52 weeks. Look for commits spread across many months rather than one burst. Low volume is not death: a finished, stable library can be quiet and still be sound.
 2. **Read ownership concentration.** Note how few contributors write half the commits. A count of one or two means knowledge has pooled in a small group. The count describes the codebase, so don't read it as a verdict on someone's work.

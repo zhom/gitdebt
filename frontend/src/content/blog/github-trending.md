@@ -19,6 +19,7 @@ tags:
   - repository health
   - open source
 title: "GitHub Trending: how to check a repo before you depend on it"
+updatedDate: "2026-12-14"
 ---
 
 **[GitHub Trending](https://github.com/trending) is the page at github.com/trending that lists repositories drawing attention today, with a [separate page for developers](https://github.com/trending/developers). A "stars today" gain shows what the crowd noticed, not quality or upkeep. Stars are what the crowd did; commits are what maintainers did, so check the star history shape, then the commit history.**
@@ -133,7 +134,7 @@ Shape is context, not proof of quality. It says nothing about whether the stars 
 
 ## How do you show a real star-history chart in your README?
 
-You show a real star-history chart in your README by pasting a plain image URL from [gitdebt.com/badges](https://gitdebt.com/badges), so readers see the whole curve instead of a screenshot of one trending day.
+You show a real [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in your README by pasting a plain image URL from [gitdebt.com/badges](https://gitdebt.com/badges), so readers see the whole curve instead of a screenshot of one trending day.
 
 1. Copy the star-history snippet from the badges page. It needs [no account and no token](https://gitdebt.com/badges).
 2. Replace `OWNER/REPO` with your repository. Keep the light and dark pair in one `<picture>` element, and keep the `?ref=readme` link around the image.

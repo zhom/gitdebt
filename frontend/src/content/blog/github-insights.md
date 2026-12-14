@@ -20,6 +20,7 @@ tags:
   - star history
   - open source
 title: "GitHub Insights: what each view shows on repos you don't own"
+updatedDate: "2026-12-14"
 ---
 
 **GitHub Insights has no single meaning: it can be a repository's Insights tab, insights for Projects charts, or a third-party tool such as git-insights/git-insights. To start with the tab, open the repository and click Insights; [Projects charts are built from project data](https://docs.github.com/en/issues/planning-and-tracking-with-projects/viewing-insights-from-your-project/about-insights-for-projects), and [git-insights is its own analytics tool](https://github.com/git-insights/git-insights). The Insights tab describes recent activity, so judging a repository also needs its commit history.**
@@ -108,7 +109,7 @@ Pulse, Commits and the other Insights graphs measure repository activity, not st
 
 gitdebt is not affiliated with GitHub. It does not flag stars as fake, real or suspicious, and it does not score accounts. It stores star dates and day counts only.
 
-A star-history chart in a README is a plain image URL, so it renders without JavaScript. The snippet below draws facebook/react. Paste it into your README and swap in your own `owner/repo`:
+A [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in a README is a plain image URL, so it renders without JavaScript. The snippet below draws facebook/react. Paste it into your README and swap in your own `owner/repo`:
 
 ```html
 <a href="https://gitdebt.com/facebook/react?ref=readme">

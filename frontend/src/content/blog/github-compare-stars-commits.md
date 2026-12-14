@@ -17,6 +17,7 @@ tags:
   - repository comparison
   - open source health
 title: "GitHub compare stars and commits: Read both histories together"
+updatedDate: "2026-12-14"
 ---
 
 **To compare GitHub stars and commits, read two separate histories: star history shows what the crowd did, and commit history shows what the maintainers did. GitHub's own `/compare` view is a different tool: it compares branches, tags, commits, forks and dates, as the [GitHub Docs page on comparing commits](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) describes. Read each history alone before you put the two together.**
@@ -93,7 +94,7 @@ A star is one click by one person. The count tells you how many people clicked, 
 
 A commit is a recorded change. The count tells you how often the code changed, and nothing about whether a given change was good.
 
-A per-file commit count isn't a repository commit count. [Git's `git log` documentation](https://git-scm.com/docs/git-log) has a History Simplification section, which opens: "Sometimes you are only interested in parts of the history, for example the commits modifying a particular <path>."
+A per-file commit count isn't a repository commit count. [Git's `git log` documentation](https://git-scm.com/docs/git-log) has a History Simplification section, which opens: "Sometimes you are only interested in parts of the history, for example the commits modifying a particular &lt;path>."
 
 A count for one file covers that part of the history, while a repository count covers all of it. Keep the two apart when you compare repositories. When you compare GitHub stars and commits across projects, use repository-wide commit counts on both sides, so each column measures the same thing.
 
@@ -114,7 +115,7 @@ Modest stars with steady commits fits a young or niche project that is actively 
 [gitdebt's methodology](https://gitdebt.com/about) is explicit: none of these four readings come from stars.
 
 - Maintenance: recent commit cadence. It doesn't show whether issues get answered.
-- Ownership: how few contributors write half the commits (the bus-factor view). It shows where knowledge has pooled in a codebase and isn't a judgment about any person.
+- Ownership: how few contributors write half the commits (the [bus-factor](https://gitdebt.com/blog/bus-factor) view). It shows where knowledge has pooled in a codebase and isn't a judgment about any person.
 - Repair load: the fix-labelled share of file changes, based on a commit-message heuristic. It describes fix-labelled history and doesn't prove a bug.
 - Debt markers: TODO/FIXME movement. A marker count isn't a measure of actual debt.
 

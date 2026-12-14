@@ -20,6 +20,7 @@ tags:
   - open source
   - commit activity
 title: "GitHub repository maintenance score: What it can't show"
+updatedDate: "2026-12-14"
 ---
 
 **A GitHub repository maintenance score is a directional reading of how actively a repository's maintainers commit, and it says nothing final about code quality. Stars record what the crowd did and commits record what the maintainers did, so read them as separate sources. Read the score beside ownership, repair load and debt markers, then pick one of five actions: keep, pin, fork, replace or contribute.**
@@ -205,7 +206,7 @@ Read the maintenance reading first, then confirm the date of the last commit on 
 
 ### What is the bus factor of a GitHub repository, and is a low one bad?
 
-Bus factor describes how few contributors hold the knowledge needed to keep a project going. A low one shows where knowledge has pooled in the codebase and is not a judgement about any person; it matters most beside a quiet commit history.
+[Bus factor](https://gitdebt.com/blog/bus-factor) describes how few contributors hold the knowledge needed to keep a project going. A low one shows where knowledge has pooled in the codebase and is not a judgement about any person; it matters most beside a quiet commit history.
 
 ## What should you do next with a GitHub repository maintenance score?
 

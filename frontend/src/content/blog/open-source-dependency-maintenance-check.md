@@ -20,6 +20,7 @@ tags:
   - openssf scorecard
   - bus factor
 title: "Open source dependency maintenance check: 5 signals to read"
+updatedDate: "2026-12-14"
 ---
 
 **An open source dependency maintenance check reads several independent signals for each dependency (commit cadence, who writes the commits, release history, security response, and archived or deprecated flags) and ends in a decision: keep, watch, pin, fork or replace. A dependency counts as maintained when its maintainers act visibly across those signals, which stars and downloads can't show. Each signal points in a direction, and none settles the question alone.**
@@ -83,7 +84,7 @@ Run the report on your next dependency. Note where trend and date disagree, beca
 
 ## What does bus factor tell you about a dependency's maintainers?
 
-Bus factor, or truck factor, tells you how many contributors a project could lose before it stalls. gitdebt's ownership reading approximates it by counting how few contributors write half the commits. One maintainer can suit a small, stable library, so read concentration as context for the project.
+[Bus factor](https://gitdebt.com/blog/bus-factor), or truck factor, tells you how many contributors a project could lose before it stalls. gitdebt's ownership reading approximates it by counting how few contributors write half the commits. One maintainer can suit a small, stable library, so read concentration as context for the project.
 
 The count is simple to do by hand. List contributors by commit total, highest first, and add them up until you pass 50% of all commits. If that takes one person out of 200 contributors, knowledge has pooled with that person. If it takes six, the work is spread out.
 

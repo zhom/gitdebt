@@ -20,6 +20,7 @@ tags:
   - dependency evaluation
   - repository maintenance
 title: "Open source project commit health: Read four signals in minutes"
+updatedDate: "2026-12-14"
 ---
 
 **Open source project commit health is what a repository's git history says about how it is maintained, read as four directional signals: maintenance, ownership, repair load and debt markers. None of them is a score or a verdict. Commits record what maintainers changed; they cannot show code quality or how quickly anyone responds to issues and pull requests.**
@@ -61,7 +62,7 @@ A long gap would raise a question: a release freeze, work moved to another repos
 
 ## What does bus factor show about open source project commit health?
 
-Bus factor in a commit history shows how few contributors account for most of the changes, which marks where knowledge has pooled in a codebase. The name comes from a blunt measure: how many people could leave before nobody understands the code.
+[Bus factor](https://gitdebt.com/blog/bus-factor) in a commit history shows how few contributors account for most of the changes, which marks where knowledge has pooled in a codebase. The name comes from a blunt measure: how many people could leave before nobody understands the code.
 
 To read it from git, count commits per author and sort from most to least. Add them up until you pass half of all commits.
 

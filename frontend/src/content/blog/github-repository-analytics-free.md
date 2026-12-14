@@ -18,11 +18,12 @@ tags:
   - dependency health
   - readme charts
 title: "GitHub repository analytics free: Stars vs commit history"
+updatedDate: "2026-12-14"
 ---
 
 **[Free GitHub repository analytics](https://ossinsight.io/) exist for public repositories, and the useful ones keep two readings apart: stars show what the crowd did, and commit history shows what maintainers did. The two can disagree, since a popular repository can be quiet and a busy one can be unknown. Every signal has a limit, so treat health readings as directional signals, not verdicts.**
 
-A search for github repository analytics free returns plenty of metrics, and a bare number doesn't say where it stops being informative. That gap matters to developers deciding whether to adopt a dependency and to maintainers who want a truthful star-history chart in their README.
+A search for github repository analytics free returns plenty of metrics, and a bare number doesn't say where it stops being informative. That gap matters to developers deciding whether to adopt a dependency and to maintainers who want a truthful [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in their README.
 
 After reading, you can read each signal with its limit, judge a dependency from its own history, compare repositories on the same terms and embed a chart as a plain image URL.
 

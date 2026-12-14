@@ -20,6 +20,7 @@ tags:
   - spikes
   - plateaus
 title: "How to read a star history chart: spikes, plateaus and log scale"
+updatedDate: "2026-12-14"
 ---
 
 **Read a star history chart by its slope, stars gained per day, rather than its total. A spike is a burst of attention, a step is a dated event, a plateau means few new stars (not a verdict), and a straight line is a constant rate. Use log scale to compare repositories of different size, and check commits, because stars record popularity and commits record maintenance.**
@@ -63,7 +64,7 @@ The total shows how big the pile is. The slope shows how fast it is growing now.
 
 Spikes, steps and plateaus on a star history chart each point to a kind of event, but the curve alone can't confirm which one. Read the shape first, then check the dated record beside it.
 
-**1. Launch spike and decay.** The line climbs sharply for a few days, then bends back toward a gentler slope. Possible causes include a Hacker News or Reddit front-page post, a newsletter mention, GitHub Trending or a Product Hunt launch.
+**1. Launch spike and decay.** The line climbs sharply for a few days, then bends back toward a gentler slope. Possible causes include a Hacker News or Reddit front-page post, a newsletter mention, [GitHub Trending](https://gitdebt.com/blog/github-trending) or a Product Hunt launch.
 
 The curve can't say whether any of those happened. Find the spike's date, search for posts from that week, and treat the slope after the decay as the project's baseline rate.
 

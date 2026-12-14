@@ -18,6 +18,7 @@ tags:
   - open source
   - gitdebt
 title: "Free GitHub star chart maker: Add one image URL to your README"
+updatedDate: "2026-12-14"
 ---
 
 **gitdebt is a free github star chart maker for public repositories: put one image URL, `https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg`, in your README and it draws the star history. Swap OWNER/REPO for your repository, or copy the ready-made [README snippet](https://gitdebt.com/badges).**
@@ -44,7 +45,7 @@ gitdebt reads star history for public repositories only.
 
 ## How do you add a free GitHub star chart to your README?
 
-You add a free GitHub star chart to your README by pasting one HTML snippet that points at a plain image URL, with `OWNER/REPO` swapped for your repository.
+You add a free [GitHub star chart to your README](https://gitdebt.com/blog/github-stars-chart-readme) by pasting one HTML snippet that points at a plain image URL, with `OWNER/REPO` swapped for your repository.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">

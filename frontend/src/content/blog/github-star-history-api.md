@@ -18,7 +18,7 @@ tags:
   - open source
   - readme
 title: "GitHub star history API: what changed and how to use it"
-updatedDate: "2026-10-13"
+updatedDate: "2026-12-14"
 ---
 
 **Yes, there's an official star history API: [GitHub's Sep 4, 2026 changelog](https://github.blog/changelog/2026-09-04-new-api-endpoint-provides-privacy-safe-star-history-data/) introduced `GET /repos/{owner}/{repo}/stargazers/history`, which returns privacy-safe weekly star data with no stargazer identities. It replaces the stargazers list for this job. A token-light script can page back to the repository's creation week and rebuild the star curve.**
@@ -245,7 +245,7 @@ Don't treat "write access is the only route" as settled. GitHub's changelog says
 
 ## How do you put a star history chart in your README?
 
-A star history chart goes in your README as a plain image URL inside a link, and gitdebt's embed needs no account, token, API key, build step or GitHub Action.
+A [star history chart](https://gitdebt.com/blog/read-star-history-chart) goes in your README as a plain image URL inside a link, and gitdebt's embed needs no account, token, API key, build step or GitHub Action.
 
 1. Open the [gitdebt README embeds page](https://gitdebt.com/badges) and copy the star-history snippet.
 2. Swap `OWNER/REPO` for your repository in all four places. Missing one is the usual mistake.

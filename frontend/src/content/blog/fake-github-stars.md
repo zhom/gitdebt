@@ -20,6 +20,7 @@ tags:
   - commit cadence
   - starscout
 title: "Fake GitHub stars: what the research found and what to check"
+updatedDate: "2026-12-14"
 ---
 
 **Fake GitHub stars exist at scale: a peer-reviewed [Carnegie Mellon University study](https://awesomeagents.ai/news/github-fake-stars-investigation/) published at ICSE 2026 reported millions of suspected fake stars, but no outsider can prove them for one repository. Weigh several signals together: star-history shape, commit cadence, contributor concentration, releases, issues and pull requests, and package downloads. Each is a prompt to look closer, not a verdict.**
@@ -119,7 +120,7 @@ Each source frames its cutoff differently, and organic repositories vary by proj
 
 You avoid wrongly calling a star spike fake by treating the step as a question, then checking what else happened the same week.
 
-A spike alone can't separate attention from manipulation. In our opinion, a launch post, press coverage, a place on a curated list, a Hacker News front-page post or a GitHub Trending appearance can each send thousands of real visitors in a day, and some of them will star the repository.
+A spike alone can't separate attention from manipulation. In our opinion, a launch post, press coverage, a place on a curated list, a Hacker News front-page post or a [GitHub Trending](https://gitdebt.com/blog/github-trending) appearance can each send thousands of real visitors in a day, and some of them will star the repository.
 
 Detection tools prove less than most pages imply. [Dagster's fake-star-detector](https://github.com/dagster-io/fake-star-detector) says its simple low-activity heuristic "can detect many (but hardly all) suspected fake accounts", so it misses some.
 
@@ -160,7 +161,7 @@ An investor or VC sourcing deals has a reason to distrust any single number. [Aw
 
 Read the curve's shape beside commits and downloads, then see how few contributors write most of the commits. That shows where knowledge has pooled, not whether anyone did wrong.
 
-A maintainer showing growth honestly should put the star-history chart next to commit health. The chart can't prove stars are organic. It only stops the curve from standing alone.
+A maintainer showing growth honestly should put the [star-history chart](https://gitdebt.com/blog/read-star-history-chart) next to commit health. The chart can't prove stars are organic. It only stops the curve from standing alone.
 
 A recruiter reading a résumé link should treat stars as context. In our opinion, a starred project says little about what the candidate wrote, so check their authored commits and reviewed PRs.
 

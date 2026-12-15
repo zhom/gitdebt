@@ -20,6 +20,7 @@ tags:
   - commit history
   - repository health
 title: "GitHub star velocity ranking: How to compare repos fairly"
+updatedDate: "2026-12-15"
 ---
 
 **A GitHub star velocity ranking is a computed list: [stars gained over a window you pick](https://ghtrends.dev/daily/), such as 1, 7 or 30 days, sorted from highest to lowest. It is not an official GitHub ranking, and a spike says nothing about maintenance. Read it next to the repository's commit history, the second, independent source that shows whether the project is alive.**
@@ -143,7 +144,7 @@ You track star velocity on the gitdebt leaderboard, compare repositories on the 
 
 1. **Open the leaderboard.** The [star velocity leaderboard](https://gitdebt.com/leaderboard) ranks repositories by stars gained over recent 1, 7 and 30-day windows. Find your repository and read all three windows. A repository that leads on 1 day but not on 30 usually had a single-event spike.
 2. **Compare up to eight repositories.** On [the compare page](https://gitdebt.com/compare), add your repository and its peers, then switch the axis from calendar date to days since first star. Skipping that switch is the usual mistake, because a young repository and an established one only line up fairly on the second axis.
-3. **Copy the snippet.** The [badges page](https://gitdebt.com/badges) lists the embeds, including light and dark star-history charts as copy-paste README snippets. The chart is a plain public image URL, `https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg`, and `theme=light` and `theme=dark` select the two drawings. Replace `OWNER/REPO` and keep the `?ref=readme` link around the image.
+3. **Copy the snippet.** The [badges page](https://gitdebt.com/badges) lists the embeds, including light and dark [star-history charts](https://gitdebt.com/blog/read-star-history-chart) as copy-paste README snippets. The chart is a plain public image URL, `https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg`, and `theme=light` and `theme=dark` select the two drawings. Replace `OWNER/REPO` and keep the `?ref=readme` link around the image.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">

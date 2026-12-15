@@ -18,6 +18,7 @@ tags:
   - documentation
   - open source
 title: GitHub README badges worth adding and how to keep them honest
+updatedDate: "2026-12-15"
 ---
 
 **GitHub README badges are [small images, embedded with Markdown](https://naereen.github.io/badges/), that report one fact a reader can verify. Pick a short set you've earned for your repository type, use GitHub's native workflow badge for CI, and link each badge to the page that proves it. Most badges depend on an external image service, so audit them now and then.**
@@ -135,7 +136,7 @@ A stack row needs exactly one closing parenthesis per badge. Check the logo slug
 
 A theme-aware chart in a README is an image wrapped in a `<picture>` element, with one drawing for dark mode and one for light. [GitHub Docs on theme-specific images](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#specifying-the-theme-an-image-is-shown-to) describe pairing the HTML `<picture>` element with the `prefers-color-scheme` media feature to pick the image for each theme.
 
-A star-history chart shows the shape of growth, which a single star count cannot.
+A [star-history chart](https://gitdebt.com/blog/read-star-history-chart) shows the shape of growth, which a single star count cannot.
 
 1. **Copy the snippet, don't guess the path.** Open the [gitdebt README badges page](https://gitdebt.com/badges) for the exact copy-paste snippets and health-chart URLs.
 

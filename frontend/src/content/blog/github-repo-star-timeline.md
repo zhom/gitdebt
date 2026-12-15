@@ -19,6 +19,7 @@ tags:
   - repo comparison
   - open source
 title: "GitHub repo star timeline: How to read, embed and compare it"
+updatedDate: "2026-12-15"
 ---
 
 **A github repo star timeline is the cumulative count of a repository's stars over time, net of unstars. It records what the crowd did and says nothing about whether maintainers are active. You can read it, embed it in a README or compare it with other repositories, and [gitdebt's report page](https://gitdebt.com/report) shows it signed out, with no account needed.**
@@ -77,7 +78,7 @@ The result is one dated note per shape on the GitHub repo star timeline, each ti
 
 ## How do you add a GitHub repo star timeline to your README?
 
-You add a star history chart to a README by pasting one HTML snippet that points at a plain image URL, then swapping in your own `OWNER/REPO`. The current snippet for every asset is on [gitdebt's README badges and embeds page](https://gitdebt.com/badges); the star history version looks like this:
+You add a [star history chart](https://gitdebt.com/blog/read-star-history-chart) to a README by pasting one HTML snippet that points at a plain image URL, then swapping in your own `OWNER/REPO`. The current snippet for every asset is on [gitdebt's README badges and embeds page](https://gitdebt.com/badges); the star history version looks like this:
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">

@@ -17,6 +17,7 @@ tags:
   - github stars
   - readme embeds
 title: "GitHub star chart animated gif: Add a real star history"
+updatedDate: "2026-12-15"
 ---
 
 **A github star chart animated gif can mean a [please-star call-to-action clip](https://github.com/shinshin86/gh-star-gif), a [mock counter with typed-in numbers](https://pypi.org/project/repogif/), or a real star history drawn from the repository's own data. For a README you want the third: a public image URL, wrapped in a link, that renders without JavaScript.**
@@ -57,7 +58,7 @@ A README that claims traction should show the repository's own data, and [gitdeb
 
 - gh-star-gif suits a please-star ask, if you accept a Node, Playwright and ffmpeg setup.
 - repogif suits a mock-up or demo visual, with the count labeled as an example.
-- A star-history chart drawn from the repository's own data suits showing traction in a README.
+- A [star-history chart](https://gitdebt.com/blog/read-star-history-chart) drawn from the repository's own data suits showing traction in a README.
 
 ## How do you add a GitHub star chart animated GIF to a README?
 

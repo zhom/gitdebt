@@ -19,6 +19,7 @@ tags:
   - image embeds
   - repository health
 title: "GitHub stars chart readme: Add a light and dark mode embed"
+updatedDate: "2026-12-15"
 ---
 
 **A GitHub stars chart README embed is a plain public image URL pasted into the README, wrapped in a `<picture>` element with a `prefers-color-scheme` source so it switches between light and dark. It needs no token, workflow or iframe. The curve shows cumulative stars, so it reads as popularity, and commit history is the place to check repository health.**
@@ -119,7 +120,7 @@ The [methodology page](https://gitdebt.com/about) describes where each series co
 
 ## How do you read a GitHub star history chart, and when can you not trust it?
 
-You read a GitHub star history chart by its slope, because it is a running total: a steep stretch means many people starred in a short time, and a flat stretch means the total held steady.
+You read a GitHub [star history chart](https://gitdebt.com/blog/read-star-history-chart) by its slope, because it is a running total: a steep stretch means many people starred in a short time, and a flat stretch means the total held steady.
 
 A flat line is where trust runs out. A star count also falls when someone unstars, so a flat or dipping line can hide stars and unstars cancelling each other out.
 

@@ -16,11 +16,12 @@ tags:
   - etag caching
   - readme chart
 title: How to fix a GitHub API rate limit error in star history charts
+updatedDate: "2026-12-16"
 ---
 
 **A github api rate limit star history error comes from paginated stargazer requests: a chart for a large repository needs many, and [GitHub's REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) allow 60 requests per hour unauthenticated or 5,000 with a token. In a script, classify 403/429, honor `retry-after` and `x-ratelimit-reset`, back off, and cache.**
 
-A script that builds a star history chart runs fine on a small repository, then returns a 403 or 429 partway through a large one, as [Microsoft's Dev Proxy guide to GitHub rate limits](https://learn.microsoft.com/en-us/microsoft-cloud/dev/dev-proxy/concepts/github-api-rate-limit-exceeded) describes. A CI job on a shared network can fail the same way.
+A script that builds a [star history chart](https://gitdebt.com/blog/read-star-history-chart) runs fine on a small repository, then returns a 403 or 429 partway through a large one, as [Microsoft's Dev Proxy guide to GitHub rate limits](https://learn.microsoft.com/en-us/microsoft-cloud/dev/dev-proxy/concepts/github-api-rate-limit-exceeded) describes. A CI job on a shared network can fail the same way.
 
 Both failures are GitHub API rate limits, and each one needs a different fix.
 

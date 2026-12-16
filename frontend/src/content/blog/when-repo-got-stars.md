@@ -15,6 +15,7 @@ tags:
   - stargazers
   - repository analytics
 title: How to see when a repo got its stars, with or without a token
+updatedDate: "2026-12-16"
 ---
 
 How to see when a repo got its stars depends on your access. With API access, call the [REST stargazers endpoint](https://docs.github.com/en/rest/activity/starring) using the `application/vnd.github.star+json` media type and read `starred_at` on each entry.
@@ -37,7 +38,7 @@ You see when each star happened through the GitHub API by requesting the stargaz
 
 1. Check whether you can read the stargazer list. [WarmStars' guide](https://warmstars.com/guides/see-who-starred-your-github-repo) reports that "Since June 2026 GitHub limits that list to a repo’s admins." It dates the restriction for other people's repositories to June 30, 2026.
 
- As an owner, open `github.com/OWNER/REPO/stargazers` while signed in. A list of usernames means the API will answer too. For a repo you don't own, use a star-history chart such as a [gitdebt report](https://gitdebt.com/report), which gives daily counts and no names.
+ As an owner, open `github.com/OWNER/REPO/stargazers` while signed in. A list of usernames means the API will answer too. For a repo you don't own, use a [star-history chart](https://gitdebt.com/blog/read-star-history-chart) such as a [gitdebt report](https://gitdebt.com/report), which gives daily counts and no names.
 
 2. Run the REST call. [GitHub's stargazer docs](https://docs.github.com/en/rest/activity/starring#list-stargazers) say you can find out when stars were created by passing a custom media type in the `Accept` header. Run it as a signed-in `gh` user, since [GitHub's rate-limit docs](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) set a limit of 60 requests per hour for unauthenticated requests.
 

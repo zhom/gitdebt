@@ -17,6 +17,7 @@ tags:
   - repository health
   - forks
 title: "Compare two GitHub repos: Code diffs and project health"
+updatedDate: "2026-12-16"
 ---
 
 **To compare two GitHub repos, first decide whether you mean their code or the projects themselves. For code, use the [GitHub compare view](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) when one repository is a fork of the other, or run `git remote add -f` and `git diff` when they're unrelated. For the projects, read star history for what the crowd did, then commit-based health readings for what the maintainers did.**
@@ -84,12 +85,12 @@ git diff main remotes/other/main
 git remote rm other
 ```
 
-1. Register and fetch the other repository. The [git-remote documentation](https://git-scm.com/docs/git-remote) says that with `-f`, "git fetch <name> is run immediately after the remote information is set up." Replace `other` with any name; your clone now holds tracking refs under `remotes/other`.
+1. Register and fetch the other repository. The [git-remote documentation](https://git-scm.com/docs/git-remote) says that with `-f`, "git fetch &lt;name> is run immediately after the remote information is set up." Replace `other` with any name; your clone now holds tracking refs under `remotes/other`.
 2. Refetch when you need fresh data. `git remote update` fetches updates for your configured remotes. Skip it right after step 1, since the fetch just ran.
 3. Diff the two branches. Run `git branch -r` first to confirm the other repository's default branch name, because `main` and `master` both exist in the wild. `git diff main remotes/other/main` prints every file difference between the two tips.
 4. Remove the remote. The documentation says `git remote rm` removes the remote, and that "All remote-tracking branches and configuration settings for the remote are removed."
 
-Use the two-ref form from step 3. The [git-diff documentation](https://git-scm.com/docs/git-diff) describes it as viewing "the changes between two arbitrary <commit>" and says `A...B` is equivalent to `git diff $(git merge-base A B) B`.
+Use the two-ref form from step 3. The [git-diff documentation](https://git-scm.com/docs/git-diff) describes it as viewing "the changes between two arbitrary &lt;commit>" and says `A...B` is equivalent to `git diff $(git merge-base A B) B`.
 
 Unrelated repositories share no history, so no merge base exists and the three-dot form has nothing to compare against.
 
@@ -209,7 +210,7 @@ Before you compare two GitHub repos, name the job: a code difference or a projec
 
 - For code, append `/compare` to a repository's path when the two are forks, or run the `git remote` sequence when they're unrelated.
 - Within the week, read maintenance, ownership, repair load and debt markers for both candidates, and note where the star curve and the commit history disagree.
-- Over time, put each repository's star-history chart in its README as an image URL, keep the head-to-head link, and re-check both as the projects change.
+- Over time, put each repository's [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in its README as an image URL, keep the head-to-head link, and re-check both as the projects change.
 
 Add both `owner/repo` names on the [compare page](https://gitdebt.com/compare), then open each repository's [report](https://gitdebt.com/report) to read the health readings beside the star history.
 

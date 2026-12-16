@@ -17,6 +17,7 @@ tags:
   - commit history
   - open source metrics
 title: "GitHub stars over time compare: Set window, alignment, scale"
+updatedDate: "2026-12-16"
 ---
 
 **To run a fair github stars over time compare, make three choices: window (the same start and end dates for every repository), alignment (calendar dates or days since each repository's first star), and scale (linear or log). Then check each commit history, because stars measure what the crowd did and commits measure what maintainers did.**
@@ -141,7 +142,7 @@ Each signal fits a different job:
 
 ## Can fake stars distort how you compare GitHub stars over time?
 
-Yes, fake stars can distort a comparison, because a star-history chart records when each star was added and says nothing about who added it or why.
+Yes, fake stars can distort a comparison, because a [star-history chart](https://gitdebt.com/blog/read-star-history-chart) records when each star was added and says nothing about who added it or why.
 
 A curve can't separate purchased or automated stars from genuine interest. A chart can show that many stars arrived on one Tuesday, and it can't show whether those accounts came on their own.
 

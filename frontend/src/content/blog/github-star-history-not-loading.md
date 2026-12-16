@@ -15,6 +15,7 @@ tags:
   - stargazers api
   - repository badges
 title: How to fix GitHub star history not loading in a README
+updatedDate: "2026-12-16"
 ---
 
 To fix a README, swap in a [plain image URL](https://gitdebt.com/badges), which needs no token and no sign-in.**
@@ -52,7 +53,7 @@ A fifth case looks like a failure and isn't one. A repository nobody has analyze
 
 ## How do you put a star history chart in a README that doesn't break?
 
-A star history chart that doesn't break in a README is a plain image URL that renders without JavaScript or a token. [gitdebt's README badges page](https://gitdebt.com/badges) publishes that snippet with light and dark variants.
+A [star history chart](https://gitdebt.com/blog/read-star-history-chart) that doesn't break in a README is a plain image URL that renders without JavaScript or a token. [gitdebt's README badges page](https://gitdebt.com/badges) publishes that snippet with light and dark variants.
 
 1. Copy the snippet from the badges page. It's a `<picture>` block with a dark source and a light default image.
 2. Swap `OWNER/REPO` for your own slug, such as `vitejs/vite`.

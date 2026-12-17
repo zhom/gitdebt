@@ -15,6 +15,7 @@ tags:
   - github stars
   - framework comparison
 title: How to compare next.js vs remix star growth by repository age
+updatedDate: "2026-12-17"
 ---
 
 **Compare nextjs vs remix star growth by aligning both repositories to days since their first star, because calendar totals favor whichever project launched earlier. Count both `remix-run/remix` and `remix-run/react-router` as Remix, since [gautamkhorana.com's framework comparison](https://gautamkhorana.com/blog/nextjs-vs-remix-vs-astro-2026/) says Remix's ideas now live mostly inside React Router. Then read each curve beside its commit history: stars record attention, and commits show whether maintainers are still working.**
@@ -187,7 +188,7 @@ Then narrow the dates and keep a copy of the data.
 
 Read each curve for its shape. A steep opening followed by a bend suggests a launch spike, and a steady slope suggests continuous accumulation.
 
-The [README badges and embeds page](https://gitdebt.com/badges) offers copy-paste README snippets for star-history charts, light and dark. The embed is a plain image URL, `https://api.gitdebt.com/api/repos/vercel/next.js/chart.svg`, and a `<picture>` element swaps in the `theme=light` or `theme=dark` drawing.
+The [README badges and embeds page](https://gitdebt.com/badges) offers copy-paste README snippets for [star-history charts](https://gitdebt.com/blog/read-star-history-chart), light and dark. The embed is a plain image URL, `https://api.gitdebt.com/api/repos/vercel/next.js/chart.svg`, and a `<picture>` element swaps in the `theme=light` or `theme=dark` drawing.
 
 Keep the `?ref=readme` link around the image:
 

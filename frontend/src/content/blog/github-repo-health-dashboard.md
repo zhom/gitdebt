@@ -20,7 +20,7 @@ tags:
   - bus factor
   - readme badges
 title: "GitHub repo health dashboard: Check if a dependency is alive"
-updatedDate: "2026-12-14"
+updatedDate: "2026-12-17"
 ---
 
 **A github repo health dashboard reads [four signals from commit history](https://gitdebt.com/): maintenance (commit cadence), ownership (how few contributors write half the commits), repair load (the fix-labelled share of changes) and debt markers (TODO/FIXME movement). The readings point in a direction and keep stars out of the calculation. gitdebt draws them as [plain image snippets](https://gitdebt.com/badges) you can paste into a README.**
@@ -128,7 +128,7 @@ A shallow clone holds a limited slice of history, not necessarily every commit e
 
 You add a GitHub repo health dashboard to a README by pasting a `<picture>` snippet that points at public image URLs, so it renders on GitHub without JavaScript, a hosted app or a token.
 
-1. **Open the embed catalog.** Pick the health charts there for commit-based readings. The snippet below uses `chart.svg`, the star-history chart, which shows what the crowd did, so keep it as separate context.
+1. **Open the embed catalog.** Pick the health charts there for commit-based readings. The snippet below uses `chart.svg`, the [star-history chart](https://gitdebt.com/blog/read-star-history-chart), which shows what the crowd did, so keep it as separate context.
 
 2. **Copy the snippet and swap `OWNER/REPO`.** Replace every occurrence, including the link and the alt text.
 

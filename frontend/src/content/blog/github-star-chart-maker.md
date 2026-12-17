@@ -18,12 +18,12 @@ tags:
   - open source
   - gitdebt
 title: "Free GitHub star chart maker: Add one image URL to your README"
-updatedDate: "2026-12-14"
+updatedDate: "2026-12-17"
 ---
 
 **gitdebt is a free github star chart maker for public repositories: put one image URL, `https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg`, in your README and it draws the star history. Swap OWNER/REPO for your repository, or copy the ready-made [README snippet](https://gitdebt.com/badges).**
 
-Maintainers who want a truthful star-history chart in a README usually meet setup first: [some tools](https://starhistory.io/) have you install a GitHub App, and [others run a scheduled workflow](https://skillsclaude.org/skills/star-history-chart) on a repository token. A free GitHub star chart maker that works from a plain image URL skips both.
+Maintainers who want a truthful [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in a README usually meet setup first: [some tools](https://starhistory.io/) have you install a GitHub App, and [others run a scheduled workflow](https://skillsclaude.org/skills/star-history-chart) on a repository token. A free GitHub star chart maker that works from a plain image URL skips both.
 
 After reading, you can embed a light and dark chart, chart any public repository, overlay several on one set of axes, and read the curve without claiming more than it shows.
 

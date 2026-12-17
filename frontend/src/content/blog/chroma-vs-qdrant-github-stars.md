@@ -15,9 +15,10 @@ tags:
   - vector databases
   - open source health
 title: How to compare chroma vs qdrant GitHub stars in 6 steps
+updatedDate: "2026-12-17"
 ---
 
-**On chroma vs qdrant GitHub stars, qdrant/qdrant leads chroma-core/chroma, per the [dreaming.press comparison](https://dreaming.press/compare/chroma-vs-qdrant) verified on 2026-11-23. A star lead measures interest and says nothing about which project is better maintained.** For exact counts on a date you choose, read a dated chart on [gitdebt's compare page](https://gitdebt.com/compare).
+**On chroma vs qdrant GitHub stars, qdrant/qdrant leads chroma-core/chroma, per the [dreaming.press comparison](https://dreaming.press/compare/chroma-vs-qdrant) verified on 2026-12-16. A star lead measures interest and says nothing about which project is better maintained.** For exact counts on a date you choose, read a dated chart on [gitdebt's compare page](https://gitdebt.com/compare).
 
 You're shortlisting a vector database, and the chroma vs qdrant github stars figures you find don't match from one page to the next. The two repositories are `chroma-core/chroma` and `qdrant/qdrant`, and a star count only means something next to the day it was read.
 
@@ -31,14 +32,14 @@ With both star histories on one chart, you can check a count against its date yo
 
 ## Which has more GitHub stars, chroma-core/chroma or qdrant/qdrant?
 
-`qdrant/qdrant` has more GitHub stars than `chroma-core/chroma`, as of the comparison verified on 2026-11-23. The [dreaming.press comparison](https://dreaming.press/compare/chroma-vs-qdrant), verified on 2026-11-23, says "Qdrant leads Chroma vs Qdrant by community traction."
+`qdrant/qdrant` has more GitHub stars than `chroma-core/chroma`, as of the comparison verified on 2026-12-16. The [dreaming.press comparison](https://dreaming.press/compare/chroma-vs-qdrant), verified on 2026-11-23, says "Qdrant leads Chroma vs Qdrant by community traction."
 
 ![Illustration for Which has more GitHub stars, chroma-core/chroma or qdrant/qdrant?](https://api.birchseek.com/m/0Kbmh3MxJYXXHPlQ9moCg9lPmoDXlQyF.webp)
 
 | | `chroma-core/chroma` | `qdrant/qdrant` |
 | --- | --- | --- |
 | Repository slug | `chroma-core/chroma` | `qdrant/qdrant` |
-| Star lead, verified 2026-11-23 | Behind | Ahead |
+| Star lead, verified 2026-12-16 | Behind | Ahead |
 | License listed | Apache-2.0 | Apache-2.0 |
 
 The [opensourcedex comparison](https://opensourcedex.com/compare/qdrant-vs-chroma) lists both projects under Apache-2.0. Each repository's `LICENSE` file holds the exact terms.

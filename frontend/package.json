@@ -26,10 +26,10 @@
     "@astrojs/react": "^7.1.10",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.0",
+    "astro": "^7.5.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "motion": "^15.0.2",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
@@ -38,10 +38,10 @@
   "devDependencies": {
     "@astrojs/ts-content-mapper": "^0.2.1",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "shadcn": "^4.24.1",
-    "tsrs": "^7.1.0-rc.3",
-    "wrangler": "^4.173.1"
+    "tsrs": "^7.1.0-rc.5",
+    "wrangler": "^4.176.0"
   }
 }

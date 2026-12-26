@@ -28,10 +28,10 @@ const canonical = `${site}${canonicalPath}`;
 
 // Shared with the Markdown representation of this same profile, so the two
 // routes cost the build one snapshot between them rather than one each.
+// A login the backend has tombstoned still owns catalog repositories, so it
+// still gets a page: noindex, with no figures, like a repository GitHub 404s.
+// A 404 Response with a body would be written out as a bare HTML file.
 const snapshot = await loadBuildProfileSnapshot(login);
-if (snapshot.notFound) {
-  return new Response("User not found", { status: 404 });
-}
 const data: UserAnalyze | null = snapshot.analyze;
 const stats: UserStats | null = snapshot.stats;
 const fetchError = snapshot.error;

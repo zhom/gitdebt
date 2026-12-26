@@ -23,10 +23,10 @@
     "shadcn": "shadcn"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.10",
+    "@astrojs/react": "^7.1.11",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "motion": "^15.0.3",
@@ -41,7 +41,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "shadcn": "^4.24.1",
-    "tsrs": "^7.1.0-rc.5",
-    "wrangler": "^4.176.0"
+    "tsrs": "^7.1.0",
+    "wrangler": "^4.177.0"
   }
 }

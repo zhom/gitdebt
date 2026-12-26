@@ -8,3 +8,7 @@ overrides:
   # svgo 4.1 (through astro) still asks for css-what 7. css-what 8.1 fixes
   # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff.
   css-what: ^8.1.0
+  # css-select 6 (through svgo) still asks for domutils 3. domutils 4.1 fixes
+  # GHSA-67qx-9g9r-35qr. svgo passes css-select its own adapter, so domutils
+  # is only the unused default.
+  domutils: ^4.1.2

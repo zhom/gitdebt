@@ -15,6 +15,7 @@ tags:
   - github support
   - open source maintenance
 title: Why did my GitHub stars drop, and how do I date the dip?
+updatedDate: "2026-12-26"
 ---
 
 **Why did my GitHub stars drop? A star total falls when someone [removes their star](https://github.com/orgs/community/discussions/214362), which users can do at any time. Date the dip first, using your star history by day, and compare it with your commit log. If the cause stays unclear, ask GitHub Support with those dates in hand.**
@@ -69,7 +70,7 @@ When the cause stays unclear, send GitHub Support one dated packet of evidence, 
 2. Add the usernames of accounts that say they still starred. Only GitHub can say which accounts left or why.
 3. Date every screenshot. A screenshot with no read date can't be matched to the series later, because the series moves as new stars arrive.
 4. Contact GitHub Support. Send the whole list in one message, so nobody has to ask for it again.
-5. Put a star-history chart in your README. Paste this snippet, swapping in your slug.
+5. Put a [star-history chart](https://gitdebt.com/blog/read-star-history-chart) in your README. Paste this snippet, swapping in your slug.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">

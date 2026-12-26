@@ -1680,9 +1680,8 @@ async fn ensure_contributors_svg(
 ) -> Result<(String, String), ApiError> {
     let cache_key = format!("contributors:{full}|{theme_key}");
     let svg = crate::api::single_flight(&state.stat_svg_cache, cache_key.clone(), async {
-        let mut rows: Vec<ContributorRow> = (*contributor_roster(state, full, revision).await?)
-            .as_slice()
-            .to_vec();
+        let mut rows: Vec<ContributorRow> =
+            contributor_roster(state, full, revision).await?.to_vec();
         let avatar_urls: Vec<Option<String>> =
             rows.iter().map(|row| row.avatar_url.clone()).collect();
         let avatars = self_contained_avatars(state, avatar_urls).await;

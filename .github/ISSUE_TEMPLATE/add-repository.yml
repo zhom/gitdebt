@@ -1,0 +1,13 @@
+name: Add my repository
+description: Get clickable contributors and live charts for your README, and a place on the community list.
+title: "Add my repository"
+labels: ["add-repository"]
+body:
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: A public repository that you own or contribute to.
+      placeholder: owner/repo
+    validations:
+      required: true

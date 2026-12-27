@@ -86,7 +86,7 @@ When a repository stops meeting a condition, the same URL serves the metrics bad
 
 The verdict uses a moving 30-day window and changes on its own in either direction. The README does not need an edit.
 
-The badge has nothing to say about a project that is finished on purpose. A stable library with three commits a month shows the metrics badge even when it is in good hands. For such a project, write the status in the README text instead, for example "Stable. Security fixes only.", and leave this badge out.
+The badge does not suit a project that is finished on purpose. A stable library with three commits a month shows the metrics badge even when it is in good hands. For such a project, write the status in the README text instead, for example "Stable. Security fixes only.", and leave this badge out.
 
 ## 4. Add the other signal badges
 

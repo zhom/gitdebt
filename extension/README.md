@@ -14,10 +14,9 @@ the sidebar of public GitHub repository pages.
   sparkline of the repository's whole star history, the stars it gained in the
   last 7 and 30 days, its maintenance and ownership readings, and links to the
   full gitdebt report and to compare it with other repositories.
-- States only favourable or neutral facts. A window without a net star gain, a
-  slowing commit pace and ownership that rests on few people are left out, not
-  reworded, so a developer can link to gitdebt from a README without the panel
-  arguing against the project.
+- States only favourable or neutral facts, so a developer can link to gitdebt
+  from a README. A window without a net star gain, a slowing commit pace and
+  ownership that rests on few people are left out, not reworded.
 - Adds nothing to any other GitHub page: issues, pull requests, files, profiles,
   organizations, search and settings stay untouched.
 - Waits until GitHub has rendered and hydrated the sidebar before it adds the

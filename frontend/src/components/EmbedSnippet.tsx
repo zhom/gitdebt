@@ -292,9 +292,9 @@ export function EmbedSnippet({
 
   const gifNote = selectedFormat === "gif" && (
     <p className={cn(CAPTION, "mt-3")}>
-      GIF is for surfaces that show an SVG as a single static frame — npm, PyPI,
-      Docker Hub, a CSS background. A GitHub README animates the SVG itself, for
-      a fraction of the bytes.
+      Use the GIF where an SVG shows as one static frame: npm, PyPI, Docker
+      Hub, a CSS background. A GitHub README plays the SVG motion, and the SVG
+      is much smaller.
     </p>
   );
 
@@ -330,7 +330,7 @@ export function EmbedSnippet({
                 <div>
                   <p className={SUBHEAD}>Add to README</p>
                   <p className={cn(CAPTION, "mt-1.5")}>
-                    Choose once, copy, paste into README.md.
+                    Copy, then paste into README.md.
                   </p>
                 </div>
                 {controls}

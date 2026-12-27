@@ -268,7 +268,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "GitHub stars",
-      description: "Current public GitHub metadata total.",
+      description: "Current total on GitHub.",
       higherIsBetter: true,
       values: repos.map((repo) => ({
         display: repo.totalStars.toLocaleString("en"),
@@ -278,7 +278,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "Stars gained · trailing 90d",
-      description: "Stars added in the newest 90 days covered by each cached series.",
+      description: "Stars added in the newest 90 days of each series.",
       higherIsBetter: true,
       values: repos.map((repo) => {
         const value = starGain(repo.history, 90);
@@ -291,7 +291,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "Forks",
-      description: "Current public GitHub metadata total.",
+      description: "Current total on GitHub.",
       higherIsBetter: true,
       values: repos.map((repo) =>
         repo.usage
@@ -305,7 +305,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "Largest package audience",
-      description: "Largest resolved registry total; sources are shown explicitly.",
+      description: "Largest download total of the package registries, with its source.",
       higherIsBetter: true,
       values: repos.map((repo) => {
         const reach = packageReach(repo.usage);
@@ -324,7 +324,7 @@ export function buildComparisonMetrics(
     {
       group: "Reach",
       label: "Repository age",
-      description: "Elapsed years since the GitHub creation timestamp.",
+      description: "Years since the repository was created on GitHub.",
       values: repos.map((repo) => {
         const age = repoAge(repo.createdAt);
         return age === null
@@ -382,7 +382,7 @@ export function buildComparisonMetrics(
     {
       group: "Maintenance",
       label: "Repository commits",
-      description: "Full repository commit total reported by the analysis.",
+      description: "All commits in the repository.",
       higherIsBetter: true,
       values: repos.map((repo) =>
         statsValue(repo, (stats) => ({
@@ -397,7 +397,7 @@ export function buildComparisonMetrics(
     {
       group: "Maintenance",
       label: "Commits · trailing 90d",
-      description: "Commit count in the newest 90 days covered by the repository analysis.",
+      description: "Commits in the newest 90 days of the analysis.",
       higherIsBetter: true,
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
@@ -435,7 +435,7 @@ export function buildComparisonMetrics(
     {
       group: "Change signals",
       label: "Fix-labelled share · frequently changed files",
-      description: "Fix-labelled commits divided by commits across the analyzed high-frequency file set.",
+      description: "Fix-labelled commits divided by all commits, in the most changed files.",
       values: repos.map((repo) =>
         statsValue(repo, (stats) => {
           const share = hotFileFixShare(stats);
@@ -444,7 +444,7 @@ export function buildComparisonMetrics(
             : {
                 display: `${Math.round(share * 100)}%`,
                 numeric: share,
-                note: `${stats.files.length} hot files sampled`,
+                note: `${stats.files.length} files sampled`,
               };
         }),
       ),

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Maintainers link gitdebt from their own READMEs. So gitdebt states only neutral or positive facts about a repository, and it does not detect fake stars or score or label stargazers. A request outside these limits gets closed. The [product rules](https://github.com/zhom/gitdebt/blob/main/CONTRIBUTING.md#product-rules) have the details.
+        Maintainers link gitdebt from their own READMEs. So gitdebt states only neutral or positive facts about a repository. It does not detect fake stars, and it does not score or label stargazers. A request outside these limits gets closed. The [product rules](https://github.com/zhom/gitdebt/blob/main/CONTRIBUTING.md#product-rules) have the details.
 
   - type: dropdown
     id: area
@@ -40,7 +40,7 @@ body:
     id: ai-usage
     attributes:
       label: Did you use AI to write this request?
-      description: Using AI is allowed. Hiding it is not. You can write in any language.
+      description: You can use AI, but say so. You can write in any language.
       options:
         - "No"
         - "Yes, AI helped me write this"

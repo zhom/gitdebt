@@ -619,8 +619,7 @@ export function InteractiveRepoSignals(props: Props) {
             liveRepo={slug}
           />
           <p className={cn(CAPTION, MEASURE, "mt-2.5")}>
-            A rolling 52-week calendar, rendered by the same service that draws
-            the README assets.
+            A rolling 52-week calendar.
             {stats.analysis_truncated
               ? " Earlier blank days outside the bounded analysis window are labelled unobserved."
               : ""}

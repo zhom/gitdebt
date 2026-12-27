@@ -212,7 +212,7 @@ export function UsageSection({
         <p className={cn(BODY, MEASURE, "pt-4")}>
           {errored
             ? "Usage data could not be read right now."
-            : "No published package was detected for this repository, so there is nothing to lay over star growth."}
+            : "No published package was detected for this repository."}
         </p>
       </UsageFrame>
     );
@@ -315,8 +315,7 @@ export function UsageSection({
       {hasDownloadSeries && (
         <p className={cn(CAPTION, MEASURE)}>
           Downloads are a registry's own count of installs, not a count of
-          people. Read the two curves as attention against use, never as one
-          measuring the other.
+          people.
         </p>
       )}
 

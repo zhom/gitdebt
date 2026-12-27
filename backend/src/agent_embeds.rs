@@ -87,8 +87,7 @@ const MOTION_FORMATS: &[&str] = &["svg", "png", "webp", "gif"];
 /// `og` is a social preview; it has no vector form to serve.
 const SOCIAL_FORMATS: &[&str] = &["png", "webp"];
 
-const HEALTH_PLACEMENT: &str = "a Project health or Contributing section, where a prospective contributor \
-     is already reading";
+const HEALTH_PLACEMENT: &str = "a Project health or Contributing section";
 
 /// People a published crew shows. With the open place at its end that is one
 /// full row of a README, and six lines a maintainer can read before pasting.
@@ -105,10 +104,11 @@ const TILE_PX: u32 = 128;
 /// That source names no color scheme on purpose: GitHub's script rewrites every
 /// source that names the dark one, which would pin the still image for every
 /// reader on a dark theme. It carries `ground=1` so it reads on either page.
-pub const MOTION_RULE: &str = "Published snippets move, and they stay polite. \
-     `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. \
-     The bare URL is always the finished, static image, so remove `animate=1` for a still README. \
-     The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.";
+pub const MOTION_RULE: &str = "Published snippets move. `animate=1` plays in a GitHub \
+     README, while the image is on screen. Readers who ask for reduced motion get the \
+     still source at the top of the `<picture>`. The bare URL is the finished, static \
+     image, so remove `animate=1` for a still README. Use the `.gif` variant where an \
+     SVG shows as one static frame: npm, PyPI, and Docker Hub.";
 
 /// Repository-health charts share a route shape, a caveat, and a placement.
 struct HealthChart {
@@ -122,7 +122,7 @@ const HEALTH_CHARTS: &[HealthChart] = &[
     HealthChart {
         id: "heatmap",
         name: "Commit skyline",
-        purpose: "The last 52 weeks as a city: one column for each day, the busiest in red.",
+        purpose: "The last 52 weeks, one column for each day, the busiest in red.",
         alt: "commit skyline",
     },
     HealthChart {
@@ -134,13 +134,13 @@ const HEALTH_CHARTS: &[HealthChart] = &[
     HealthChart {
         id: "contributors",
         name: "Contributors",
-        purpose: "Everyone who landed a commit, on one wall, the most active first.",
+        purpose: "Everyone who made a commit, the most active first.",
         alt: "contributors",
     },
     HealthChart {
         id: "bus-factor",
         name: "Top contributors",
-        purpose: "The people who write the most commits, each standing on their own column.",
+        purpose: "The people who write the most commits, each on their own column.",
         alt: "top contributors",
     },
     HealthChart {
@@ -178,7 +178,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "badge-metrics",
             name: "Metrics badge",
-            purpose: "Stars and forks in one compact chip, served from gitdebt's cache.",
+            purpose: "Stars and forks in one chip, served from gitdebt's cache.",
             path: format!("{base}/badge.svg?metrics=stars,forks"),
             alt: format!("{slug} stars and forks"),
             themed: true,
@@ -191,14 +191,13 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "badge-signal",
             name: "Earned signal badge",
-            purpose: "One evidence-backed claim — actively maintained, community powered, \
-                      star momentum, or contributor readiness.",
+            purpose: "One claim that the repository's data supports: actively maintained, community powered, star momentum, or contributor ready.",
             path: format!("{base}/badge.svg?signal=active"),
             alt: format!("{slug} actively maintained"),
             themed: true,
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
-            placement: "the badge row, but only for signals the repository has actually earned",
+            placement: "the badge row, only for signals the repository has earned",
             tabs: None,
             grid: None,
         },
@@ -245,8 +244,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "usage",
             name: "Stars versus downloads",
-            purpose: "Star growth against package-registry downloads, for projects that \
-                      publish one.",
+            purpose: "Star growth against package-registry downloads, for projects that publish a package.",
             path: format!("{base}/usage.svg"),
             alt: format!("{slug} stars versus package downloads"),
             themed: true,
@@ -259,11 +257,11 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "contributor-grid",
             name: "Clickable contributors",
-            purpose: "The top contributors as living tiles. Each one links to that person's \
-                      GitHub profile, names them, and turns by itself to show their commits and \
-                      their last twelve months. The last tile invites the reader to contribute. \
-                      Every URL addresses a rank, so the row updates itself when the ranking \
-                      changes. Add a line for each further rank.",
+            purpose: "The top contributors as tiles. Each tile links to that person's \
+                      GitHub profile, names them, and turns by itself to show their \
+                      commits and their last twelve months. The last tile invites the \
+                      reader to contribute. Each URL addresses a rank, so the row \
+                      changes with the ranking. Add a line for each further rank.",
             // Rank zero: the asset's own path is the first slot, so a preview
             // or a format swap resolves to a real image rather than a template.
             path: format!("{base}/contributors/0/tile.svg"),
@@ -271,8 +269,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             themed: true,
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
-            placement: "a Contributors or Thanks section, where a reader is looking for the \
-                        people rather than the numbers",
+            placement: "a Contributors or Thanks section",
             tabs: None,
             grid: Some(EmbedGrid {
                 route: format!("{base}/contributors"),
@@ -283,8 +280,8 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "panel",
             name: "Tabbed panel",
-            purpose: "Stars, commits and people in one place. A click on a name opens that chart \
-                      and closes the others, right in the README, with no script.",
+            purpose: "Stars, commits and people in one place. A click on a name opens \
+                      that chart and closes the others, with no script.",
             path: format!("{base}/chart.svg"),
             alt: format!("{slug} star history"),
             themed: true,
@@ -333,7 +330,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         themed: false,
         formats: SOCIAL_FORMATS,
         group: EmbedGroup::Social,
-        placement: "a docs-site `og:image` meta tag — not the README, where it would be redundant",
+        placement: "a docs-site `og:image` meta tag, not the README",
         tabs: None,
         grid: None,
     });
@@ -347,7 +344,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "card",
             name: "Maintainer card",
-            purpose: "Aggregate public-repository totals for the account in one compact panel.",
+            purpose: "Public-repository totals for the account in one panel.",
             path: format!("{base}/card.svg"),
             alt: format!("{login} maintainer statistics"),
             themed: true,
@@ -379,7 +376,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             themed: true,
             formats: MOTION_FORMATS,
             group: EmbedGroup::Health,
-            placement: "a profile README, in place of a generic contribution-count widget",
+            placement: "a profile README, in place of a contribution-count widget",
             tabs: None,
             grid: None,
         },
@@ -399,7 +396,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "commit-activity",
             name: "Commit activity",
-            purpose: "Every commit landed in the last 52 weeks, summed across owned repos.",
+            purpose: "Every commit of the last 52 weeks, summed across owned repositories.",
             path: format!("{base}/stats/commit-activity.svg"),
             alt: format!("{login} commit activity"),
             themed: true,
@@ -637,20 +634,13 @@ pub(crate) fn rules_section() -> String {
 
 /// The rules that make a published embed correct rather than merely present.
 pub const EMBED_RULES: &[&str] = &[
-    "No account, token, or API key is involved. Every URL is a plain public image.",
-    "Themes are baked into each asset because GitHub renders README images \
-     against the reader's OS preference, not the page. Publish both variants \
-     with an HTML `<picture>` element, or pick one explicitly with \
-     `theme=light` / `theme=dark`. There is no `theme=auto`.",
+    "You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.",
+    "Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.",
     MOTION_RULE,
-    "Keep the surrounding link and its `?ref=readme` parameter. Attribution \
-     lives on the link; the image URL stays plain so CDNs can cache it.",
-    "Do not add cache-busting query parameters. Media is edge-cached for a few \
-     hours by design and refreshes on its own.",
-    "Alt text is not optional. Say what the image shows, not \"chart\".",
-    "A repository nobody has analyzed yet renders a placeholder frame and queues \
-     the work instead of failing. Load the page once, or wait a few minutes, \
-     and the real chart replaces it at the same URL.",
+    "Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.",
+    "Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.",
+    "Write alt text that says what the image shows, not \"chart\".",
+    "A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.",
 ];
 
 /// One query parameter that changes what an asset renders.
@@ -670,8 +660,7 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
     QueryParam {
         param: "animate=1",
         applies: "SVG charts, cards, and badges",
-        effect: "Plays the motion, in a GitHub README too. The bare URL is static; use the \
-                 `.gif` variant for surfaces that show an SVG as a static frame.",
+        effect: "Plays the motion, in a GitHub README too. The bare URL is static. Use the `.gif` variant where an SVG shows as one static frame.",
     },
     QueryParam {
         param: "ground=1",
@@ -691,7 +680,7 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
     QueryParam {
         param: "type=date|timeline",
         applies: "star-history charts",
-        effect: "Calendar dates, or days-since-first-star.",
+        effect: "Calendar dates, or days since the first star.",
     },
     QueryParam {
         param: "log=1",
@@ -711,7 +700,7 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
     QueryParam {
         param: "signal=active|community|momentum|contributor-ready",
         applies: "/badge.svg",
-        effect: "Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.",
+        effect: "Shows one signal, or the metrics badge while the repository does not hold it.",
     },
     QueryParam {
         param: "hide_border=1, hide_title=1, card_width=N",

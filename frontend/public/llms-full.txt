@@ -1,33 +1,33 @@
 # gitdebt agent reference
 
-Gitdebt is an open-source public GitHub repository analytics service. It provides cumulative star history, recent star velocity, star milestones and records, GitHub star rank, star leaderboards, Hacker News moments, contributor avatars, top contributors, language activity, commit cadence, high-churn files, fix-labelled files, TODO/FIXME trends, badges, profile summaries, and shareable SVG/PNG/WebP/GIF media.
+gitdebt is an open-source analytics service for public GitHub repositories. It provides cumulative star history, recent star velocity, star milestones and records, GitHub star rank, star leaderboards, Hacker News moments, contributor avatars, top contributors, language activity, commit cadence, high-churn files, fix-labelled files, TODO/FIXME trends, badges, profile summaries, and shareable SVG/PNG/WebP/GIF media.
 
 ## Data boundary
 
-- Public repositories only. Private repositories are neither analyzed nor included in aggregate statistics.
-- Star timelines are daily star counts from GitHub's own star history. Gitdebt does not collect stargazer identities or profiles.
-- Complete star history and repository-health aggregates are persisted on gitdebt's server and served from Postgres-backed read paths.
-- Cold work is queued. The progress endpoint reports current phase, queue position, elapsed time, and ETA.
+- Private repositories are neither analyzed nor included in aggregate statistics.
+- Star timelines are daily star counts from GitHub's own star history. gitdebt does not collect stargazer identities or profiles.
+- Complete star history and repository-health aggregates are stored in gitdebt's Postgres database and served from it.
+- Work for a new repository is queued. The progress endpoint reports the current phase, queue position, elapsed time, and ETA.
 
 ## URL conventions
 
-HTML is served by the site, Markdown by the API. The Markdown for any page is `https://api.gitdebt.com/api/md/{path}` for that page's site path; `https://gitdebt.com/{path}.md` is a 302 to it, kept so appending `.md` still lands on the document.
+The site serves HTML and the API serves Markdown. The Markdown for any page is `https://api.gitdebt.com/api/md/{path}`, where `{path}` is that page's site path. `https://gitdebt.com/{path}.md` is a 302 to it.
 
-- Home: `https://gitdebt.com/` — Markdown `https://api.gitdebt.com/api/md/`
-- Repository: `https://gitdebt.com/{owner}/{repo}` — Markdown `https://api.gitdebt.com/api/md/{owner}/{repo}`
-- Profile: `https://gitdebt.com/{login}` — Markdown `https://api.gitdebt.com/api/md/{login}`
-- Category: `https://gitdebt.com/compare/{category}` — Markdown `https://api.gitdebt.com/api/md/compare/{category}`
-- Comparison: `https://gitdebt.com/vs/{owner1}/{repo1}/{owner2}/{repo2}` — Markdown `https://api.gitdebt.com/api/md/vs/{owner1}/{repo1}/{owner2}/{repo2}`
-- Embed catalog: `https://gitdebt.com/badges` — Markdown `https://api.gitdebt.com/api/md/badges`
+- Home: `https://gitdebt.com/`, Markdown `https://api.gitdebt.com/api/md/`
+- Repository: `https://gitdebt.com/{owner}/{repo}`, Markdown `https://api.gitdebt.com/api/md/{owner}/{repo}`
+- Profile: `https://gitdebt.com/{login}`, Markdown `https://api.gitdebt.com/api/md/{login}`
+- Category: `https://gitdebt.com/compare/{category}`, Markdown `https://api.gitdebt.com/api/md/compare/{category}`
+- Comparison: `https://gitdebt.com/vs/{owner1}/{repo1}/{owner2}/{repo2}`, Markdown `https://api.gitdebt.com/api/md/vs/{owner1}/{repo1}/{owner2}/{repo2}`
+- Embed catalog: `https://gitdebt.com/badges`, Markdown `https://api.gitdebt.com/api/md/badges`
 - Repository Markdown alias: `https://api.gitdebt.com/api/repos/{owner}/{repo}/report.md` renders the same document as `/api/md/{owner}/{repo}`.
 
-Every repository shape works for ANY public repository, analyzed or not.
+Each repository URL works for any public repository, analyzed or not.
 
 ## Public API
 
 - Analyze/cache snapshot: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/analyze`
 - Markdown for any page: `GET https://api.gitdebt.com/api/md/{path}`
-- Markdown report: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/report.md` — 200 once analyzed, 202 with `Retry-After` while the analysis it just queued runs, 404 when the repository is not public. `?enqueue=0` reads without queueing. The same statuses apply to `/api/md/{owner}/{repo}`.
+- Markdown report: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/report.md`. It answers 200 once the repository is analyzed, 202 with `Retry-After` while the analysis that it queued runs, and 404 when the repository is not public. `?enqueue=0` reads without queueing. The same statuses apply to `/api/md/{owner}/{repo}`.
 - Star history JSON: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/stars.json`
 - Star history CSV: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/stars.csv`
 - Repository-health JSON: `GET https://api.gitdebt.com/api/repos/{owner}/{repo}/stats.json`
@@ -58,17 +58,15 @@ Every repository shape works for ANY public repository, analyzed or not.
 - Profile footprint: `/api/users/{login}/stats/{contributions|languages|commit-activity}.svg`
 - Multi-repository overlay: `/api/chart.svg?repos={owner}/{repo},{owner}/{repo}`
 
-SVG URLs accept `theme=light|dark`. Colors are baked per asset — there is no `theme=auto` — so a theme-aware README embed publishes both variants behind an HTML `<picture>` element. Static README output is the default. Use `animate=1` only when animation is explicitly wanted, or the `.gif` variant where GitHub strips SVG motion. PNG and WebP variants use the corresponding file extension.
+SVG URLs accept `theme=light|dark`. Each asset has its colors baked in, and there is no `theme=auto`, so a README that follows the reader's theme publishes both variants in an HTML `<picture>` element. The bare URL is static. `animate=1` plays the motion, in a GitHub README too. Use the `.gif` variant where an SVG shows as one static frame, and `.png` or `.webp` for a raster image.
 
 ## Embedding these in a README
 
-`https://api.gitdebt.com/api/md/badges` is the complete catalog: every asset, a paste-ready snippet for each, the query-parameter reference, and a ready-made prompt for adding them to a repository. `https://api.gitdebt.com/api/md/{owner}/{repo}` carries the same snippets already pointed at that repository, alongside its measured star and health figures.
+`https://api.gitdebt.com/api/md/badges` lists every asset with its snippet, the query parameters, and a prompt that adds them to a repository. `https://api.gitdebt.com/api/md/{owner}/{repo}` has the main snippets filled in for that repository, next to its measured star and health figures.
 
-Rules that make a published embed correct:
-
-- No account, token, build step, or GitHub Action is involved. Every URL is a plain public image.
-- Attribution rides the surrounding link as `?ref=readme`. It never belongs in an image URL, which stays plain so CDNs can cache it.
-- Do not add cache-busting parameters. Media is edge-cached for a few hours by design.
-- Publish only signal badges the repository has earned; `/api/repos/{owner}/{repo}/earned-badges.json` reports which.
-- A repository nobody has analyzed renders a placeholder frame and queues the work rather than failing. The real chart replaces it at the same URL.
-- Replace an existing star-history widget in place rather than stacking a second chart beneath it.
+- You need no account, token, build step, or GitHub Action. Every URL is a plain public image.
+- Put the attribution `?ref=readme` on the link around the image. Never put it in an image URL, so that CDNs can cache it.
+- Do not add cache-busting parameters. Images are edge-cached for a few hours.
+- Publish only signal badges the repository has earned. `/api/repos/{owner}/{repo}/earned-badges.json` reports which.
+- A repository nobody has analyzed shows a placeholder and queues the work. The real chart replaces it at the same URL.
+- Replace an existing star-history widget in place. Do not stack a second chart under it.

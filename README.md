@@ -68,7 +68,7 @@ Replace `OWNER/REPO` in a block below and paste it. The images move, follow the 
 
 ### Clickable contributors
 
-Each person is a link to their GitHub profile. The tiles turn to show commits and the last twelve months. The last tile opens the repository's contribution page. These are the tiles of facebook/react:
+Each person is a link to their GitHub profile. The tiles turn to show commits and the last twelve months. The last tile opens the repository's contribution page. This example shows facebook/react:
 
 <p>
   <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 1" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>

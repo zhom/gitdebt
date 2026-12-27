@@ -62,8 +62,8 @@ const heroProvenance =
   <section class="border-b border-rule bg-paper">
     <div class="mx-auto max-w-6xl px-6 pt-8 pb-8">
       <h1 class={TITLE}>
-        Stars say a repository is popular<br />
-        Its commits say whether it is alive
+        Star history and repository health<br />
+        for any public GitHub repository
       </h1>
       <div class="mt-6 max-w-xl">
         <p class={FIELD}>Repository</p>
@@ -80,7 +80,7 @@ const heroProvenance =
       heroHistory.length > 1 && (
         <div class="mx-auto max-w-6xl px-6 pb-10">
           <div class={SECTION_HEADER}>
-            <p class={FIELD}>Drawing of — {HERO_REPO}</p>
+            <p class={FIELD}>Drawing of {HERO_REPO}</p>
             <a href={`/${HERO_REPO}`} class={SECTION_ACTION}>
               open the full report
             </a>

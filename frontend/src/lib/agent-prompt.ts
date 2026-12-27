@@ -173,12 +173,8 @@ function repoEvidence(input: RepoPromptInput): string[] {
     facts.push(`Star history begins ${stars.firstStarMonth}.`);
   }
 
-  // Repository-health readings are deliberately absent. No caller ever had
-  // them — the button seeds star facts from the report's own broadcast and
-  // never fetches `health.json` — so the branch that rendered them was dead,
-  // and being dead it was the one part of this prompt the cross-language parity
-  // fixtures could not hold against `backend/src/agent_prompt.rs`. The prompt
-  // still tells the agent where to read those figures for itself.
+  // No repository-health readings: no caller has them, and the prompt tells the
+  // agent where to read them.
   return facts;
 }
 
@@ -210,14 +206,13 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
 
   sections.push(
     `gitdebt (${siteOrigin}) turns public GitHub data into plain image URLs: ` +
-      "star history, a metrics badge, and repository-health charts. No account, " +
-      "token, build step, or GitHub Action is involved — the URLs below are " +
-      "already live and already pointed at this project.",
+      "star history, a metrics badge, and repository-health charts. The URLs " +
+      "below are live and point at this project.",
   );
 
   if (generic) {
     sections.push(
-      "## Step 0 — resolve the repository\n\n" +
+      "## Step 0: resolve the repository\n\n" +
         "Run `git remote get-url origin` and take the `owner/repo` slug from it. " +
         `Replace every \`${PLACEHOLDER_SLUG}\` below with that slug, lowercased. ` +
         "If the remote is not a public GitHub repository, stop and say so: " +
@@ -228,24 +223,23 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
   if (evidence.length > 0) {
     sections.push(
       `## What gitdebt has measured\n\n${bullet(evidence)}\n\n` +
-        `Use these numbers if you write prose around the images. Do not invent ` +
-        `others. Every figure is re-checkable at ` +
+        `If you write prose around the images, use only these numbers. Check them at ` +
         `${apiBase}/api/repos/${slug}/health.json and ` +
         `${apiBase}/api/repos/${slug}/stars.json.`,
     );
   } else {
     sections.push(
       "## Numbers\n\n" +
-        "Do not write statistics into the README by hand — they go stale. The " +
-        "images below are regenerated from live data. If you need a figure for " +
+        "Do not write statistics into the README by hand, because they go " +
+        "stale. The images below update from live data. If you need a figure for " +
         `prose, read it from ${apiBase}/api/repos/${slug}/health.json.`,
     );
   }
 
   sections.push(
     "## What to add\n\n" +
-      "Paste these snippets as-is. They are complete, and they already carry " +
-      "light and dark variants plus alt text.",
+      "Paste these snippets as they are. They have light and dark variants " +
+      "and alt text.",
   );
 
   sections.push(
@@ -253,7 +247,7 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
       apiBase,
       badge,
       link,
-      `### 1. Metrics badge — ${badge.placement}`,
+      `### 1. Metrics badge: ${badge.placement}`,
     ),
   );
 
@@ -262,10 +256,9 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
       apiBase,
       chart,
       link,
-      `### 2. Star history — ${chart.placement}`,
+      `### 2. Star history: ${chart.placement}`,
     ) +
-      "\n\nGive it a `## Star history` heading of its own if the README does not " +
-      "already have one.",
+      "\n\nGive it a `## Star history` heading if the README has none.",
   );
 
   sections.push(
@@ -273,19 +266,18 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
       apiBase,
       card,
       link,
-      `### 3. Repository card (optional) — ${card.placement}`,
+      `### 3. Repository card (optional): ${card.placement}`,
     ),
   );
 
   sections.push(
     "### 4. Repository-health charts (optional)\n\n" +
       "Each of these is the same `<picture>` shape as above, with a different " +
-      "path. Add at most two, and only where a reader would want them — " +
-      "typically a Project health or Contributing section. More than that reads " +
-      "as clutter and slows the page down.\n\n" +
+      "path. Add at most two, in a Project health or Contributing section. " +
+      "More of them clutter the page and slow it down.\n\n" +
       bullet(
         health.map(
-          (asset) => `\`${apiBase}${asset.path}\` — ${asset.name}: ${asset.purpose}`,
+          (asset) => `\`${apiBase}${asset.path}\` (${asset.name}): ${asset.purpose}`,
         ),
       ),
   );
@@ -294,8 +286,8 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
     "### 5. Earned signal badge (optional)\n\n" +
       `Fetch \`${apiBase}/api/repos/${slug}/earned-badges.json\` first. It returns ` +
       "one entry per signal with an `earned` boolean. Publish only the signals " +
-      "where `earned` is `true` — a signal the repository does not hold " +
-      "renders the metrics badge, which would repeat the badge row.\n\n" +
+      "where `earned` is `true`. Any other signal shows the metrics badge, " +
+      "which repeats the badge row.\n\n" +
       `Badge URL shape: \`${apiBase}/api/repos/${slug}/badge.svg?signal=SIGNAL&theme=dark\`, ` +
       "where `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`.",
   );
@@ -304,16 +296,15 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
 
   sections.push(
     "## If the project already shows a star-history chart\n\n" +
-      "Replace it in place. Keep the surrounding heading and prose; swap only " +
-      "the image and the link it wraps. Do not stack a second chart underneath. " +
+      "Replace it in place. Keep the heading and prose around it, and swap " +
+      "only the image and its link. Do not stack a second chart underneath. " +
       "Search the repository for these markers:\n\n" +
       bullet(EXISTING_STAR_HISTORY_MARKERS.map((marker) => `\`${marker}\``)),
   );
 
   sections.push(
     `## Where else to look\n\n${bullet(CANDIDATE_FILES)}\n\n` +
-      "Only touch a file where the addition genuinely belongs. An unrelated " +
-      "docs page does not need a commit calendar.",
+      "Change a file only where the addition belongs.",
   );
 
   sections.push(
@@ -321,7 +312,7 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
       "Query parameters, if the defaults do not fit:\n\n" +
       bullet(
         QUERY_REFERENCE.map(
-          (entry) => `\`${entry.param}\` (${entry.applies}) — ${entry.effect}`,
+          (entry) => `\`${entry.param}\` (${entry.applies}): ${entry.effect}`,
         ),
       ),
   );
@@ -331,7 +322,7 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
       numbered([
         "Request each URL you added and confirm it answers 200 with an image content type.",
         "Confirm every image is wrapped in the link with `?ref=readme` and carries alt text.",
-        "Confirm you changed nothing else: no reformatting, no reflowed prose, no reordered badges beyond the one you inserted.",
+        "Confirm you changed nothing else: no reformatting, no reflowed prose, no reordered badges.",
         `Report what you added and where, and link the full report: ${report}`,
       ]),
   );
@@ -365,28 +356,27 @@ export function profileAgentPrompt(input: ProfilePromptInput): string {
     // `profile/README.md` inside a repository literally named `.github`; the
     // path `.github/profile/README.md` names no repository at all.
     `gitdebt (${siteOrigin}) renders aggregate public-repository statistics for ` +
-      "an account as plain image URLs. No account, token, or GitHub Action is " +
-      "involved. A profile README lives in a repository named after the account " +
-      `itself — \`${login}/${login}\` for a user; for an organization, a ` +
-      "repository named `.github` with the file at `profile/README.md`. Create " +
-      "it if it does not exist.",
+      "an account as plain image URLs. A profile README is in a repository " +
+      `named after the account: \`${login}/${login}\` for a user. For an ` +
+      "organization, it is `profile/README.md` in a repository named " +
+      "`.github`. Create it if it does not exist.",
   ];
 
   if (evidence.length > 0) {
     sections.push(
       `## What gitdebt has measured\n\n${bullet(evidence)}\n\n` +
-        `Re-checkable at ${apiBase}/api/users/${login}/stats.json.`,
+        `Check it at ${apiBase}/api/users/${login}/stats.json.`,
     );
   }
 
   sections.push(
-    "## What to add\n\nPaste these as-is; both carry light and dark variants.",
-    snippetBlock(apiBase, card, link, `### 1. Maintainer card — ${card.placement}`),
-    snippetBlock(apiBase, chart, link, `### 2. Aggregate star history — ${chart.placement}`),
+    "## What to add\n\nPaste these as they are. Both have light and dark variants.",
+    snippetBlock(apiBase, card, link, `### 1. Maintainer card: ${card.placement}`),
+    snippetBlock(apiBase, chart, link, `### 2. Aggregate star history: ${chart.placement}`),
     "### 3. Optional footprint charts\n\n" +
       bullet(
         rest.map(
-          (asset) => `\`${apiBase}${asset.path}\` — ${asset.name}: ${asset.purpose}`,
+          (asset) => `\`${apiBase}${asset.path}\` (${asset.name}): ${asset.purpose}`,
         ),
       ),
     `## Rules\n\n${bullet(EMBED_RULES)}`,

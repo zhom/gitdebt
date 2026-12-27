@@ -145,7 +145,7 @@ test("the profile prompt explains where a profile README lives", () => {
   // `.github/profile/README.md` names no repository at all.
   assert.match(
     prompt,
-    /a repository named `\.github` with the file at `profile\/README\.md`/,
+    /`profile\/README\.md` in a repository named `\.github`/,
   );
   assert.ok(!prompt.includes(".github/profile/README.md"));
   assert.match(prompt, /4,200 stars across octocat's public repositories/);

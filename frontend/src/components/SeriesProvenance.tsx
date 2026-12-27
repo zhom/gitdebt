@@ -302,7 +302,7 @@ function ProvenanceExplainer({ className }: { className?: string }) {
     {
       freshness: daily,
       definition:
-        "Exact, by day — GitHub's own star history, from the week the repository was created to the latest read. Unstars are already taken out, and it is read again on a schedule, so it keeps flowing. Every public repository is moving onto it.",
+        "Exact, by day: GitHub's own star history, from the week the repository was created to the latest read. Unstars are already taken out. gitdebt reads it again on a schedule and is moving every public repository onto it.",
     },
     {
       freshness: exact,
@@ -310,7 +310,7 @@ function ProvenanceExplainer({ className }: { className?: string }) {
       // The key is read by owners too, and "served to admins" reads to an
       // owner as a capability they have, which signing in never gave them.
       definition:
-        "Exact — one point per star, with its own timestamp. GitHub closed this list in July 2026, so a series read this way stops on a fixed date until gitdebt re-reads it from GitHub's star history.",
+        "Exact: one point per star, with its own timestamp. GitHub closed this list in July 2026, so a series read this way stops on a fixed date until gitdebt re-reads it from GitHub's star history.",
     },
     {
       freshness: archive,
@@ -353,10 +353,10 @@ function ProvenanceExplainer({ className }: { className?: string }) {
       </dl>
 
       <p className={cn(CAPTION, MEASURE, "mt-8")}>
-        Every chart names its source and its coverage date. None of them states
-        how much of a history is missing: an archive series counts re-stars and
-        can exceed a repository's own star total, so that figure would be wrong
-        exactly where it looks most precise.
+        Every chart names its source and its coverage date. None of them
+        states how much of a history is missing: historical star data counts
+        re-stars and can exceed a repository's own star total, so that figure
+        would be wrong.
       </p>
     </section>
   );

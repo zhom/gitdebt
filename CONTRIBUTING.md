@@ -1,6 +1,6 @@
 # Contributing to gitdebt
 
-Contributions are welcome. Open a pull request only when the change makes gitdebt better for you and for other people. Do not open one only to be on the contributors list. For a large change, open an issue first and agree on the plan.
+Open a pull request only when the change makes gitdebt better for you and for other people. Do not open one only to be on the contributors list. For a large change, open an issue first and agree on the plan.
 
 ## Before you start
 

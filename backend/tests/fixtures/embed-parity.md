@@ -31,7 +31,7 @@ Format, deliberately trivial to reproduce in any language:
 ## badge-metrics
 
 - name: Metrics badge
-- purpose: Stars and forks in one compact chip, served from gitdebt's cache.
+- purpose: Stars and forks in one chip, served from gitdebt's cache.
 - placement: the badge row directly under the project title, alongside CI and license badges
 - group: headline
 - themed: true
@@ -52,8 +52,8 @@ Format, deliberately trivial to reproduce in any language:
 ## badge-signal
 
 - name: Earned signal badge
-- purpose: One evidence-backed claim — actively maintained, community powered, star momentum, or contributor readiness.
-- placement: the badge row, but only for signals the repository has actually earned
+- purpose: One claim that the repository's data supports: actively maintained, community powered, star momentum, or contributor ready.
+- placement: the badge row, only for signals the repository has earned
 - group: headline
 - themed: true
 - formats: svg, png, webp
@@ -140,7 +140,7 @@ Format, deliberately trivial to reproduce in any language:
 ## usage
 
 - name: Stars versus downloads
-- purpose: Star growth against package-registry downloads, for projects that publish one.
+- purpose: Star growth against package-registry downloads, for projects that publish a package.
 - placement: next to the star-history chart, when the project ships a package
 - group: headline
 - themed: true
@@ -161,8 +161,8 @@ Format, deliberately trivial to reproduce in any language:
 ## contributor-grid
 
 - name: Clickable contributors
-- purpose: The top contributors as living tiles. Each one links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Every URL addresses a rank, so the row updates itself when the ranking changes. Add a line for each further rank.
-- placement: a Contributors or Thanks section, where a reader is looking for the people rather than the numbers
+- purpose: The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
+- placement: a Contributors or Thanks section
 - group: headline
 - themed: true
 - formats: svg, png, webp
@@ -185,7 +185,7 @@ Format, deliberately trivial to reproduce in any language:
 ## panel
 
 - name: Tabbed panel
-- purpose: Stars, commits and people in one place. A click on a name opens that chart and closes the others, right in the README, with no script.
+- purpose: Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
 - placement: a Project activity section, in place of separate charts
 - group: headline
 - themed: true
@@ -231,8 +231,8 @@ Format, deliberately trivial to reproduce in any language:
 ## heatmap
 
 - name: Commit skyline
-- purpose: The last 52 weeks as a city: one column for each day, the busiest in red.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- purpose: The last 52 weeks, one column for each day, the busiest in red.
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -255,7 +255,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: Commits per month
 - purpose: Commits per month as solid columns, the busiest in red.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -277,8 +277,8 @@ Format, deliberately trivial to reproduce in any language:
 ## contributors
 
 - name: Contributors
-- purpose: Everyone who landed a commit, on one wall, the most active first.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- purpose: Everyone who made a commit, the most active first.
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -300,8 +300,8 @@ Format, deliberately trivial to reproduce in any language:
 ## bus-factor
 
 - name: Top contributors
-- purpose: The people who write the most commits, each standing on their own column.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- purpose: The people who write the most commits, each on their own column.
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -324,7 +324,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: Language activity
 - purpose: Lines of code by language across the analyzed history.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -347,7 +347,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: File change frequency
 - purpose: The files the most commits touch, dependency manifests excluded.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -370,7 +370,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: Fix-labelled changes
 - purpose: Files most often touched by commits whose message reads like a fix.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -393,7 +393,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: TODO/FIXME movement
 - purpose: The running count of TODO and FIXME markers across the analyzed commits.
-- placement: a Project health or Contributing section, where a prospective contributor is already reading
+- placement: a Project health or Contributing section
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -416,7 +416,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: Social preview
 - purpose: A 1200x630 PNG for link unfurls on social platforms and chat apps.
-- placement: a docs-site `og:image` meta tag — not the README, where it would be redundant
+- placement: a docs-site `og:image` meta tag, not the README
 - group: social
 - themed: false
 - formats: png, webp
@@ -432,7 +432,7 @@ Format, deliberately trivial to reproduce in any language:
 ## card
 
 - name: Maintainer card
-- purpose: Aggregate public-repository totals for the account in one compact panel.
+- purpose: Public-repository totals for the account in one panel.
 - placement: the top of a profile README, under the introduction
 - group: headline
 - themed: true
@@ -479,7 +479,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - name: Contribution footprint
 - purpose: Authored work in owned projects versus other people's projects.
-- placement: a profile README, in place of a generic contribution-count widget
+- placement: a profile README, in place of a contribution-count widget
 - group: health
 - themed: true
 - formats: svg, png, webp, gif
@@ -524,7 +524,7 @@ Format, deliberately trivial to reproduce in any language:
 ## commit-activity
 
 - name: Commit activity
-- purpose: Every commit landed in the last 52 weeks, summed across owned repos.
+- purpose: Every commit of the last 52 weeks, summed across owned repositories.
 - placement: a profile README, as the activity strip
 - group: health
 - themed: true
@@ -561,10 +561,10 @@ Format, deliberately trivial to reproduce in any language:
 
 # Rules
 
-- No account, token, or API key is involved. Every URL is a plain public image.
-- Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
-- Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
-- Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
-- Alt text is not optional. Say what the image shows, not "chart".
-- A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
+- You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.
+- Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.
+- Published snippets move. `animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is the finished, static image, so remove `animate=1` for a still README. Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.
+- Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.
+- Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.
+- Write alt text that says what the image shows, not "chart".
+- A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.

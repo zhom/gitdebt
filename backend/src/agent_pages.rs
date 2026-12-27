@@ -1,19 +1,10 @@
 //! The Markdown behind the non-repository pages: a maintainer profile, a
 //! head-to-head comparison, and a curated category.
 //!
-//! These three used to be prerendered by the static site, one `.md` file per
-//! emitted page. Everything Markdown now answers from the API instead, so these
-//! renderers are the siblings of [`crate::agent_report`] and read as one
-//! document family with it: the same header, the same table helper, the same
-//! refusal to print a figure nobody measured.
-//!
-//! Ported from `frontend/src/lib/agent-markdown.ts` — the content and the
-//! editorial voice, not the code. One behavioural change is deliberate: the
-//! comparison there could print a confident `0` for a repository whose star
-//! history had not landed, because a leg carried its readiness beside its
-//! figures and the two could disagree. Here a withheld leg has no figures to
-//! print at all ([`ComparisonLeg::stars`] is `None`), so the defect is not
-//! reachable rather than merely unlikely.
+//! They are the siblings of [`crate::agent_report`]: the same header, the same
+//! table helper, and no figure that nobody measured. A comparison leg whose star
+//! history has not landed has no figures to print ([`ComparisonLeg::stars`] is
+//! `None`), so it cannot print a `0`.
 //!
 //! Pure and deterministic: every figure arrives in the argument, nothing reads
 //! the clock or the database, so identical inputs render identical bytes.
@@ -66,7 +57,7 @@ pub fn render_profile(view: &ProfileView, site: &str, api: &str) -> String {
     let link = readme_link(site, &format!("/{login}"));
 
     let mut sections = vec![document_header(
-        &format!("{login} — public GitHub profile statistics"),
+        &format!("{login}: public GitHub profile statistics"),
         &format!("{site}/{login}"),
     )];
     sections.push(format!(
@@ -85,10 +76,9 @@ pub fn render_profile(view: &ProfileView, site: &str, api: &str) -> String {
             // few minutes and each one reads as final.
             if let Some(pending) = view.repos_pending.filter(|pending| *pending > 0) {
                 sections.push(format!(
-                    "{} of the repositories in that slice are still being \
-                     measured, so the figures above are a floor over what has \
-                     landed so far, not a settled total for the account. They \
-                     grow as the remaining histories arrive.",
+                    "{} of the repositories in that slice are still being measured, so \
+                     the figures above are a floor. They grow as the remaining histories \
+                     arrive.",
                     thousands(pending)
                 ));
             }
@@ -102,12 +92,10 @@ pub fn render_profile(view: &ProfileView, site: &str, api: &str) -> String {
     }
 
     sections.push(format!(
-        "## Put this in a profile README\n\nA profile README lives in a \
-         repository named after the account itself — `{login}/{login}` for a \
-         user; for an organization, a repository named `.github` with the file \
-         at `profile/README.md`. Create it if it does not exist. Every URL \
-         below is a plain public image: no account, token, build step, or \
-         GitHub Action."
+        "## Put this in a profile README\n\nA profile README is in a repository named \
+         after the account: `{login}/{login}` for a user. For an organization, it is \
+         `profile/README.md` in a repository named `.github`. Create it if it does not \
+         exist."
     ));
     for asset in assets
         .iter()
@@ -116,8 +104,7 @@ pub fn render_profile(view: &ProfileView, site: &str, api: &str) -> String {
         sections.push(asset_section(api, asset, &link));
     }
     sections.push(format!(
-        "### Footprint charts\n\nSame `<picture>` shape as above, different \
-         path.\n\n{}",
+        "### Footprint charts\n\nUse the same `<picture>` shape as above with a different path.\n\n{}",
         asset_table(api, &assets, EmbedGroup::Health)
     ));
     for asset in assets
@@ -201,7 +188,7 @@ pub fn render_comparison(
 
     let mut sections = vec![document_header(
         &format!(
-            "{} versus {} — GitHub star history compared",
+            "{} versus {}: GitHub star history compared",
             first.slug, second.slug
         ),
         &format!("{site}{path}"),
@@ -233,11 +220,10 @@ pub fn render_comparison(
         .collect();
     if !withheld.is_empty() {
         sections.push(format!(
-            "A row of `{WITHHELD}` means gitdebt has not published a complete \
-             star history for that repository yet. It is a missing measurement, \
-             not a zero, and the two rows are not comparable until it lands. \
-             Re-check live — that request queues the analysis if nobody has \
-             asked for it yet:\n\n{}",
+            "A row of `{WITHHELD}` means gitdebt has not published a complete star \
+             history for that repository yet. It is a missing measurement, not a zero. \
+             Compare the two rows only when both have figures. Check again at these \
+             URLs, which also queue the analysis if nobody has asked for it yet:\n\n{}",
             bullet(
                 withheld
                     .iter()
@@ -254,10 +240,7 @@ pub fn render_comparison(
         .any(|leg| leg.stars.as_ref().is_some_and(|stars| stars.approximate))
     {
         sections.push(
-            "At least one series is public GH Archive star *activity*: it \
-             records star actions and cannot see unstars, so it is an attention \
-             signal rather than a net-star curve. Say so before comparing it to \
-             an exact stargazer count."
+            "At least one series is historical star *activity*: it records star actions and cannot see unstars, so it is an attention signal rather than a net-star curve. Say so before you compare it with an exact stargazer count."
                 .to_string(),
         );
     }
@@ -335,17 +318,13 @@ pub fn render_category(category: &Category, site: &str, api: &str) -> String {
     let link = readme_link(site, &path);
 
     let mut sections = vec![document_header(
-        &format!("{} — GitHub repository comparison", category.name),
+        &format!("{}: GitHub repository comparison", category.name),
         &format!("{site}{path}"),
     )];
     sections.push(category.short.clone());
 
     if category.repos.is_empty() {
-        sections.push(
-            "This category carries no repositories. Nothing is being compared, \
-             and no figures are implied."
-                .to_string(),
-        );
+        sections.push("This category has no repositories.".to_string());
         return document(&sections);
     }
 
@@ -516,7 +495,7 @@ mod tests {
             SITE,
             API,
         );
-        let expected = r##"# owner — public GitHub profile statistics
+        let expected = r##"# owner: public GitHub profile statistics
 
 Canonical HTML: https://gitdebt.com/owner
 
@@ -532,11 +511,11 @@ Aggregate statistics across the public repositories owned by `owner`. Private re
 
 ## Put this in a profile README
 
-A profile README lives in a repository named after the account itself — `owner/owner` for a user; for an organization, a repository named `.github` with the file at `profile/README.md`. Create it if it does not exist. Every URL below is a plain public image: no account, token, build step, or GitHub Action.
+A profile README is in a repository named after the account: `owner/owner` for a user. For an organization, it is `profile/README.md` in a repository named `.github`. Create it if it does not exist.
 
 ### Maintainer card
 
-Aggregate public-repository totals for the account in one compact panel.
+Public-repository totals for the account in one panel.
 
 Goes in the top of a profile README, under the introduction.
 
@@ -568,13 +547,13 @@ Goes in a profile README, below the card.
 
 ### Footprint charts
 
-Same `<picture>` shape as above, different path.
+Use the same `<picture>` shape as above with a different path.
 
 | Chart | URL | Shows |
 | --- | --- | --- |
 | Contribution footprint | `https://api.gitdebt.com/api/users/owner/stats/contributions.svg` | Authored work in owned projects versus other people's projects. |
 | Language footprint | `https://api.gitdebt.com/api/users/owner/stats/languages.svg` | Lines of code by language across every analyzed owned repository. |
-| Commit activity | `https://api.gitdebt.com/api/users/owner/stats/commit-activity.svg` | Every commit landed in the last 52 weeks, summed across owned repos. |
+| Commit activity | `https://api.gitdebt.com/api/users/owner/stats/commit-activity.svg` | Every commit of the last 52 weeks, summed across owned repositories. |
 
 ### Social preview
 
@@ -588,13 +567,13 @@ Goes in a personal site's `og:image` meta tag.
 
 ## Embedding rules
 
-- No account, token, or API key is involved. Every URL is a plain public image.
-- Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
-- Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
-- Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
-- Alt text is not optional. Say what the image shows, not "chart".
-- A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
+- You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.
+- Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.
+- Published snippets move. `animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is the finished, static image, so remove `animate=1` for a still README. Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.
+- Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.
+- Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.
+- Write alt text that says what the image shows, not "chart".
+- A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.
 
 ## Live data
 
@@ -722,7 +701,7 @@ Goes in a personal site's `og:image` meta tag.
             SITE,
             API,
         );
-        let expected = r##"# facebook/react versus vuejs/vue — GitHub star history compared
+        let expected = r##"# facebook/react versus vuejs/vue: GitHub star history compared
 
 Canonical HTML: https://gitdebt.com/vs/facebook/react/vuejs/vue
 
@@ -735,7 +714,7 @@ Star history and growth for two public GitHub repositories on one timeline, from
 | `facebook/react` | 12,043 | +1,204 | +410 | ahead of lifetime pace | Mar 2013 |
 | `vuejs/vue` | 207,900 | +300 | +120 | — | Feb 2014 |
 
-At least one series is public GH Archive star *activity*: it records star actions and cannot see unstars, so it is an attention signal rather than a net-star curve. Say so before comparing it to an exact stargazer count.
+At least one series is historical star *activity*: it records star actions and cannot see unstars, so it is an attention signal rather than a net-star curve. Say so before you compare it with an exact stargazer count.
 
 ## Overlay chart
 
@@ -757,24 +736,24 @@ One chart, both series. Append `&rebase=1` to start each series at zero when the
 
 ## Embedding rules
 
-- No account, token, or API key is involved. Every URL is a plain public image.
-- Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
-- Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
-- Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
-- Alt text is not optional. Say what the image shows, not "chart".
-- A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
+- You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.
+- Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.
+- Published snippets move. `animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is the finished, static image, so remove `animate=1` for a still README. Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.
+- Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.
+- Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.
+- Write alt text that says what the image shows, not "chart".
+- A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.
 "##;
         assert_eq!(rendered, expected);
+        // Copy names the source as historical data, never as the archive.
+        assert!(!rendered.contains("GH Archive"));
         assert_eq!(
             crate::safe_copy::banned_words(&rendered),
             Vec::<&str>::new()
         );
     }
 
-    /// The defect this whole change set exists to remove: the TypeScript
-    /// comparison printed a measured-looking `0` for a repository whose star
-    /// history had not landed. A withheld leg holds no figures at all.
+    /// A withheld leg holds no figures, so it cannot print a measured-looking `0`.
     #[test]
     fn withheld_comparison_leg_never_prints_a_zero() {
         let rendered = render_comparison(
@@ -826,13 +805,13 @@ One chart, both series. Append `&rebase=1` to start each series at zero when the
         assert!(rendered.contains("| `owner/one` | — | — | — | — | — |"));
         assert!(!rendered.contains("| 0 |"));
         // The approximate caveat belongs only to a series that is approximate.
-        assert!(!rendered.contains("GH Archive"));
+        assert!(!rendered.contains("star *activity*"));
     }
 
     #[test]
     fn category_lists_members_and_one_overlay() {
         let rendered = render_category(&category(), SITE, API);
-        let expected = r##"# Frontend frameworks — GitHub repository comparison
+        let expected = r##"# Frontend frameworks: GitHub repository comparison
 
 Canonical HTML: https://gitdebt.com/compare/frontend-frameworks
 
@@ -860,13 +839,13 @@ One chart, 2 series, rebased so projects of different ages start together.
 
 ## Embedding rules
 
-- No account, token, or API key is involved. Every URL is a plain public image.
-- Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
-- Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
-- Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
-- Alt text is not optional. Say what the image shows, not "chart".
-- A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
+- You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.
+- Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.
+- Published snippets move. `animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is the finished, static image, so remove `animate=1` for a still README. Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.
+- Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.
+- Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.
+- Write alt text that says what the image shows, not "chart".
+- A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.
 
 Public repositories only. Open the canonical HTML page for the interactive timeline and the per-repository health columns.
 "##;
@@ -895,7 +874,7 @@ Public repositories only. Open the canonical HTML page for the interactive timel
         let mut empty = category();
         empty.repos.clear();
         let rendered = render_category(&empty, SITE, API);
-        assert!(rendered.contains("This category carries no repositories."));
+        assert!(rendered.contains("This category has no repositories."));
         assert!(!rendered.contains("/api/chart.svg"));
     }
 
@@ -986,7 +965,7 @@ Public repositories only. Open the canonical HTML page for the interactive timel
             r#"<img alt="Terminals &amp; &quot;multiplexers&quot; star history comparison""#
         ));
         // The heading is Markdown, not an attribute, and stays readable.
-        assert!(rendered.starts_with(r#"# Terminals & "multiplexers" — GitHub"#));
+        assert!(rendered.starts_with(r#"# Terminals & "multiplexers": GitHub"#));
     }
 
     /// `/api/chart.svg` dedups before it caps. Capping first would publish a

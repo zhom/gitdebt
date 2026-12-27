@@ -57,9 +57,9 @@ type AnalyzeResponse = {
 };
 
 const GROUP_COPY: Record<ComparisonMetric["group"], string> = {
-  Reach: "Popularity and real-world adoption",
-  Codebase: "Size and technical center of gravity",
-  Maintenance: "Commit volume and recent operating cadence",
+  Reach: "Stars, forks and downloads",
+  Codebase: "Size and main language",
+  Maintenance: "Commit volume and recent cadence",
   Ownership: "The people who write the commits",
   "Change signals": "Fix-labelled work in frequently changed files, and TODO/FIXME markers",
 };
@@ -222,13 +222,12 @@ export function RepoComparisonMatrix({
       <div className={SECTION_HEADER}>
         <h2 className={HEADING}>Repository health compared</h2>
         <p className={CAPTION}>
-          Live analysis · unavailable data stays labelled
+          Live analysis
         </p>
       </div>
       <p className={cn("mt-3", BODY, MEASURE)}>
-        Popularity is only one axis. Compare technical scale, maintenance
-        cadence, ownership resilience and change pressure against the same
-        completed analysis that sits behind each report.
+        Codebase size, maintenance cadence, ownership and change signals, from
+        the same analysis as each report.
       </p>
 
       <div className="mt-10 grid gap-12">

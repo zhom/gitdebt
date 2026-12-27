@@ -82,25 +82,6 @@ const allJsonLd = [organizationJsonLd(site), ...pageJsonLd];
     <slot name="head" />
   </head>
   <body>
-    <!--
-      THESIS: gitdebt measures a repository, so the page is a technical drawing
-      of one. It refuses the developer-tool hero stack — eyebrow, headline,
-      subline, two buttons, product panel on the right.
-      OWN-WORLD: Plot paper on a drafting table. Graphite in three steps, one
-      drafting red spent only on a measured value. Format 1452 letters the
-      drawing, system-ui carries prose, Geist Mono carries data. Square corners,
-      one 10px cut on a panel. Every line terminates on something real.
-      STORY: The visitor sees a repository measured rather than marketed, learns
-      that stars and commits are two independent readings, and either looks up
-      their own repository or copies a chart into a README.
-      FIRST VIEWPORT: The star trace spans the full sheet and inks in along its
-      own length. The lookup sits in the title block at the right. The headline
-      is lettered as the drawing's title, upper left. No panel floats beside it.
-      FORM: Dimensioned engineering drawing; candidate 4 of 7 on the resonance
-      list; seed key ca82095e.
-      FINISH: unreviewed and undocumented is unfinished; this build ends with
-      the finish review, the verdict, and DESIGN.md
-    -->
     <div class="flex min-h-dvh flex-col" data-sheet-scroll>
       <SiteHeader />
       <main id="main-content" class:list={["flex-1", mainClass]}>

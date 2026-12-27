@@ -1,30 +1,15 @@
 /**
  * The document title, corrected once a live route knows what it is showing.
  *
- * The defect this exists to fix: gitdebt prerenders a page only for the
- * repositories in its build catalog. Every other repository is resolved in the
- * browser, and five routes rendered a complete, correct report for a real
- * subject while the tab still said something else —
+ * gitdebt prerenders a page only for the repositories in its build catalog.
+ * Every other subject is resolved in the browser on /404, /report?repo=,
+ * /profile?login=, /compare?repos= and /badges?repo=, where the served title is
+ * generic.
  *
- *   /404              "Page not found · gitdebt", showing a real repository
- *                     (and, for a single-segment path, a real user profile)
- *   /report?repo=     "Live GitHub repository report · gitdebt"
- *   /profile?login=   "Your GitHub profile report · gitdebt", which is simply
- *                     false for any login that is not the viewer's
- *   /compare?repos=   a fixed title while the URL names specific repositories
- *   /badges?repo=     a fixed title, while BadgeStudio calls history.replaceState
- *                     to write ?repo=owner/name into the address bar
- *
- * Nothing in the frontend assigned `document.title` anywhere, so nothing ever
- * corrected them.
- *
- * What this can and cannot fix, stated honestly: it fixes the tab, the
- * bookmark, the history entry and the window title — everything a person sees.
- * It cannot fix a social preview or a search snippet for a repository that has
- * no prerendered page, because a crawler reads the served HTML and never runs
- * this. That is a real limit of a fully static site, not something to paper
- * over: those routes are `noindex` precisely because their served HTML does not
- * describe their live content.
+ * This corrects the tab, the bookmark, the history entry and the window title.
+ * It cannot correct a social preview or a search snippet, because a crawler
+ * reads the served HTML and never runs this. Those routes are `noindex` for that
+ * reason.
  */
 
 /** Titles read as "<subject> · gitdebt", which is the site's existing shape. */

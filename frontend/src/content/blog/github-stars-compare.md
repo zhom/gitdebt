@@ -3,11 +3,11 @@ description: How do you run a GitHub stars over time compare fairly? Fix one dat
 faq:
   - answer: "Put the repositories on one chart with the same date window, switch the axis to days since each repository's first star if their ages differ, and use a log scale when their sizes differ widely. Then check commit history, because stars alone don't show maintenance. The compare view has all three controls."
     question: How do you compare GitHub stars over time?
-  - answer: "A repository's GitHub star count can go down, because a star series is net of unstars. When someone removes a star, the running count of stars drops, so a curve can dip or flatten without any change in the project itself."
+  - answer: "Yes. A star series is net of unstars. When someone removes a star, the running count of stars drops, so a curve can dip or flatten without any change in the project itself."
     question: "Can a repository's GitHub stars go down?"
-  - answer: "You don't need a token or a sign-in to see star history on gitdebt. The chart embeds on gitdebt also need no account, token or API key at all, so you can open a report or copy a README snippet straight away."
+  - answer: "Not on gitdebt. Its reports and chart embeds need no account, token or API key."
     question: Do you need a token to see GitHub star history?
-  - answer: A high star count does not show that a project is maintained, because a star curve records crowd attention and cannot show maintainer work. Read recent commit cadence, ownership and repair load before you depend on a repository. gitdebt does not flag stars as fake, real or suspicious.
+  - answer: No. A star curve records crowd attention and cannot show maintainer work. Read recent commit cadence, ownership and repair load before you depend on a repository. gitdebt does not flag stars as fake, real or suspicious.
     question: Does a high star count mean a project is maintained?
 publishDate: "2026-11-23"
 tags:
@@ -20,16 +20,14 @@ title: "GitHub stars over time compare: Set window, alignment, scale"
 updatedDate: "2026-12-16"
 ---
 
-**To run a fair github stars over time compare, make three choices: window (the same start and end dates for every repository), alignment (calendar dates or days since each repository's first star), and scale (linear or log). Then check each commit history, because stars measure what the crowd did and commits measure what maintainers did.**
+To run a fair github stars over time compare, make three choices: window (the same start and end dates for every repository), alignment (calendar dates or days since each repository's first star), and scale (linear or log). Then check each commit history, because stars measure what the crowd did and commits measure what maintainers did.
 
-Put [angular/angular's star history](https://gitdebt.com/angular/angular) beside `vitejs/vite` on a calendar axis and the older curve sits higher, because it has had years more time to collect stars. The chart shows which repository is older. It can't show which one grew faster.
-
-Maintainers, dependency choosers and devtool marketers run into this problem whenever they compare traction. After reading, you can build a fair comparison, read the shape of a curve, and know when stars stop being useful evidence.
+Put [angular/angular's star history](https://gitdebt.com/angular/angular) beside `vitejs/vite` on a calendar axis and the older curve sits higher, because it has had years more time to collect stars. The chart can't show which one grew faster.
 
 > **Key Takeaways**
 > - A star series counts current stars, so it can fall when people remove stars.
-> - A spike shows that attention arrived. It doesn't show why, or whether it stayed.
-> - Equal-start alignment compares early growth; log scale compares growth rates. Pick the one that matches your question.
+> - A spike shows that attention arrived, but not why or whether it stayed.
+> - Equal-start alignment compares early growth. Log scale compares growth rates. Pick the one that matches your question.
 > - Velocity windows of 1, 7 or 30 days describe recent momentum, not long-term adoption.
 
 ## What does a GitHub stars-over-time chart actually measure?
@@ -40,19 +38,15 @@ A GitHub stars-over-time chart measures how many stars a repository holds on eac
 
 A GitHub star is a bookmark and a public signal of interest in a repository, according to [GitHub Docs on saving repositories with stars](https://docs.github.com/en/get-started/exploring-projects-on-github/saving-repositories-with-stars). The same page says you can star repositories "to keep track of projects you find interesting and discover related content in your news feed."
 
-A star history plots the running count by date. When a user removes a star, the count falls, so the curve is not guaranteed to rise.
+A star history plots the running count by date. When a user removes a star, the count falls, so a flat stretch or a small dip is a normal reading.
 
-Because anyone can unstar, a day can end below the day before. A flat stretch or a small dip is a normal reading.
+gitdebt's [methodology page](https://gitdebt.com/about) describes its star series as exact daily counts, net of unstars.
 
-The series gitdebt draws follows this definition. Its [methodology page](https://gitdebt.com/about) describes the star series as exact daily counts, net of unstars.
-
-A star records interest from one account. It says nothing about usage, adoption or quality, so a star from someone who never installs the code counts the same as a star from a daily user.
-
-The star curve is one source of evidence about what the crowd did. What maintainers did shows up in the commit history, which is a separate record.
+A star says nothing about usage, adoption or quality: a star from someone who never installs the code counts the same as a star from a daily user.
 
 ## How do you compare GitHub stars over time fairly?
 
-You compare GitHub stars over time fairly by fixing the window, the alignment and the scale before you read any curve. The [gitdebt compare view](https://gitdebt.com/compare) sets all three on one page.
+Fix the window, the alignment and the scale before you read any curve. The [gitdebt compare view](https://gitdebt.com/compare) sets all three on one page.
 
 1. Set one date window. Enter the same inclusive from and to dates for every repository. If one repository is cut off earlier than another, its curve looks like slower growth when it is only a shorter window.
 2. Choose the alignment. Use calendar dates to ask who was bigger when. Use days since each repository's first star to ask who grew faster from launch. Reading calendar dates as a growth race is a common mistake, because the older repository has had more time.
@@ -60,15 +54,11 @@ You compare GitHub stars over time fairly by fixing the window, the alignment an
 4. Overlay the repositories. Add up to eight on one set of axes.
 5. Write down the one question the comparison should answer.
 
-For a worked comparison, enter `vitejs/vite` and `vercel/next.js` and give both the same window. The calendar view answers which repository was larger at any date. It also shows that the two started collecting stars in different years.
+For a worked comparison, enter `vitejs/vite` and `vercel/next.js` and give both the same window. The calendar view answers which repository was larger at any date and shows that the two started collecting stars in different years.
 
 Next, switch the axis to days since first star and compare the first 90 days. That view answers which project gained attention faster after launch, whatever year each one began.
 
 Then switch to log scale. A gap that looks wide on the linear axis turns into a comparison of slopes, and roughly parallel lines mean similar proportional growth.
-
-A finished comparison shows two curves that start from the same footing and answer one named question.
-
-[Compare your own repositories on gitdebt](https://gitdebt.com/compare).
 
 ## Where does the data to compare GitHub stars over time come from?
 
@@ -83,9 +73,7 @@ curl -H "Accept: application/vnd.github.star+json" \
   "https://api.github.com/repos/OWNER/REPO/stargazers?per_page=100&page=1"
 ```
 
-Rate limits set the pace.
-
-Those limits are why some tools ask for a token. The command-line tool [dtolnay/star-history](https://github.com/dtolnay/star-history) states: "We require a token for accessing GitHub's GraphQL API."
+Rate limits are why some tools ask for a token. The command-line tool [dtolnay/star-history](https://github.com/dtolnay/star-history) states: "We require a token for accessing GitHub's GraphQL API."
 
 Paging makes large repositories slow, because each request returns at most 100 stars and every request counts against the rate limit.
 
@@ -95,9 +83,9 @@ gitdebt reads from GitHub's own star history instead. Older series are built fro
 
 ## How do you read spikes, plateaus and steady slopes in star history?
 
-Read a spike as attention arriving in a short window, a plateau as few new stars arriving, and a steady slope as consistent inflow; none of the three shapes explains why.
+Each shape describes how fast stars arrived. None explains why.
 
-A spike is a near-vertical jump. It can't tell you why the attention arrived or whether it stayed, and the curve alone can't name a launch channel as the cause.
+A spike is a near-vertical jump. The curve alone can't name a launch channel as the cause.
 
 To investigate a spike, zoom the date window around the jump and check whether the slope afterward returns to the earlier rate. Then look at commits in the same window, which record what maintainers did while the crowd was starring.
 
@@ -105,15 +93,13 @@ A plateau is a flat stretch. It can't tell you the project is abandoned or unuse
 
 A steady slope is a constant incline. It shows that people keep starring at a similar rate, whatever their reasons, and it can't tell you the project is good.
 
-A curve can also bend downward. Each removed star lowers the count by one, so a dip means more stars were removed than added in that period.
-
-Short-window views show recent momentum. Windows of 1, 7 and 30 days, such as those ranked on the [star velocity leaderboard](https://gitdebt.com/leaderboard), describe the latest stretch of the curve.
+Windows of 1, 7 and 30 days, such as those ranked on the [star velocity leaderboard](https://gitdebt.com/leaderboard), describe the latest stretch of the curve.
 
 Those windows say little about long-term adoption, since a repository can rank high over 7 days and flatten the month after.
 
 ## What can a star curve not tell you about whether a project is maintained?
 
-A star curve can't tell you whether a project is maintained, because it records what the crowd did and says nothing about what the maintainers did.
+It can't show what the maintainers did.
 
 | Signal | Star history | Commit history | Repository traffic |
 | --- | --- | --- | --- |
@@ -122,17 +108,15 @@ A star curve can't tell you whether a project is maintained, because it records 
 | Who can see it | Anyone | Anyone, for a public repository | Push access |
 | Cannot tell you | Why attention arrived, or whether it stayed | Code quality, or anyone's worth | Anything outside its window |
 
-The commit history is an independent source. Read it beside the star history and never blend the two into one score.
-
 [gitdebt](https://gitdebt.com/) pairs a star history with four health readings from the commit history: maintenance, ownership, repair load and debt markers.
 
-Ownership concentration shows where knowledge has pooled in a codebase. It is not a judgement about any person.
+Ownership concentration shows where knowledge has pooled in a codebase and is not a judgement about any person.
 
-Repository traffic is a third signal, and a narrow one. [GitHub Docs on repository traffic](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-traffic-to-a-repository) says anyone with push access can view a repository's traffic, including visitors from the last 14 days.
+Repository traffic is a third signal. [GitHub Docs on repository traffic](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-traffic-to-a-repository) says anyone with push access can view a repository's traffic, including visitors from the last 14 days.
 
-Restricted visibility and a short window rule traffic out as a replacement for a public star history.
+So traffic can't replace a public star history.
 
-When a steep star curve sits beside a flat or falling commit trend, or the reverse, open the commit history and look closer. Health readings are directional signals, not verdicts.
+When a steep star curve sits beside a flat or falling commit trend, or the reverse, open the commit history and look closer. Health readings are directional signals.
 
 Each signal fits a different job:
 
@@ -142,9 +126,9 @@ Each signal fits a different job:
 
 ## Can fake stars distort how you compare GitHub stars over time?
 
-Yes, fake stars can distort a comparison, because a [star-history chart](https://gitdebt.com/blog/read-star-history-chart) records when each star was added and says nothing about who added it or why.
+Yes. A [star-history chart](https://gitdebt.com/blog/read-star-history-chart) records when each star was added and says nothing about who added it or why.
 
-A curve can't separate purchased or automated stars from genuine interest. A chart can show that many stars arrived on one Tuesday, and it can't show whether those accounts came on their own.
+A chart can show that many stars arrived on one Tuesday, but not whether those accounts came on their own.
 
 According to its [methodology page](https://gitdebt.com/about), gitdebt does not flag stars as fake, real or suspicious, and it doesn't score accounts. Its position is that telling manipulated stars apart correctly needs privileged access to GitHub's full dataset, which a public star-history tool doesn't have.
 
@@ -156,7 +140,7 @@ Open each repository's [report](https://gitdebt.com/report) and read the mainten
 
 ## How do you add a star history comparison to a README?
 
-A star history comparison goes into a README as one image URL wrapped in a link, and a `picture` element lets a single snippet carry both a light and a dark drawing. The [README embeds on the gitdebt badges page](https://gitdebt.com/badges) use this pattern.
+Use one image URL wrapped in a link. A `picture` element carries both a light and a dark drawing. The [README embeds on the gitdebt badges page](https://gitdebt.com/badges) use this pattern.
 
 1. Copy the snippet below into `README.md`.
 2. Replace `OWNER/REPO` in all four places. A missed one points the image at the wrong repository.
@@ -185,27 +169,25 @@ Put the repositories on one chart with the same date window, switch the axis to 
 
 ### Can a repository's GitHub stars go down?
 
-Stars can go down, because a star series is net of unstars. When someone removes a star, the running count drops, so a curve can dip or flatten without any change in the project itself.
+Yes. When someone removes a star, the running count drops, so a curve can dip or flatten without any change in the project itself.
 
 ### Do you need a token to see GitHub star history?
 
-Tools that rebuild star history through GitHub's API often ask for a token, because unauthenticated requests are rate limited.
+Not on gitdebt. Tools that rebuild star history through GitHub's API often ask for a token, because unauthenticated requests are rate limited.
 
 ### Does a high star count mean a project is maintained?
 
-A star curve records crowd attention, not maintainer work, so it can't show whether a project is maintained. Read recent commit cadence, ownership and repair load before you depend on a repository.
+No. Read recent commit cadence, ownership and repair load before you depend on a repository.
 
 ## Next steps: compare your repositories this week
 
-A github stars over time compare takes three passes, and the first fits in one sitting.
-
-Today, pick 2 to 8 repositories and put them in one window, with the same start and end dates for every repository.
+Today, pick 2 to 8 repositories and put them in one window.
 
 This week, switch the axis to days since first star, then try log scale if the sizes differ widely. Open each repository's report and read the commit-based health readings next to the curve.
 
 After that, add a README snippet from the [badges page](https://gitdebt.com/badges), so readers see the same comparison you checked.
 
-Run the comparison on the [compare page](https://gitdebt.com/compare), which overlays up to eight on one set of axes, or [analyze a repository](https://gitdebt.com/report) on its own.
+Run the comparison on the [compare page](https://gitdebt.com/compare), or [analyze a repository](https://gitdebt.com/report) on its own.
 
 ## Sources
 

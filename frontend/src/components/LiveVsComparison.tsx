@@ -229,10 +229,10 @@ export function LiveVsComparison({
         aria-live="polite"
       >
         <p className={FIELD}>Reading both repositories</p>
-        <h1 className={cn(HEADING, "mt-3")}>The comparison is being drawn</h1>
+        <h1 className={cn(HEADING, "mt-3")}>The comparison is loading</h1>
         <p className={cn(BODY, MEASURE, "mt-3")}>
-          Public metadata and the two star series are being read now. This sheet
-          fills in as each one lands; nothing here waits on you.
+          gitdebt is reading the public metadata and the two star series. This
+          page fills in as each one arrives.
         </p>
       </section>
     );
@@ -266,8 +266,8 @@ export function LiveVsComparison({
           <p className={FIELD}>Overlay pending</p>
           <p className={cn(BODY, MEASURE, "mt-3")}>
             {initializing
-              ? "Both current totals are above. The two curves are drawn as soon as the durable jobs recording their star events finish."
-              : "An overlay needs recorded star events on both sides. The current totals above stand on their own until then."}
+              ? "Both current totals are above. The two curves appear when both star histories are read."
+              : "The overlay needs a star history for both repositories. Both current totals are above."}
           </p>
         </section>
       )}
@@ -290,8 +290,8 @@ export function LiveVsComparison({
       </div>
 
       <p className={cn(CAPTION, MEASURE, "mt-4")}>
-        Both curves are drawn on shared axes. They are not drawn from a shared
-        source: each series names its own below.
+        Both curves share the axes, but their sources can differ. Each series
+        names its own below.
       </p>
     </>
   );

@@ -11,37 +11,36 @@ server-rendered assets.
 ## Design system
 
 The product measures a repository, so every surface is drawn as a technical
-drawing of one. `DESIGN.md` is the full record; these are the rules that a
-change can silently break.
+drawing of one. `frontend/DESIGN.md` is the full record. These are the rules
+that a change can silently break.
 
 - **Every line terminates on something real.** A dimension line spans two
   measured points and carries a value; a leader points at a datum; a frame
   encloses a sheet. A rule that measures nothing, separates nothing and
-  encloses nothing does not belong on the sheet. There is no page grid, no
-  graph paper, no texture, no gradient, and no glow anywhere in the product.
+  encloses nothing does not belong on the sheet. No page grid, graph paper,
+  texture, gradient or glow anywhere in the product.
 - **One saturated colour.** Drafting red (`#cc291f` light, `#f0674e` dark) is
   spent only on a measured value and its terminators, on the primary data
   trace, and on at most one primary action per surface. It is never a tag, a
   status dot, or a category colour. Everything else is graphite in three steps.
 - **Three type voices.** Format 1452 (self-hosted, OFL) letters the drawing —
   headings, field labels, measured values. `system-ui` carries prose. Geist
-  Mono carries data. A caption is prose set small, not a field label; keeping
-  those distinct is what stops one tracked-caps costume landing on every short
-  string.
+  Mono carries data. A caption is prose set small, not a field label. Mixing
+  them puts tracked caps on every short string.
 - **Square, with one cut.** Everything is square except a 10px chamfer on the
   bottom-right of a panel and of the primary action. Depth comes from the
   paper/table step and from line weight, not from shadow.
 - **Content is never gated on an animation.** Nothing starts at `opacity: 0`
   waiting for JavaScript, a timeline, or an observer. Charts render as
   server-side SVG plus a screen-reader table, so the data is in the markup
-  before any script runs. Motion is the pen travelling over a finished drawing,
-  and every animation resolves instantly under `prefers-reduced-motion`. The
-  one rewind is `lib/draw-on-view.ts`: a `[data-draw]` drawing replays as it
-  scrolls into view, rewound only after a person has scrolled and only while
-  it is wholly off-screen, so nothing visible is ever hidden.
+  before any script runs. Motion plays over a finished drawing, and every
+  animation resolves instantly under `prefers-reduced-motion`. The one rewind
+  is `lib/draw-on-view.ts`: a `[data-draw]` drawing replays as it scrolls into
+  view, rewound only after a person has scrolled and only while it is wholly
+  off-screen, so nothing visible is ever hidden.
 - The site's `globals.css` holds the palette in oklch and `backend/src/theme.rs`
-  holds the same colours as hex. They must not drift: if they do, a chart stops
-  belonging to the page that embeds it.
+  holds the same colours as hex. They must not drift, or a chart stops matching
+  the page that embeds it.
 
 ## Product boundary
 
@@ -66,24 +65,21 @@ change can silently break.
   were written with. Do not collect actors, stargazer profiles, or event
   payloads.
 - Never read GitHub's stargazer list (`/stargazers` without `/history`). GitHub
-  limited it to a repository's own admins and collaborators in July 2026, it
-  names every stargazer, and gitdebt has no path that reads it any more.
-  Star-series read surfaces must use Postgres.
+  limited it to a repository's own admins and collaborators in July 2026, and
+  it names every stargazer. Star-series read surfaces must use Postgres.
 - Provenance copy states SOURCE, COVERAGE DATE, and STATE — never a count,
   percentage, completeness score, or any figure implying how many stars are
-  missing. An archive series counts re-stars and can exceed the repository's own
-  star total, so a gap number is confidently wrong exactly where it is most
-  eye-catching. User-visible copy names the source as "historical data" and
-  never names GH Archive; the `gh_archive` source value and table names still
-  do, and that asymmetry is deliberate. `history-freshness.ts` owns every one of these strings;
-  `SeriesProvenance.tsx` and `provenance-embed.ts` render them and add none of
-  their own. Enforced by `history-freshness.test.mjs` and
+  missing. An archive series counts re-stars and can exceed the repository's
+  own star total, so a gap number is wrong. User-visible copy names the source
+  as "historical data" and never names GH Archive; the `gh_archive` source
+  value and table names still do, on purpose. `history-freshness.ts` owns every
+  one of these strings; `SeriesProvenance.tsx` and `provenance-embed.ts` render
+  them and add none of their own. Enforced by `history-freshness.test.mjs` and
   `provenance-embed.test.mjs`.
 - There is no repository connection flow, and star history does not need one.
-  `repo_star_grants` exists in `db.rs` with no reader, no writer, and no
-  route, and its schema comment reads as though the feature shipped. No copy
-  may offer connecting a repository, or signing in, as a way to get star
-  history.
+  `repo_star_grants` in `db.rs` has no reader, writer or route, although its
+  schema comment reads as if the feature shipped. No copy may offer connecting
+  a repository, or signing in, as a way to get star history.
 
 ## Repository map
 
@@ -112,9 +108,6 @@ Read the relevant module before changing it. Important backend modules:
 - `chart.rs`, `cards.rs`, `badge.rs`, `og.rs`: comparisons, cards, badges, social
 - `cargo run -p backend --example gallery` draws all of them from recorded data
 - `export.rs`, `aggregate.rs`, `usage.rs`: Postgres-backed data surfaces
-- `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
-- `github_search.rs`, `github_rank.rs`: GitHub rank and star tiers from search
-  counts, paced in the separate search budget
 - `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
 - `github_search.rs`, `github_rank.rs`: GitHub rank and star tiers from search
   counts, paced in the separate search budget
@@ -211,11 +204,10 @@ frontend grid.
 - Sitemap URLs must exactly match emitted, indexable pages.
 - Never run two frontend builds against one `dist`. `astro build` empties
   `outDir` at startup only, so an overlapping build keeps writing pages from its
-  own older catalog window into the same tree. The survivors are pages the
-  second build's window no longer contains, and `audit-seo` then fails with
-  `Indexable pages outside the sitemap` naming repositories that look like a
-  sitemap bug and are not. Confirm no build is running, and check the reported
-  page count against the HTML file count before believing such a failure.
+  own older catalog window into the same tree. `audit-seo` then fails with
+  `Indexable pages outside the sitemap` for those pages, which is not a sitemap
+  bug. When you see that failure, make sure that no build is running and compare
+  the reported page count with the HTML file count.
 - `/report` remains the live client-side discovery route.
 
 ## Finish checklist

@@ -120,7 +120,7 @@ const description = leader
       .slice(0, 3)
       .map((m) => m.slug.split("/")[1])
       .join(", ")} and more.`
-  : `${category.short} Current GitHub stars, historical growth when available, and repository health compared.`;
+  : `${category.short} GitHub stars, star growth and repository health compared.`;
 
 const reposParam = category.repos.join(",");
 const overlayPath = `/api/chart.svg?repos=${encodeURIComponent(reposParam)}`;
@@ -206,15 +206,15 @@ faqs.push({
   // again can still carry an older stargazer-list or archive series, so naming
   // one source for every curve on this axis would be wrong.
   a: loadedEnough
-    ? `The table ranks public repository metadata by current total stars. Each curve is that repository's stored star series — read from GitHub's own star history, or from an older stargazer-list or historical-data read until gitdebt reads it again — drawn on shared axes, with trailing 90-day growth estimated from it. The legend under the chart names each series' own source and coverage date. Repo-health charts come independently from each repository's commit history.`
-    : `The table ranks public repository metadata by current total stars. The shared timeline and 90-day growth appear only for repositories whose star series gitdebt has read; repo-health charts come independently from each repository's commit history.`,
+    ? `The table ranks the repositories by current total stars. Each curve is that repository's stored star series, read from GitHub's own star history, or from an older stargazer-list or historical-data read until gitdebt reads it again. The 90-day growth is estimated from it. The legend under the chart names the source and coverage date of each series. Health charts come from each repository's commit history.`
+    : `The table ranks the repositories by current total stars. The shared timeline and 90-day growth appear only for repositories whose star series gitdebt has read. Health charts come from each repository's commit history.`,
 });
 
 const jsonLd: Record<string, unknown>[] = [
   {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: `${category.name} — star history compared`,
+    name: `${category.name}: star history compared`,
     url: canonical,
     description,
     ...(latestDataDate ? { dateModified: latestDataDate.slice(0, 10) } : {}),
@@ -319,7 +319,7 @@ const TH = "px-4 py-3 whitespace-nowrap";
           client:load
           apiBase={apiBase}
           path={overlayPath}
-          caption={`${category.name} — star history`}
+          caption={`${category.name}: star history`}
           embedLink={canonical}
           label={category.name}
           series={chartSeries}
@@ -356,9 +356,8 @@ const TH = "px-4 py-3 whitespace-nowrap";
             <div class:list={["mb-12 max-w-2xl", PANEL]}>
               <p class={FIELD}>Current ranking ready</p>
               <p class:list={["mt-2.5", BODY, MEASURE]}>
-                Current GitHub star totals and repository-health links are
-                usable now. Historical curves and 90-day growth appear only for
-                repositories whose star series gitdebt has read.
+                Star curves and 90-day growth appear only for repositories
+                whose star series gitdebt has read.
               </p>
             </div>
           )}
@@ -521,9 +520,8 @@ const TH = "px-4 py-3 whitespace-nowrap";
         <div class:list={["max-w-2xl", PANEL]}>
           <p class={FIELD}>Warming up</p>
           <p class:list={["mt-2.5", BODY, MEASURE]}>
-            Repository metadata has not loaded for this field yet. The repos
-            below are being initialized automatically; open any one to watch its
-            analysis progress.
+            The data for this category has not loaded yet. The repositories
+            below load automatically. Open one to watch its progress.
           </p>
         </div>
         <ul

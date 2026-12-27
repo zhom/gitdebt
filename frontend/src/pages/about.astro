@@ -27,7 +27,7 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(
 
 const title = "About & methodology · gitdebt";
 const description =
-  "How gitdebt builds GitHub star-history charts, which of the two sources produced a given series, and what its git-history health signals do and do not claim.";
+  "How gitdebt builds GitHub star history charts, where each star series comes from, and how it computes health signals from the git history.";
 const ogImage = `${apiBase}/api/og.png`;
 
 /**
@@ -60,7 +60,7 @@ const groups: SignalGroup[] = [
     signals: [
       {
         term: "Star history",
-        desc: "One point per star, plotted as a cumulative count over time. Read it against calendar dates or aligned to days-since-first-star to compare growth shapes, overlay several repositories on shared axes, and embed the result in a README.",
+        desc: "The cumulative star count over time. Plot it by calendar date or by days since the first star, overlay several repositories, and embed the chart in a README.",
         anchor: "",
       },
     ],
@@ -81,17 +81,17 @@ const groups: SignalGroup[] = [
       },
       {
         term: "File change frequency",
-        desc: "A straight count of how many analyzed commits touched each file. It identifies frequently revisited files without claiming those changes were unstable or defective.",
+        desc: "How many analyzed commits touched each file. A high count does not mean that the changes were unstable or defective.",
         anchor: "#stats",
       },
       {
         term: "Fix-labelled changes",
-        desc: "How often each file appears in commits whose message matches a fix heuristic. This describes fix-labelled history; it does not prove a bug or measure code quality.",
+        desc: "How often each file appears in commits whose message matches a fix heuristic. It does not prove a bug or measure code quality.",
         anchor: "#stats",
       },
       {
         term: "Contributors",
-        desc: "Everyone who has authored commits, aggregated from the git log so it reflects actual shipped code rather than profile metadata.",
+        desc: "Everyone who has authored commits, counted from the git log.",
         anchor: "#stats",
       },
       {
@@ -101,7 +101,7 @@ const groups: SignalGroup[] = [
       },
       {
         term: "Language lines",
-        desc: "A per-language lines-of-code breakdown of the current HEAD, measured with tokei over a materialized checkout — so you can see where the codebase's mass sits.",
+        desc: "Lines of code per language at the current HEAD, counted with tokei on a checkout.",
         anchor: "#stats",
       },
       {
@@ -117,7 +117,7 @@ const groups: SignalGroup[] = [
     signals: [
       {
         term: "README embeds",
-        desc: "Every chart above also renders as a static image for a README — SVG, PNG and WebP, with light and dark variants where the theme matters. The URL takes the repository slug and nothing else.",
+        desc: "Every chart above also renders as a static image for a README: SVG, PNG and WebP, in light and dark. The URL needs only the repository slug.",
         anchor: "#readme",
       },
     ],
@@ -190,15 +190,15 @@ function groupColumns(count: number): string {
 const access = [
   {
     term: "Cold vs cached",
-    desc: "The first request for a repository is cold: star history starts in the background while a shallow clone is analyzed for the health charts. The report shows a measured live ETA, then fills each finished section on its own — no reload needed. After that, results are cached and served from the edge, so repeat views are near-instant. Popular repos refresh more often, and our browser extension reports the repos people are actively viewing so their data stays current. Very large histories build in durable windows and appear only after the complete snapshot is stored.",
+    desc: "The first request for a repository starts the star history read and the analysis of a shallow clone for the health charts. The report shows a measured ETA and fills in each finished section without a reload. Results are then cached and served from the edge. Popular repositories refresh more often, and the browser extension reports the repositories people view so that their data stays current. Very large histories are read in parts and appear only after the complete snapshot is stored.",
   },
   {
     term: "What gitdebt does not do",
-    desc: "gitdebt does not flag stars as fake, real, or suspicious, and it doesn't score individual accounts. That can't be done correctly without privileged access to GitHub's full dataset, so we don't pretend to. A star series stores the timestamp of each star plus the opaque event id needed to avoid counting one twice — never an actor, a stargazer profile, or an event payload.",
+    desc: "gitdebt does not flag stars as fake, real, or suspicious, and it does not score accounts. Doing that correctly needs privileged access to GitHub's full dataset. A star series stores star counts per day. Older series also keep the opaque event ID that stops a star from being counted twice. gitdebt never stores an actor, a stargazer profile, or an event payload.",
   },
   {
     term: "Sign-in is optional",
-    desc: "Every public repository report works without an account. GitHub sign-in adds a one-click shortcut to your profile-wide aggregate report and queues your own public repositories for analysis; it does not unlock private repository analysis or request write access.",
+    desc: "Every public repository report works without an account. GitHub sign-in links to your profile report and queues your own public repositories for analysis. It does not unlock private repository analysis or request write access.",
   },
 ];
 ---
@@ -221,8 +221,8 @@ const access = [
 
       <h1 class:list={["mt-6", TITLE]}>How gitdebt works</h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>
-        gitdebt charts the star history of any public GitHub repository and
-        pairs it with health signals read from the git history itself: commit
+        gitdebt charts the star history of any public GitHub repository, with
+        health signals read from its git history: commit
         cadence, change frequency, top contributors, and recent TODO/FIXME
         movement.
       </p>
@@ -234,13 +234,12 @@ const access = [
     <div class="mx-auto w-full max-w-6xl px-6 py-16">
       <h2 class={HEADING}>What we compute</h2>
       <p class:list={["mt-4", BODY, MEASURE]}>
-        The health signals come from a shallow git clone analyzed on our side,
-        and each one is a pure, unit-tested function over that data. Star
-        history is different: it is read from GitHub's own star history, day
-        by day back to each repository's creation. A series gitdebt read
-        before that existed came from GitHub's stargazer list or from
-        historical star data until it is read again, and every report names
-        the source that produced its chart.
+        The health signals come from a shallow git clone that we analyze, and
+        each one is a pure, unit-tested function of that data. Star history
+        comes from GitHub's own star history, day by day back to each
+        repository's creation. A series that gitdebt read before that existed
+        comes from GitHub's stargazer list or from historical star data until
+        gitdebt reads it again. Every report names the source of its chart.
       </p>
 
       {
@@ -258,7 +257,7 @@ const access = [
               <figure class="shrink-0">
                 <ReportLayerGraphic client:visible kind={group.graphic} />
                 <figcaption class:list={["mt-1.5 text-right", CAPTION]}>
-                  Illustrative — no repository values
+                  Illustration, no repository values
                 </figcaption>
               </figure>
             </div>

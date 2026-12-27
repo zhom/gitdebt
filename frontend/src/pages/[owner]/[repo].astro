@@ -175,7 +175,7 @@ const trendNote =
       ? `The last 90 days run in line with its lifetime average.`
       : null;
 
-const title = `${repoSlug} — star history & stats · gitdebt`;
+const title = `${repoSlug}: star history & stats · gitdebt`;
 
 /**
  * The composed description has to land under Seo's 160-character truncation,
@@ -225,7 +225,7 @@ if (data && hasHistory) {
       !archiveHistory && gained90 !== null && gained90 > 0
         ? `, with about ${gained90.toLocaleString()} of them added in the last 90 days`
         : ""
-    }.${archiveHistory ? ` The chart itself is rebuilt from historical star data, which records star actions and not unstars, so it reads as an attention signal rather than a net star count.` : ""}`,
+    }.${archiveHistory ? ` The chart is rebuilt from historical star data, which records star actions and not unstars, so it reads as an attention signal rather than a net star count.` : ""}`,
   });
   if (gained90 !== null && gained90 > 0) {
     const paceNote =
@@ -239,20 +239,20 @@ if (data && hasHistory) {
         ? `What does recent star activity look like for ${repo}?`
         : `How fast is ${repo} growing?`,
       a: archiveHistory
-        ? `gitdebt observed about ${gained90.toLocaleString()} public star actions for ${repoSlug} over the latest 90 days of archive coverage${
+        ? `gitdebt observed about ${gained90.toLocaleString()} public star actions for ${repoSlug} over the latest 90 days of historical data${
             gained30 !== null ? ` (about ${gained30.toLocaleString()} in the latest 30)` : ""
           }. This is an approximate attention signal, not a net-star count, because unstars are not present.${paceNote}`
         : `${repoSlug} gained about ${gained90.toLocaleString()} stars over the last 90 days of its history${
             gained30 !== null ? ` (about ${gained30.toLocaleString()} in the last 30)` : ""
-          } — figures are approximate for older repos, whose star history is downsampled.${paceNote}`,
+          }. Figures are approximate for older repos, whose star history is downsampled.${paceNote}`,
     });
   }
   if (gained30 !== null && gained30 > 0) {
     faqs.push({
       q: `Is ${repo} still active?`,
       a: archiveHistory
-        ? `Public archive data shows about ${gained30.toLocaleString()} star actions for ${repoSlug} in the latest 30 days of coverage. For repository activity, use the commit heatmap, commit trend, and contributor charts on this page.`
-        : `${repoSlug} is still attracting attention: about ${gained30.toLocaleString()} new GitHub stars in the most recent 30 days of its history. For commit-level signals, see the commit activity heatmap, commit trend, and contributors charts on this page.`,
+        ? `Historical star data shows about ${gained30.toLocaleString()} star actions for ${repoSlug} in the latest 30 days of coverage. For commits, see the activity calendar, commits per month and contributor charts on this page.`
+        : `${repoSlug} gained about ${gained30.toLocaleString()} GitHub stars in the most recent 30 days of its history. For commits, see the activity calendar, commits per month and contributor charts on this page.`,
     });
   }
   if (createdFull || firstStarMonth) {
@@ -473,15 +473,14 @@ const readmeBlock = provenanceReadmeBlock({
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
         <h2 class={HEADING}>
-          The commit history reads {repoSlug} a second time
+          Commit history of {repoSlug}
         </h2>
         <a href="/about" class={SECTION_ACTION}>methodology</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
         Fix-labelled changes, file change frequency, top contributors and
-        maintenance cadence, each computed from this repository's analyzed
-        commit window. None of them is derived from stars, which is why they are
-        allowed to disagree with the curve above.
+        maintenance cadence, computed from this repository's analyzed commits.
+        None of them uses stars.
       </p>
       <div class="mt-8">
         <InteractiveRepoSignals
@@ -522,8 +521,8 @@ const readmeBlock = provenanceReadmeBlock({
         <a href="/badges" class={SECTION_ACTION}>badge studio</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        Maintenance, contributor and star-momentum signals, computed from the same
-        commit and star history and embeddable as static images.
+        Maintenance, contributor and star-momentum signals, computed from the
+        commit and star history. Each one is a static image for a README.
       </p>
       <div class="mt-6">
         <EarnedBadges
@@ -563,7 +562,7 @@ const readmeBlock = provenanceReadmeBlock({
   <section class="border-b border-rule bg-table">
     <div class="mx-auto max-w-6xl px-6 py-12">
       <div class={SECTION_HEADER}>
-        <h2 class={HEADING}>Read {repo} against a neighbour</h2>
+        <h2 class={HEADING}>Compare {repo}</h2>
         <a
           href={`/compare?repos=${encodeURIComponent(repoSlug)}`}
           class={SECTION_ACTION}
@@ -616,8 +615,7 @@ const readmeBlock = provenanceReadmeBlock({
                 >{c.name} compared</a
               >
             </>
-          ))}
-          {" "}— the whole category on one drawing.
+          ))}.
         </p>
       )}
     </div>
@@ -627,14 +625,13 @@ const readmeBlock = provenanceReadmeBlock({
   <section id="readme" class="scroll-mt-24 bg-paper">
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
-        <h2 class={HEADING}>Put this drawing in your README</h2>
+        <h2 class={HEADING}>Put this chart in your README</h2>
         <a href={`/${repoSlug}.md`} class={SECTION_ACTION}>markdown for agents</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        The block below publishes the chart with its source and coverage date
-        beside it, as text a reader can check: the same facts stated under the
-        chart above. The prompt underneath hands a coding agent the badges and
-        repo-health charts as well.
+        This block shows the chart with its source and coverage date as text.
+        The prompt under it also gives a coding agent the badges and health
+        charts.
       </p>
       {readmeBlock ? (
         <div class="mt-8">
@@ -647,9 +644,8 @@ const readmeBlock = provenanceReadmeBlock({
             copyAriaLabel={`Copy the README block for ${repoSlug}`}
           />
           <p class:list={["mt-3", CAPTION, MEASURE]}>
-            Light and dark variants, alt text, and one provenance line.
-            Provenance is text in your README, never baked into the image URL,
-            so the chart stays cacheable.
+            The block has light and dark variants, alt text, and one line with
+            the source.
           </p>
         </div>
       ) : (

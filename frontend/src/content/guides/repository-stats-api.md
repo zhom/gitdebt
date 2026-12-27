@@ -10,7 +10,7 @@ related:
   - count-github-stars
 ---
 
-GitHub's API gives you a repository's star count and its commit list, and leaves the arithmetic to you. gitdebt's JSON API gives you finished health figures for any public repository: recent commit volume, bus factor, contributor count, the most-changed file and TODO movement. You need a terminal or a script. No account or API key is involved.
+gitdebt's JSON API gives you finished health figures for any public repository: recent commit volume, bus factor, contributor count, the most-changed file and TODO movement. You need a terminal or a script. No account or API key is involved.
 
 ## 1. Pick the endpoint
 

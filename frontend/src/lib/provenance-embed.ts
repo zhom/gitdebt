@@ -67,7 +67,7 @@ export function provenanceReadmeBlock({
   const picture = bestEmbed(apiBase, asset, link);
   // Source, date, state. No count, no share, no score — the same ban the
   // notice copy is held to, and for the same reason.
-  const provenance = `<sub>Star history source: ${sourceLabel(freshness)} · ${coverageLabel(freshness)} · ${stateLabel(freshness)} — <a href="${link}">gitdebt</a></sub>`;
+  const provenance = `<sub>Star history source: ${sourceLabel(freshness)} · ${coverageLabel(freshness)} · ${stateLabel(freshness)} · <a href="${link}">gitdebt</a></sub>`;
 
   return { snippet: `${picture}\n\n${provenance}`, language: "html" };
 }

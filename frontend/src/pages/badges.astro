@@ -68,7 +68,7 @@ const provenance = provenanceReadmeBlock({
 
 /** The two rules people get wrong, quoted from the shared list, not retyped. */
 const PUBLISHED_RULES = EMBED_RULES.filter((rule) =>
-  /^(?:Do not add cache-busting|Alt text is not optional)/.test(rule),
+  /^(?:Do not add cache-busting|Write alt text)/.test(rule),
 );
 
 /**
@@ -197,14 +197,12 @@ const jsonLd = [
       <p class:list={["mt-5", LEAD, MEASURE]}>
         Badges, the star-history chart, repository and maintainer cards, a
         social preview, and repository-health charts. Every asset is a plain
-        image URL served from gitdebt's own database — no account, no token.
+        image URL. You need no account or token.
       </p>
 
       {/*
         The counts are the drawing's schedule of parts, so they are lettered as
         one: a field and its figure, each read off the array that renders it.
-        The same four numbers used to run together in one mono sentence, where
-        nothing said which figure belonged to which noun.
       */}
       <dl
         class="mt-10 grid grid-cols-2 gap-px border border-rule-strong bg-rule sm:grid-cols-4"
@@ -236,8 +234,8 @@ const jsonLd = [
 
       <noscript>
         <p class:list={["mt-6", BODY, MEASURE]}>
-          Without JavaScript the catalog stays pointed at {exampleSlug} and the
-          copy buttons are inert. Every snippet is still printed in full, and a
+          Without JavaScript the catalog shows {exampleSlug} and the copy
+          buttons do not work. Every snippet is printed in full, and a
           published embed never needs JavaScript.
         </p>
       </noscript>
@@ -255,13 +253,13 @@ const jsonLd = [
         <div class="min-w-0">
           <h2 id="reference-title" class={HEADING}>URL reference</h2>
           <p class:list={["mt-3", BODY, MEASURE]}>
-            Swap the owner and name in any URL; nothing else changes.
+            Replace the owner and name in any URL.
           </p>
         </div>
         <figure aria-hidden="true" class="hidden shrink-0 sm:block">
           <ReportLayerGraphic client:visible kind="readme" />
           <figcaption class:list={["mt-1.5 text-right", CAPTION]}>
-            Illustrative — no repository values
+            Illustration, no repository values
           </figcaption>
         </figure>
       </div>
@@ -334,10 +332,9 @@ const jsonLd = [
         <a href="/badges.md" class={SECTION_ACTION}>markdown for agents</a>
       </div>
       <p class:list={["mt-4", BODY, MEASURE]}>
-        This prompt resolves your repository from its git remote, then adds the
-        badge, the star-history chart, and the health charts that fit —
-        replacing an existing star-history widget in place rather than stacking
-        a second one under it.
+        This prompt finds your repository from its git remote, then adds the
+        badge, the star-history chart, and the health charts that fit. It
+        replaces an existing star-history widget in place.
       </p>
       <div class="mt-8">
         <AgentReadmePrompt

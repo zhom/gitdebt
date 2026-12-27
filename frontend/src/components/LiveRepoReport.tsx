@@ -160,11 +160,10 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
   if (!selected || !slug) {
     return (
       <div>
-        <h1 className={TITLE}>Name a public repository</h1>
+        <h1 className={TITLE}>Enter a public repository</h1>
         <p className={cn(LEAD, MEASURE, "mt-4")}>
-          Every report is a drawing of one repository. Enter it as owner/repo on
-          the home page, or open gitdebt.com followed by the same path you would
-          use on GitHub.
+          Enter it as owner/repo on the home page, or open gitdebt.com
+          followed by the repository's GitHub path.
         </p>
         <ButtonLink href="/#lookup" variant="primary" className="mt-8">
           Open the lookup
@@ -194,11 +193,11 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
       </div>
 
       <section>
-        <h2 className={HEADING}>What deserves attention first</h2>
+        <h2 className={HEADING}>Commit history</h2>
         <p className={cn(BODY, MEASURE, "mt-3")}>
           Fix-labelled changes, file change frequency, top contributors and
-          maintenance cadence are the clearest starting points for understanding
-          this codebase.
+          maintenance cadence, computed from this repository's analyzed
+          commits.
         </p>
         <div className="mt-6">
           <InteractiveRepoSignals

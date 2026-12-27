@@ -51,7 +51,7 @@ const STATIC_PAGES: &[StaticPage] = &[
     StaticPage {
         path: "badges",
         title: "GitHub repository badges",
-        description: "Evidence-backed badges and README media for public GitHub repositories.",
+        description: "Badges and README images for public GitHub repositories.",
     },
     StaticPage {
         path: "compare",
@@ -76,7 +76,7 @@ const STATIC_PAGES: &[StaticPage] = &[
     StaticPage {
         path: "report",
         title: "GitHub repository report",
-        description: "Open a live public-repository analysis.",
+        description: "Open the live analysis of a public repository.",
     },
     StaticPage {
         path: "terms",
@@ -104,16 +104,15 @@ pub fn render_home(site: &str, api: &str) -> String {
         document_header("gitdebt", &format!("{site}/")),
         "> Star history and repository-health analytics for public GitHub repositories."
             .to_string(),
-        "Gitdebt shows star history, growth, contributors, ownership, \
-         language activity, file change frequency, fix-labelled changes, \
-         maintenance cadence, and README-ready media. Private repositories are \
-         never analyzed or counted."
+        "gitdebt shows star history, growth, contributors, ownership, language activity, \
+         file change frequency, fix-labelled changes, maintenance cadence, and \
+         README-ready media. Private repositories are never analyzed or counted."
             .to_string(),
-        "The homepage carries a live health scorecard: four readings taken from a \
-         repository's own commit history — maintenance (commits in the trailing \
-         90 days against the 90 before), ownership (how many contributors write \
-         half the commits), repair load (the fix-labelled share of file changes), \
-         and debt markers (TODO/FIXME movement)."
+        "The homepage carries a live health scorecard: four readings from a repository's \
+         own commit history. They are maintenance (commits in the trailing 90 days \
+         against the 90 before), ownership (how many contributors write half the \
+         commits), repair load (the fix-labelled share of file changes), and debt \
+         markers (TODO/FIXME movement)."
             .to_string(),
         bullet([
             format!("[Analyze a repository]({site}/report)"),
@@ -169,16 +168,14 @@ pub fn render_badge_catalog(site: &str, api: &str) -> String {
             "Everything gitdebt can embed in a README",
             &format!("{site}/badges"),
         ),
-        "> Star-history charts, a metrics badge, evidence-backed signal badges, \
-         repository and maintainer cards, clickable contributors, a tabbed panel, eight \
-         repository-health charts, and a social preview. Every asset is a plain \
-         public image URL."
+        "> Star-history charts, a metrics badge, signal badges, repository and \
+         maintainer cards, clickable contributors, a tabbed panel, eight \
+         repository-health charts, and a social preview. Every asset is a plain public \
+         image URL."
             .to_string(),
         format!(
-            "Replace `{PLACEHOLDER_SLUG}` with a lowercased `owner/repo` slug, \
-             and `{PLACEHOLDER_LOGIN}` with a GitHub account name. Nothing else \
-             needs to change: no account, no token, no build step, no GitHub \
-             Action."
+            "Replace `{PLACEHOLDER_SLUG}` with a lowercased `owner/repo` slug, and \
+             `{PLACEHOLDER_LOGIN}` with a GitHub account name. Change nothing else."
         ),
         rules_section(),
         "## Repository assets".to_string(),
@@ -205,9 +202,9 @@ pub fn render_badge_catalog(site: &str, api: &str) -> String {
     ));
     sections.push(parameter_section());
     sections.push(
-        "## Ready-made agent prompt\n\nThe `/badges` page and every repository \
-         report carry an *Ask an agent* button that copies this prompt, filled in \
-         for the repository being viewed. The generic form:"
+        "## Agent prompt\n\nThe `/badges` page and every repository report carry an *Ask \
+         an agent* button that copies this prompt, filled in for the repository being \
+         viewed. The generic form:"
             .to_string(),
     );
     // The prompt carries fenced snippets of its own, so it needs a fence one
@@ -267,9 +264,9 @@ Canonical HTML: https://gitdebt.com/
 
 > Star history and repository-health analytics for public GitHub repositories.
 
-Gitdebt shows star history, growth, contributors, ownership, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media. Private repositories are never analyzed or counted.
+gitdebt shows star history, growth, contributors, ownership, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media. Private repositories are never analyzed or counted.
 
-The homepage carries a live health scorecard: four readings taken from a repository's own commit history — maintenance (commits in the trailing 90 days against the 90 before), ownership (how many contributors write half the commits), repair load (the fix-labelled share of file changes), and debt markers (TODO/FIXME movement).
+The homepage carries a live health scorecard: four readings from a repository's own commit history. They are maintenance (commits in the trailing 90 days against the 90 before), ownership (how many contributors write half the commits), repair load (the fix-labelled share of file changes), and debt markers (TODO/FIXME movement).
 
 - [Analyze a repository](https://gitdebt.com/report)
 - [Repository leaderboard](https://gitdebt.com/leaderboard)
@@ -335,25 +332,25 @@ gitdebt reports star history, growth, contributors, ownership concentration, lan
 
 Canonical HTML: https://gitdebt.com/badges
 
-> Star-history charts, a metrics badge, evidence-backed signal badges, repository and maintainer cards, clickable contributors, a tabbed panel, eight repository-health charts, and a social preview. Every asset is a plain public image URL.
+> Star-history charts, a metrics badge, signal badges, repository and maintainer cards, clickable contributors, a tabbed panel, eight repository-health charts, and a social preview. Every asset is a plain public image URL.
 
-Replace `OWNER/REPO` with a lowercased `owner/repo` slug, and `LOGIN` with a GitHub account name. Nothing else needs to change: no account, no token, no build step, no GitHub Action.
+Replace `OWNER/REPO` with a lowercased `owner/repo` slug, and `LOGIN` with a GitHub account name. Change nothing else.
 
 ## Embedding rules
 
-- No account, token, or API key is involved. Every URL is a plain public image.
-- Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
-- Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
-- Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
-- Alt text is not optional. Say what the image shows, not "chart".
-- A repository nobody has analyzed yet renders a placeholder frame and queues the work instead of failing. Load the page once, or wait a few minutes, and the real chart replaces it at the same URL.
+- You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.
+- Each asset has its colors baked in, and there is no `theme=auto`. Publish both variants with an HTML `<picture>` element, which follows the reader's OS preference, or pick one with `theme=light` or `theme=dark`.
+- Published snippets move. `animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is the finished, static image, so remove `animate=1` for a still README. Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.
+- Keep the link and its `?ref=readme` attribution. Never put `ref` in an image URL, so that CDNs can cache it.
+- Do not add cache-busting query parameters. Images are edge-cached for a few hours and refresh on their own.
+- Write alt text that says what the image shows, not "chart".
+- A repository nobody has analyzed yet shows a placeholder and queues the work. After a few minutes the real chart replaces it at the same URL.
 
 ## Repository assets
 
 ### Metrics badge
 
-Stars and forks in one compact chip, served from gitdebt's cache.
+Stars and forks in one chip, served from gitdebt's cache.
 
 Goes in the badge row directly under the project title, alongside CI and license badges.
 
@@ -368,9 +365,9 @@ Goes in the badge row directly under the project title, alongside CI and license
 
 ### Earned signal badge
 
-One evidence-backed claim — actively maintained, community powered, star momentum, or contributor readiness.
+One claim that the repository's data supports: actively maintained, community powered, star momentum, or contributor ready.
 
-Goes in the badge row, but only for signals the repository has actually earned.
+Goes in the badge row, only for signals the repository has earned.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -430,7 +427,7 @@ Goes in an About or Project status section, or a docs-site sidebar.
 
 ### Stars versus downloads
 
-Star growth against package-registry downloads, for projects that publish one.
+Star growth against package-registry downloads, for projects that publish a package.
 
 Goes in next to the star-history chart, when the project ships a package.
 
@@ -445,9 +442,9 @@ Goes in next to the star-history chart, when the project ships a package.
 
 ### Clickable contributors
 
-The top contributors as living tiles. Each one links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Every URL addresses a rank, so the row updates itself when the ranking changes. Add a line for each further rank.
+The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
 
-Goes in a Contributors or Thanks section, where a reader is looking for the people rather than the numbers.
+Goes in a Contributors or Thanks section.
 
 ```html
 <p>
@@ -463,7 +460,7 @@ Goes in a Contributors or Thanks section, where a reader is looking for the peop
 
 ### Tabbed panel
 
-Stars, commits and people in one place. A click on a name opens that chart and closes the others, right in the README, with no script.
+Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
 
 Goes in a Project activity section, in place of separate charts.
 
@@ -502,9 +499,9 @@ Goes in a Project activity section, in place of separate charts.
 
 ### Commit skyline
 
-The last 52 weeks as a city: one column for each day, the busiest in red.
+The last 52 weeks, one column for each day, the busiest in red.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -520,7 +517,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 Commits per month as solid columns, the busiest in red.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -534,9 +531,9 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 ### Contributors
 
-Everyone who landed a commit, on one wall, the most active first.
+Everyone who made a commit, the most active first.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -550,9 +547,9 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 ### Top contributors
 
-The people who write the most commits, each standing on their own column.
+The people who write the most commits, each on their own column.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -568,7 +565,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 Lines of code by language across the analyzed history.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -584,7 +581,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 The files the most commits touch, dependency manifests excluded.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -600,7 +597,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 Files most often touched by commits whose message reads like a fix.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -616,7 +613,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 The running count of TODO and FIXME markers across the analyzed commits.
 
-Goes in a Project health or Contributing section, where a prospective contributor is already reading.
+Goes in a Project health or Contributing section.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
@@ -632,7 +629,7 @@ Goes in a Project health or Contributing section, where a prospective contributo
 
 A 1200x630 PNG for link unfurls on social platforms and chat apps.
 
-Goes in a docs-site `og:image` meta tag — not the README, where it would be redundant.
+Goes in a docs-site `og:image` meta tag, not the README.
 
 ```markdown
 [![OWNER/REPO on gitdebt](https://api.gitdebt.com/api/repos/OWNER/REPO/og.png)](https://gitdebt.com/OWNER/REPO?ref=readme)
@@ -642,7 +639,7 @@ Goes in a docs-site `og:image` meta tag — not the README, where it would be re
 
 ### Maintainer card
 
-Aggregate public-repository totals for the account in one compact panel.
+Public-repository totals for the account in one panel.
 
 Goes in the top of a profile README, under the introduction.
 
@@ -676,7 +673,7 @@ Goes in a profile README, below the card.
 
 Authored work in owned projects versus other people's projects.
 
-Goes in a profile README, in place of a generic contribution-count widget.
+Goes in a profile README, in place of a contribution-count widget.
 
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
@@ -706,7 +703,7 @@ Goes in a profile README, next to the contribution footprint.
 
 ### Commit activity
 
-Every commit landed in the last 52 weeks, summed across owned repos.
+Every commit of the last 52 weeks, summed across owned repositories.
 
 Goes in a profile README, as the activity strip.
 
@@ -743,18 +740,18 @@ One chart, several series, for a comparison table or a docs page.
 | Parameter | Applies to | Effect |
 | --- | --- | --- |
 | `theme=light\|dark` | every SVG and raster asset | Bakes that palette into the output. Default is light. |
-| `animate=1` | SVG charts, cards, and badges | Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame. |
+| `animate=1` | SVG charts, cards, and badges | Plays the motion, in a GitHub README too. The bare URL is static. Use the `.gif` variant where an SVG shows as one static frame. |
 | `ground=1` | SVG charts | Paints the sheet's own background, for a page whose theme is unknown. |
 | `from=YYYY-MM-DD&to=YYYY-MM-DD` | star-history charts | Inclusive date window. An invalid or inverted range is a 400. |
 | `rebase=1` | star-history charts | Starts every series at zero, so projects of different ages compare fairly. |
-| `type=date\|timeline` | star-history charts | Calendar dates, or days-since-first-star. |
+| `type=date\|timeline` | star-history charts | Calendar dates, or days since the first star. |
 | `log=1` | star-history charts | Logarithmic y axis. |
 | `repos=owner/repo,owner/repo` | /api/chart.svg | Overlays several repositories on one chart. |
 | `metrics=stars,forks,downloads` | /badge.svg | Chooses the chips and their order. `downloads` needs a published package. |
-| `signal=active\|community\|momentum\|contributor-ready` | /badge.svg | Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold. |
+| `signal=active\|community\|momentum\|contributor-ready` | /badge.svg | Shows one signal, or the metrics badge while the repository does not hold it. |
 | `hide_border=1, hide_title=1, card_width=N` | /card.svg | Trims the card for tight layouts. |
 
-## Ready-made agent prompt
+## Agent prompt
 
 The `/badges` page and every repository report carry an *Ask an agent* button that copies this prompt, filled in for the repository being viewed. The generic form:
 

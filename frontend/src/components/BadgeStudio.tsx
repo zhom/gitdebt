@@ -582,7 +582,7 @@ export function EmbedCatalog({
   function retitle(target: string) {
     setLiveSubject({
       subject: `${target} README embeds`,
-      description: `Every gitdebt README embed and badge, pointed at ${target}.`,
+      description: `Every gitdebt README embed and badge, for ${target}.`,
     });
   }
 
@@ -631,7 +631,7 @@ export function EmbedCatalog({
           </div>
         </div>
         <Button type="submit" variant="primary">
-          Point every asset here
+          Use this repository
         </Button>
       </form>
 
@@ -647,9 +647,9 @@ export function EmbedCatalog({
 
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <p id={`${fieldId}-hint`} className={cn(CAPTION, MEASURE)}>
-          Every URL, preview and snippet below is pointed at {slug}. A repository
-          nobody has read yet renders a placeholder frame and queues the work,
-          then fills in at the same URL.
+          Every URL, preview and snippet below is for {slug}. A repository
+          nobody has read yet shows a placeholder and queues the work, then
+          fills in at the same URL.
         </p>
         <a href={`/${slug}`} className={SECTION_ACTION}>
           open the {slug} report
@@ -682,8 +682,8 @@ export function EmbedCatalog({
           <>
             Each figure lists the encodings its path answers: swap{" "}
             <code className="font-mono text-ink">chart.svg</code> for{" "}
-            <code className="font-mono text-ink">chart.gif</code> and nothing else
-            changes.
+            <code className="font-mono text-ink">chart.gif</code> and nothing
+            else changes.
           </>
         }
       >
@@ -712,7 +712,7 @@ export function EmbedCatalog({
         title="Repository-health charts"
         count={health.length}
         subject={slug}
-        lead="Calculated from the public commit history, not from stars — which is why they can disagree with the star curve, and why it matters when they do."
+        lead="Computed from the public commit history, not from stars."
       >
         {health.map((asset) => (
           <AssetFigure
@@ -822,9 +822,8 @@ function ProvenanceBlock({
         <p className={cn(DATUM, "text-ink-3")}>README block</p>
       </div>
       <p className={cn("mt-2", CAPTION, MEASURE)}>
-        The chart above, plus one line naming the source gitdebt read the series
-        from, the date it covers, and whether it still updates. Two charts on the
-        same page can come from different sources; this says which.
+        The chart above, plus one line that names the source of the series,
+        the date it covers, and whether it still updates.
       </p>
       {snippet ? (
         <CodeBlock

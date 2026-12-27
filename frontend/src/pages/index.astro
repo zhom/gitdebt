@@ -46,7 +46,7 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, 
 
 const title = "GitHub star history & repository health charts | gitdebt";
 const description =
-  "Star history for any public GitHub repo, plus what its commit history says about maintenance, ownership, repair load, and debt — as README-ready charts.";
+  "Star history for any public GitHub repository, and what its commits say about maintenance, ownership, repair load and debt markers, as README charts.";
 const ogImage = `${apiBase}/api/og.png`;
 
 const jsonLd = [
@@ -184,7 +184,7 @@ const readings = [
     key: "maintenance",
     field: "Maintenance",
     value: "Commit cadence",
-    note: "How regularly work lands, not when the last release was tagged.",
+    note: "Commits in the last 90 days against the 90 days before.",
   },
   {
     key: "ownership",
@@ -225,8 +225,8 @@ const readings = [
         clauses.
       */}
       <h1 class={TITLE}>
-        Stars say a repository is popular<br />
-        Its commits say whether it is alive
+        Star history and repository health<br />
+        for any public GitHub repository
       </h1>
 
       {/*
@@ -242,8 +242,9 @@ const readings = [
       </div>
 
       <p class:list={["mt-6", LEAD, MEASURE]}>
-        One drawing per repository: the star curve, where it was read from, and
-        what the commit history says about maintenance and repair load.
+        Each report shows the star curve with its source, and what the commit
+        history says about maintenance, ownership, repair load and debt
+        markers.
       </p>
     </div>
 
@@ -255,7 +256,7 @@ const readings = [
     {heroHistory.length > 1 && (
       <div class="mx-auto max-w-6xl px-6 pb-12">
         <div class={SECTION_HEADER}>
-          <p class={FIELD}>Drawing of — {HERO_REPO}</p>
+          <p class={FIELD}>Drawing of {HERO_REPO}</p>
           <a href={`/${HERO_REPO}`} class={SECTION_ACTION}>
             open the full report
           </a>
@@ -276,12 +277,10 @@ const readings = [
   <section id="how-it-works" class="scroll-mt-24 border-b border-rule bg-table">
     <div class="mx-auto max-w-6xl px-6 py-16">
       <h2 class={HEADING}>
-        Four readings taken from the repository's own commit history
+        Four readings from the commit history
       </h2>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        None of these come from stars. They are measured from commits, which is
-        why they can disagree with the star curve — and why it matters when they
-        do.
+        They come from commits only, so they can differ from the star curve.
       </p>
 
       {/* Each cell states what the reading is, then takes it on the hero's
@@ -321,7 +320,7 @@ const readings = [
       {heroMonthCommits > 0 && (
         <figure class="mt-6 border border-rule-strong bg-paper">
           <figcaption class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-rule px-5 py-3">
-            <span class={FIELD}>Commits per month — {HERO_REPO}</span>
+            <span class={FIELD}>Commits per month: {HERO_REPO}</span>
             <span class={CAPTION}>
               {nf.format(heroMonthCommits)} commits in the last {heroMonths.length} months
               · busiest month {nf.format(heroBusiestMonth)}
@@ -335,7 +334,7 @@ const readings = [
 
       <div class="mt-8">
         <ButtonLink href={`/${HERO_REPO}`} variant="primary">
-          See all four on a real repository
+          See all four on {HERO_REPO}
         </ButtonLink>
       </div>
     </div>
@@ -366,13 +365,13 @@ const readings = [
   <section id="compare" class="scroll-mt-24 border-b border-rule bg-table">
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
-        <h2 class={HEADING}>Compare growth, not just totals</h2>
+        <h2 class={HEADING}>Compare star growth</h2>
         <a href="/compare" class={SECTION_ACTION}>comparison builder</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        Put up to eight star histories on one drawing. Switch between calendar
-        time and equal-start growth, so a project launched last year can be read
-        against one launched in 2015.
+        Put up to eight star histories on one chart. Align them by calendar
+        date or by time since the first star, to compare a project from last
+        year with one from 2015.
       </p>
 
       {specimenCategory && specimenSeries.length >= 2 && (
@@ -381,7 +380,7 @@ const readings = [
             client:visible
             apiBase={apiBase}
             path={`/api/chart.svg?repos=${encodeURIComponent(specimenCategory.repos.join(","))}`}
-            caption={`${specimenCategory.name} — star history`}
+            caption={`${specimenCategory.name}: star history`}
             embedLink={`${site}/compare/${specimenCategory.slug}`}
             label={specimenCategory.name}
             series={specimenSeries}
@@ -419,9 +418,9 @@ const readings = [
         <a href="/badges" class={SECTION_ACTION}>badge studio</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
-        {healthChartCount} health charts and {embedAssetCount} embeddable assets
-        in total. One snippet carries a light and a dark drawing behind it, and
-        every URL is cacheable and renders without JavaScript.
+        {embedAssetCount} images, {healthChartCount} of them health charts.
+        One snippet has a light and a dark version, and every URL is cacheable
+        and renders without JavaScript.
       </p>
 
       <div class="mt-8">

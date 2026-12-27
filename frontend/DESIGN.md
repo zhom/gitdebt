@@ -2,22 +2,19 @@
 
 <!-- impeccable:design-schema 1 -->
 
-The record of gitdebt's visual system, written from the built product. Where
-this file and the code disagree, the code is the truth and this file is the bug.
+The record of gitdebt's visual system. Where this file and the code disagree,
+fix this file.
 
 ## The world
 
-gitdebt measures a repository. So every surface is **a dimensioned technical
+gitdebt measures a repository, so every surface is **a dimensioned technical
 drawing** of one: ink on plot paper, with the notation a draughtsman uses to
-state a measured value about a thing.
+state a measured value.
 
-This was chosen over the two ruts the category ships. The first is the dark
-developer-tool page with a neon accent and a glowing chart in a rounded panel,
-which is what every star-history tool looks like. The second is its predictable
-opposite, the light geometric-sans minimal page, which is what the brief pinned
-and which on its own is the default wearing better clothes. The drawing is what
-makes the light surface specific: the notation carries the identity, so the page
-could not be recolored onto another product.
+Star-history tools ship a dark page with a neon accent and a glowing chart in a
+rounded panel, and the usual alternative is a light geometric-sans minimal page.
+The drawing avoids both: the notation carries the identity, so the page cannot
+be recolored onto another product.
 
 ### The governing rule
 
@@ -27,18 +24,17 @@ A dimension line spans two measured points and carries the value of that span. A
 leader points at a datum. A frame encloses a sheet. A rule separates two real
 regions.
 
-A line that measures nothing, separates nothing and encloses nothing is deleted.
-This is the single rule that keeps drafting notation from decaying into
-ornament, and it is why there is **no page grid, no graph paper, no texture, no
-gradient, no glow and no blurred blob** anywhere in the product. It is also why
-`Separator` is documented as unavailable beside a label: that line measures
-nothing.
+Delete a line that measures nothing, separates nothing and encloses nothing.
+This rule keeps drafting notation from becoming ornament. It is why there is
+**no page grid, no graph paper, no texture, no gradient, no glow and no blurred
+blob** in the product, and why `Separator` is documented as unavailable beside a
+label.
 
 ## Colour
 
 Held in oklch in `src/styles/globals.css` and as the same values in hex in
-`backend/src/theme.rs`. **They must not drift** — if they do, a chart stops
-belonging to the page that embeds it.
+`backend/src/theme.rs`. **They must not drift**, or a chart stops matching the
+page that embeds it.
 
 | Token | Light | Dark (assets only) | Role |
 |---|---|---|---|
@@ -51,12 +47,11 @@ belonging to the page that embeds it.
 | `rule-strong` | `#c2c4c7` | `#3f4347` | frame and extension lines |
 | `signal` | `#cc291f` | `#f0674e` | **drafting red** |
 
-Contrast is measured, not assumed. On paper: ink 18.5, ink-2 7.8, ink-3 5.05,
+Measured contrast. On paper: ink 18.5, ink-2 7.8, ink-3 5.05,
 signal 5.38, white-on-signal 5.38. On the table ground: ink 17.2, ink-3 4.71. On
 the dark ground: ink 15.7, ink-3 5.18, signal 6.19. Every one clears AA.
-`ink-3` sat at `oklch(0.575)` during the build and measured 4.37 on paper and
-4.08 on the table — a failing caption colour, in the one place nobody checks.
-It is `oklch(0.54)` for that reason; do not lighten it.
+`ink-3` is `oklch(0.54)`. Do not lighten it: at `oklch(0.575)` it measured 4.37
+on paper and 4.08 on the table, which fails AA.
 
 ### How drafting red is spent
 
@@ -80,47 +75,38 @@ NOT part of this palette. Leave them alone.
 
 ## Type
 
-Three voices, and there is no fourth.
+Three voices. Do not add a fourth.
 
-- **`font-draft` — Format 1452.** Frank Adebiaye, SIL OFL, self-hosted, 11.7 KB.
-  A DIN 1451 descendant built from modules with no optical corrections: the
-  lettering of the industrial standard sheet, drawn by a machine rather than
-  corrected by an eye. It letters the drawing — headings, field labels, measured
-  values — and never prose.
-- **`font-sans` — `system-ui`.** Every sentence a person reads. Genuinely
-  neutral and free; it carries reading, not identity. Inter used to carry the
-  old identity and no longer loads.
-- **`font-mono` — Geist Mono.** Text that is genuinely a value: a repository
-  slug, a figure in a column, a snippet.
+- `font-draft`: Format 1452, by Frank Adebiaye, SIL OFL, self-hosted, 11.7 KB. A
+  DIN 1451 descendant built from modules with no optical corrections. It letters
+  the drawing (headings, field labels, measured values) and never prose.
+- `font-sans`: `system-ui`. Every sentence a person reads.
+- `font-mono`: Geist Mono. Text that is a value: a repository slug, a figure in a
+  column, a snippet.
 
 **Display headings carry no terminal punctuation.** Format 1452 sets its full
-stop as an open ring, which is authentic to a modular face and unmistakable for
-a CJK full stop at the end of a sentence. A line break separates display
-clauses instead. Prose keeps normal punctuation because prose is system-ui.
-In a figure the ring was a misreading ("2.8K" read as "2∘8K"), so the
-`@font-face` `unicode-range` leaves the full stop and the middle dot to the
-next face in the stack.
+stop as an open ring, which reads as a CJK full stop at the end of a sentence.
+A line break separates display clauses instead. Prose is system-ui and keeps
+normal punctuation. In a figure the ring was a misreading ("2.8K" read as
+"2∘8K"), so the `@font-face` `unicode-range` leaves the full stop and the
+middle dot to the next face in the stack.
 
-Choosing a voice is choosing what a string **is**, not how large it should look.
-A caption is prose set small (`CAPTION`); a field label is the drawing's hand
-(`FIELD`). They are never interchangeable — that distinction is what stops one
-tracked-out costume landing on every short string on the page.
+Choose a voice by what a string **is**, not by its size. A caption is prose set
+small (`CAPTION`). A field label is the drawing's hand (`FIELD`). Never swap
+them, or every short string on the page ends up in tracked caps.
 
 ## Shape and elevation
 
 Everything is square. The one exception is the **cut corner**: a 10px chamfer on
 the bottom-right of a panel and of the primary action. Nothing else on the site
-is chamfered and nothing is rounded. It is the one shape that belongs to
-gitdebt.
+is chamfered and nothing is rounded.
 
-Depth is the step from `paper` to `table` plus line weight. There is exactly one
-shadow in the system, the `lifted` utility, and it belongs to a layer that
-genuinely floats above the sheet — a menu, a popover. Nothing else casts.
+Depth is the step from `paper` to `table` plus line weight. The one shadow is the
+`lifted` utility, for a layer that floats above the sheet: a menu or a popover.
 
-### `cut-edge` is self-contained — do not also apply `cut`
+### `cut-edge` is self-contained: do not also apply `cut`
 
-Two traps, and the first build fell into both, which turned every panel on the
-site into a solid grey slab:
+Two traps turn every panel into a solid grey slab:
 
 1. A `clip-path` shears a border, so the edge cannot be a `border`.
 2. A `z-index: -1` pseudo-element does **not** paint behind its own parent's
@@ -134,23 +120,22 @@ both. `cut` remains, separately, for solid-filled things that clip themselves.
 
 ## Motion
 
-**The drawing draws itself.** That is the one gesture the site owns.
+The drawing draws itself. These are the keyframes:
 
-- `inks-in` — a trace along its own length, via `stroke-dashoffset`. The length
+- `inks-in`: a trace along its own length, via `stroke-dashoffset`. The length
   is summed in render by `polylineLength`, never measured with
-  `getTotalLength()` in an effect: a wrong length at first paint is exactly how
-  a stroke animation ends up filling only part of its track.
-- `extends` — a dimension line growing from its datum.
-- `lands` — a terminator arriving with a half-pixel overshoot.
-
-- `drops`, `rises` — a drop line falling from a datum to the baseline, and a
+  `getTotalLength()` in an effect, because a wrong length at first paint makes
+  the stroke fill only part of its track.
+- `extends`: a dimension line growing from its datum.
+- `lands`: a terminator arriving with a half-pixel overshoot.
+- `drops`, `rises`: a drop line falling from a datum to the baseline, and a
   column drawn up from the baseline it stands on. `rises` is a dash, never a
   transform: Chrome paints a transformed element of a stretched viewBox at
   user-space resolution and smears it.
-- `settles` — a datum marked the moment the pen reaches it.
-- `pen` — the plotter pen riding the leading edge of a trace on the trace's own
-  `offset-path`, lifting when the trace is finished. It is the one mark that
-  exists only while it moves; a pen at rest would measure nothing.
+- `settles`: a datum marked the moment the pen reaches it.
+- `pen`: the plotter pen riding the leading edge of a trace on the trace's own
+  `offset-path`, lifting when the trace is finished. It exists only while it
+  moves, because a pen at rest measures nothing.
 
 A time series draws in calendar time. `calendarEasing` hands the trace and its
 pen a CSS `linear()` sampled from the arc length at equal steps in x, so the pen
@@ -205,10 +190,10 @@ The window lives in the page address in the asset URLs' own words (`from`,
 `to`, `rebase`, `log`, `type`), so a copied link and a saved PNG draw the same
 chart.
 
-The absolute rule: **nothing is invisible until an animation runs.** No
-`opacity: 0` initial state, anywhere. Content is in the markup and painted at
-first paint; the motion happens over a finished drawing. Reduced motion removes
-the travel and keeps the mark.
+**Nothing is invisible until an animation runs.** No `opacity: 0` initial state,
+anywhere. Content is in the markup and painted at first paint, and the motion
+plays over a finished drawing. Reduced motion removes the travel and keeps the
+mark.
 
 Below the fold the drawing draws when the reader reaches it
 (`lib/draw-on-view.ts`). A `[data-draw]` drawing is rewound only after a person
@@ -222,23 +207,21 @@ header's frame line carries a tick per section heading and is measured out to a
 terminator at the reader's position as they scroll; a passed section's tick
 stands taller.
 
-Charts letter at 1:1 — the viewBox width is the **measured** width
+Charts letter at 1:1: the viewBox width is the **measured** width
 (`usePlotWidth`). A fixed viewBox stretched to fit condenses every label to a
 third of its width on a phone.
 
 ## Actions
 
-Four, because the product has four kinds of action. There were nine, of which
-two were byte-identical and three differed only in canvas texture.
+Four kinds:
 
-- `primary` — the one action on a surface. Drafting red, cut corner, the
+- `primary`: the one action on a surface. Drafting red, cut corner, the
   drawing's own lettering. At most one per page.
-- `quiet` — a working control. A drawn edge, paper under the pointer. It is
-  **not** the outlined half of a filled/outlined pair; where a `primary` shares
-  the row, the other action is a `link`.
-- `link` — a text action carrying the leader arrow. It leaves.
-- `danger` — red ink on paper, never a red fill, so it cannot be mistaken for
-  the primary.
+- `quiet`: a working control. A drawn edge, paper under the pointer. Do not pair
+  it with a `primary` in one row. There the other action is a `link`.
+- `link`: a text action with the leader arrow. It leaves.
+- `danger`: red ink on paper, never a red fill, so it cannot be mistaken for the
+  primary.
 
 Nothing lifts, scales, glows, or grows an underline on hover. A control changes
 state by changing ink and ground, in one frame budget.
@@ -247,17 +230,15 @@ state by changing ink and ground, in one frame budget.
 
 Five house marks in `ui/marks.tsx`, drawn from the drawing's own vocabulary:
 `Leader` (an up-and-out arrow, because that action leaves), `Terminator`,
-`Index` (three rules of unequal length — the menu), `Cut` (the section-cut mark
-— close), `Tick`. `lucide-react` is not a dependency; a redrawn icon-pack shape
-is still the generic outline set.
+`Index` (three rules of unequal length, for the menu), `Cut` (the section-cut
+mark, for close), `Tick`. Do not add `lucide-react` or redraw icon-pack shapes.
 
 ## What renders where
 
-The site and the README assets are one drawing, but they letter differently and
-that is deliberate: an SVG embedded in a README letters with the **viewer's**
-system stack, and embedding a webfont would bloat every asset. So the shared
-identity travels through the **line grammar**, which survives every renderer,
-never through the typeface.
+The site and the README assets are one drawing, but they letter differently. An
+SVG in a README letters with the **viewer's** system stack, because an embedded
+webfont would bloat every asset. So the shared identity is the **line grammar**,
+which survives every renderer, and never the typeface.
 
 README assets are the model of the same drawing. The site shows a plan; an asset
 shows the built thing.
@@ -280,5 +261,5 @@ shows the built thing.
 
 ## Line weights
 
-On the site, three and no others: `0.5px` construction and extension lines, `1px` the object
+On the site, only three: `0.5px` construction and extension lines, `1px` object
 and dimension lines, `2px` a cut or an emphasis.

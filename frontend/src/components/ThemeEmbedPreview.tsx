@@ -159,7 +159,7 @@ export function ThemeEmbedPreview() {
           One snippet — two drawings
         </span>
         <span className={CAPTION}>
-          Illustrative specimens; not a repository's values
+          Illustration, no repository values
         </span>
       </figcaption>
 

@@ -145,11 +145,11 @@ fn snippet_block(api: &str, asset: &EmbedAsset, link: &str, heading: &str) -> St
     )
 }
 
-/// One asset as a "path — name: purpose" bullet, for the optional lists.
+/// One asset as a "path (name): purpose" bullet, for the optional lists.
 fn asset_bullets<'a>(api: &str, assets: impl Iterator<Item = &'a EmbedAsset>) -> String {
     bullet(
         assets
-            .map(|asset| format!("`{api}{}` — {}: {}", asset.path, asset.name, asset.purpose))
+            .map(|asset| format!("`{api}{}` ({}): {}", asset.path, asset.name, asset.purpose))
             .collect::<Vec<_>>(),
     )
 }
@@ -227,43 +227,38 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
             if generic { "project's" } else { slug }
         ),
         format!(
-            "gitdebt ({site}) turns public GitHub data into plain image URLs: \
-             star history, a metrics badge, and repository-health charts. No \
-             account, token, build step, or GitHub Action is involved — the URLs \
-             below are already live and already pointed at this project."
+            "gitdebt ({site}) turns public GitHub data into plain image URLs: star \
+             history, a metrics badge, and repository-health charts. The URLs below are \
+             live and point at this project."
         ),
     ];
 
     if generic {
         sections.push(format!(
-            "## Step 0 — resolve the repository\n\nRun `git remote get-url \
-             origin` and take the `owner/repo` slug from it. Replace every \
-             `{PLACEHOLDER_SLUG}` below with that slug, lowercased. If the \
-             remote is not a public GitHub repository, stop and say so: gitdebt \
-             only serves public repositories."
+            "## Step 0: resolve the repository\n\nRun `git remote get-url origin` and \
+             take the `owner/repo` slug from it. Replace every `{PLACEHOLDER_SLUG}` \
+             below with that slug, lowercased. If the remote is not a public GitHub \
+             repository, stop and say so: gitdebt only serves public repositories."
         ));
     }
 
     if evidence.is_empty() {
         sections.push(format!(
-            "## Numbers\n\nDo not write statistics into the README by hand — \
-             they go stale. The images below are regenerated from live data. If \
-             you need a figure for prose, read it from \
-             {api}/api/repos/{slug}/health.json."
+            "## Numbers\n\nDo not write statistics into the README by hand, because they \
+             go stale. The images below update from live data. If you need a figure for \
+             prose, read it from {api}/api/repos/{slug}/health.json."
         ));
     } else {
         sections.push(format!(
-            "## What gitdebt has measured\n\n{}\n\nUse these numbers if you \
-             write prose around the images. Do not invent others. Every figure \
-             is re-checkable at {api}/api/repos/{slug}/health.json and \
-             {api}/api/repos/{slug}/stars.json.",
+            "## What gitdebt has measured\n\n{}\n\nIf you write prose around the images, \
+             use only these numbers. Check them at {api}/api/repos/{slug}/health.json \
+             and {api}/api/repos/{slug}/stars.json.",
             bullet(&evidence)
         ));
     }
 
     sections.push(
-        "## What to add\n\nPaste these snippets as-is. They are complete, and \
-         they already carry light and dark variants plus alt text."
+        "## What to add\n\nPaste these snippets as they are. They have light and dark variants and alt text."
             .to_string(),
     );
 
@@ -272,18 +267,17 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
             api,
             badge,
             &link,
-            &format!("### 1. Metrics badge — {}", badge.placement),
+            &format!("### 1. Metrics badge: {}", badge.placement),
         ));
     }
     if let Some(chart) = asset("chart") {
         sections.push(format!(
-            "{}\n\nGive it a `## Star history` heading of its own if the README \
-             does not already have one.",
+            "{}\n\nGive it a `## Star history` heading if the README has none.",
             snippet_block(
                 api,
                 chart,
                 &link,
-                &format!("### 2. Star history — {}", chart.placement)
+                &format!("### 2. Star history: {}", chart.placement)
             )
         ));
     }
@@ -292,16 +286,15 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
             api,
             card,
             &link,
-            &format!("### 3. Repository card (optional) — {}", card.placement),
+            &format!("### 3. Repository card (optional): {}", card.placement),
         ));
     }
 
     sections.push(format!(
         "### 4. Repository-health charts (optional)\n\nEach of these is the same \
-         `<picture>` shape as above, with a different path. Add at most two, and \
-         only where a reader would want them — typically a Project health or \
-         Contributing section. More than that reads as clutter and slows the \
-         page down.\n\n{}",
+         `<picture>` shape as above, with a different path. Add at most two, in a \
+         Project health or Contributing section. More of them clutter the page and slow \
+         it down.\n\n{}",
         asset_bullets(
             api,
             assets
@@ -312,21 +305,21 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
 
     sections.push(format!(
         "### 5. Earned signal badge (optional)\n\nFetch \
-         `{api}/api/repos/{slug}/earned-badges.json` first. It returns one entry \
-         per signal with an `earned` boolean. Publish only the signals where \
-         `earned` is `true` — a signal the repository does not hold renders the \
-         metrics badge, which would repeat the badge row.\n\nBadge URL shape: \
-         `{api}/api/repos/{slug}/badge.svg?signal=SIGNAL&theme=dark`, where \
-         `SIGNAL` is `active`, `community`, `momentum`, or `contributor-ready`."
+         `{api}/api/repos/{slug}/earned-badges.json` first. It returns one entry per \
+         signal with an `earned` boolean. Publish only the signals where `earned` is \
+         `true`. Any other signal shows the metrics badge, which repeats the badge \
+         row.\n\nBadge URL shape: \
+         `{api}/api/repos/{slug}/badge.svg?signal=SIGNAL&theme=dark`, where `SIGNAL` is \
+         `active`, `community`, `momentum`, or `contributor-ready`."
     ));
 
     sections.push(format!("## Rules\n\n{}", bullet(EMBED_RULES)));
 
     sections.push(format!(
-        "## If the project already shows a star-history chart\n\nReplace it in \
-         place. Keep the surrounding heading and prose; swap only the image and \
-         the link it wraps. Do not stack a second chart underneath. Search the \
-         repository for these markers:\n\n{}",
+        "## If the project already shows a star-history chart\n\nReplace it in place. \
+         Keep the heading and prose around it, and swap only the image and its link. Do \
+         not stack a second chart underneath. Search the repository for these \
+         markers:\n\n{}",
         bullet(
             EXISTING_STAR_HISTORY_MARKERS
                 .iter()
@@ -336,9 +329,7 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
     ));
 
     sections.push(format!(
-        "## Where else to look\n\n{}\n\nOnly touch a file where the addition \
-         genuinely belongs. An unrelated docs page does not need a commit \
-         calendar.",
+        "## Where else to look\n\n{}\n\nChange a file only where the addition belongs.",
         bullet(CANDIDATE_FILES)
     ));
 
@@ -347,7 +338,7 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
         bullet(
             QUERY_REFERENCE
                 .iter()
-                .map(|entry| format!("`{}` ({}) — {}", entry.param, entry.applies, entry.effect))
+                .map(|entry| format!("`{}` ({}): {}", entry.param, entry.applies, entry.effect))
                 .collect::<Vec<_>>()
         )
     ));
@@ -359,8 +350,7 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
                 .to_string(),
             "Confirm every image is wrapped in the link with `?ref=readme` and carries alt text."
                 .to_string(),
-            "Confirm you changed nothing else: no reformatting, no reflowed prose, no reordered \
-             badges beyond the one you inserted."
+            "Confirm you changed nothing else: no reformatting, no reflowed prose, no reordered badges."
                 .to_string(),
             format!("Report what you added and where, and link the full report: {report}"),
         ])
@@ -385,20 +375,18 @@ pub fn profile_agent_prompt(
     let mut sections = vec![
         format!("# Add gitdebt profile analytics to {login}'s profile README"),
         format!(
-            "gitdebt ({site}) renders aggregate public-repository statistics for \
-             an account as plain image URLs. No account, token, or GitHub Action \
-             is involved. A profile README lives in a repository named after the \
-             account itself — `{login}/{login}` for a user; for an organization, \
-             a repository named `.github` with the file at `profile/README.md`. \
-             Create it if it does not exist."
+            "gitdebt ({site}) renders aggregate public-repository statistics for an \
+             account as plain image URLs. A profile README is in a repository named \
+             after the account: `{login}/{login}` for a user. For an organization, it is \
+             `profile/README.md` in a repository named `.github`. Create it if it does \
+             not exist."
         ),
     ];
 
     if let Some(total) = total_stars {
         sections.push(format!(
             "## What gitdebt has measured\n\n- {} stars across {login}'s public \
-             repositories{}.\n\nRe-checkable at \
-             {api}/api/users/{login}/stats.json.",
+             repositories{}.\n\nCheck it at {api}/api/users/{login}/stats.json.",
             thousands(total),
             match repos.filter(|count| *count > 0) {
                 Some(count) => format!(" ({} repositories counted)", thousands(count)),
@@ -408,14 +396,14 @@ pub fn profile_agent_prompt(
     }
 
     sections.push(
-        "## What to add\n\nPaste these as-is; both carry light and dark variants.".to_string(),
+        "## What to add\n\nPaste these as they are. Both have light and dark variants.".to_string(),
     );
     if let Some(card) = asset("card") {
         sections.push(snippet_block(
             api,
             card,
             &link,
-            &format!("### 1. Maintainer card — {}", card.placement),
+            &format!("### 1. Maintainer card: {}", card.placement),
         ));
     }
     if let Some(chart) = asset("chart") {
@@ -423,7 +411,7 @@ pub fn profile_agent_prompt(
             api,
             chart,
             &link,
-            &format!("### 2. Aggregate star history — {}", chart.placement),
+            &format!("### 2. Aggregate star history: {}", chart.placement),
         ));
     }
     sections.push(format!(
@@ -609,8 +597,8 @@ mod tests {
     fn the_profile_prompt_locates_an_organization_readme_correctly() {
         let prompt = profile_agent_prompt("owner", SITE, API, None, None);
         assert!(prompt.contains(
-            "`owner/owner` for a user; for an organization, a repository named \
-             `.github` with the file at `profile/README.md`"
+            "`owner/owner` for a user. For an organization, it is \
+             `profile/README.md` in a repository named `.github`"
         ));
         assert!(!prompt.contains(".github/profile/README.md"));
     }

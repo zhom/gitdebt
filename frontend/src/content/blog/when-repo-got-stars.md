@@ -3,9 +3,9 @@ description: How do you see when a repo got its stars? Read starred_at from the 
 faq:
   - answer: "Request the repository's stargazers from the REST API with the header Accept: application/vnd.github.star+json, and each entry carries a starred_at timestamp. Page through the results on large repositories. Without a token or list access, open gitdebt.com/owner/repo for exact daily star counts, net of unstars."
     question: How do I see when a repo got its stars?
-  - answer: "Gitdebt does not show who starred a repo or whether the stars are fake, because it stores only star dates and day counts, never stargazer profiles. A chart can't say who starred or why. It doesn't flag stars as fake, real or suspicious, and it doesn't score accounts."
+  - answer: "No. gitdebt stores only star dates and day counts, never stargazer profiles. It doesn't flag stars as fake, real or suspicious, and it doesn't score accounts."
     question: Does gitdebt show who starred a repo or whether the stars are fake?
-  - answer: Open gitdebt.com/owner/repo to see exact daily star counts, net of unstars, when you have no token or list access. The chart is built from star dates and day counts only, since gitdebt stores no stargazer profiles, so it shows when stars arrived and nothing about who starred.
+  - answer: Open gitdebt.com/owner/repo to see exact daily star counts, net of unstars, when you have no token or list access. The chart shows when stars arrived and nothing about who starred.
     question: How do I see daily star counts for a repo without a token?
 publishDate: "2026-12-02"
 tags:
@@ -20,19 +20,17 @@ updatedDate: "2026-12-16"
 
 How to see when a repo got its stars depends on your access. With API access, call the [REST stargazers endpoint](https://docs.github.com/en/rest/activity/starring) using the `application/vnd.github.star+json` media type and read `starred_at` on each entry.
 
-According to [WarmStars' guide to stargazers](https://warmstars.com/guides/see-who-starred-your-github-repo), the star count and the stargazers page show a total and a list of usernames, with no star dates. A maintainer who sees a jump, or an analyst reading someone else's repository, still can't say which week earned it.
-
-This guide shows how to see when a repo got its stars on a repo you own, how to read daily counts on one you don't, and how to check a spike against its releases and commits.
+According to [WarmStars' guide to stargazers](https://warmstars.com/guides/see-who-starred-your-github-repo), the star count and the stargazers page show a total and a list of usernames, with no star dates. A maintainer who sees a jump, or an analyst reading someone else's repository, still can't say which week the stars arrived.
 
 > **Key Takeaways**
 > - A dated list holds only stars that still exist, so its total can differ from a chart's.
 > - A star jump that lines up with a release or commit burst is consistent with a cause but doesn't prove one.
-> - Stars and commits are independent readings: compare them, and never blend them into one score.
+> - Stars and commits are independent readings, so compare them side by side.
 > - A tracker that only takes snapshots can't backfill dates from before it started tracking.
 
 ## How do you see when a repo got its stars with the GitHub API?
 
-You see when each star happened through the GitHub API by requesting the stargazer list with a custom media type, and that only works if you can read the list.
+Request the stargazer list with a custom media type. This works only if you can read the list.
 
 ![Illustration for How do you see when a repo got its stars with the GitHub API?](https://api.birchseek.com/m/NJltdorlkql1MnhgXjtJpl6PU6O8rC_R.webp)
 
@@ -50,7 +48,7 @@ gh api -H 'Accept: application/vnd.github.star+json' --paginate repos/OWNER/REPO
 
 3. Page through the results. The docs cap `per_page` at 100, so a repository with many stars needs many requests. The `--paginate` flag follows the pages for you, and each request counts against your limit.
 
- If the run stops partway, the data you have is incomplete. Don't read a partial list as a full history.
+ If the run stops partway, the data you have is incomplete.
 
 4. Use GraphQL if you prefer it.
 
@@ -70,7 +68,7 @@ Both routes return only stars that exist today, so an unstarred entry is gone fr
 
 ## How do you see when a repo got its stars without a token?
 
-Without a token, you see when a repo got its stars by opening `gitdebt.com/owner/repo` and reading its star history chart, which needs no sign-in. That route matters because [upvote.club](https://upvote.club/github-star-history) says "GitHub returns the dated stargazer list only to people with access to the repo, so the full graph needs your token."
+Open `gitdebt.com/owner/repo` and read its star history chart, which needs no sign-in. The API route needs a token: [upvote.club](https://upvote.club/github-star-history) says "GitHub returns the dated stargazer list only to people with access to the repo, so the full graph needs your token."
 
 1. Open the report. Try `gitdebt.com/vitejs/vite` and read the three labels on each chart: its source, coverage date and state. A series labeled historical data is older and is re-read from GitHub's star history as gitdebt reaches it, so check the state before you trust the latest days.
 
@@ -78,32 +76,30 @@ Without a token, you see when a repo got its stars by opening `gitdebt.com/owner
 
 2. Set a date window. The from and to dates are inclusive, so both end days are counted. Keep the window to the days around the jump you want to check.
 
-3. Switch to days since first star. On the [compare page](https://gitdebt.com/compare), add `facebook/react` and `vitejs/vite`, then change the axis.
+3. Switch to days since first star. On the [compare page](https://gitdebt.com/compare), add `facebook/react` and `vitejs/vite`, then change the axis and compare their first 90 days.
 
 4. Switch to log scale when one repository is far larger than the other, so early growth on the smaller one stays visible.
 5. Export CSV or JSON to keep the daily counts.
 
-The API list and the chart answer different questions about how to see when a repo got its stars. The list gives a timestamp for each star that still exists. The chart gives daily counts net of unstars.
-
-[Open a report for any public repository](https://gitdebt.com/report) and read its first 90 days.
+The API list gives a timestamp for each star that still exists. The chart gives daily counts net of unstars.
 
 ## How do you tell what caused a jump in stars?
 
-You tell what caused a jump in stars by checking it against two records that don't come from stars: the repository's release dates and its commit activity.
+Check the jump against two records that don't come from stars: the repository's release dates and its commit activity.
 
 1. Set a window around the jump. Open the report at `gitdebt.com/owner/repo`, find the steepest rise in the star history, and set the from and to dates a few days either side. A window that is too tight can miss a release that shipped the week before.
 
 2. Compare the window with releases. Open the repository's Releases page on GitHub and note every release dated inside the window or just ahead of it.
 
-3. Check what maintainers did. Read the commit trend and the commit heatmap on the same report for the same dates. A commit burst or a quiet stretch is the maintainer-side record.
+3. Check what maintainers did. Read the commit trend and the commit heatmap on the same report for the same dates.
 
-4. Record the result as directional. Write down what lines up with the jump, and keep the star reading and the commit reading separate.
+4. Record the result as directional. Write down what lines up with the jump.
 
 On `vercel/next.js`, for example, set a window on its report around any visible rise in the star history. Then open its Releases page and its commit heatmap for those same dates. Note whether a release, a commit burst, both or neither falls inside the window.
 
 To find a jump worth checking, the [gitdebt leaderboard](https://gitdebt.com/leaderboard) ranks repositories by stars gained over recent 1, 7 and 30-day windows.
 
-Whatever the cause, the chart remains a count. [WarmStars' star history guide](https://warmstars.com/guides/github-star-history) puts it plainly: "The curve shows how many. It never shows who."
+[WarmStars' star history guide](https://warmstars.com/guides/github-star-history) says: "The curve shows how many. It never shows who."
 
 ## Frequently asked questions
 
@@ -113,13 +109,13 @@ Request the repository's stargazers from the [REST starring API](https://docs.gi
 
 ### Does gitdebt show who starred a repo or whether the stars are fake?
 
-It shows daily counts, not the names of who starred. It doesn't flag stars as fake, real or suspicious, and it doesn't score accounts.
+No. It shows daily counts without names. It doesn't flag stars as fake, real or suspicious, and it doesn't score accounts.
 
 ## Open a report to see when a repo got its stars
 
 Open [gitdebt](https://gitdebt.com/), enter `owner/repo` for any public repository, and find the steepest rise in its star history. Set a date window on that rise, then check the window against the release dates and the commit heatmap.
 
-When a chart is worth keeping, copy the light and dark snippet from the README badges page. It's a plain image URL, so it renders in a README without JavaScript.
+To keep a chart, copy the light and dark snippet from the README badges page. It's a plain image URL, so it renders in a README without JavaScript.
 
 ## Sources
 

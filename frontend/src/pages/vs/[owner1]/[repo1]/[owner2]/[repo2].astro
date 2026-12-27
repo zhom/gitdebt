@@ -154,15 +154,15 @@ if (left.data && right.data) {
   // so "how much is missing" is wrong exactly where it looks precise.
   const readAs = (slug: string, snapshot: HistorySnapshot) => {
     const freshness = historyFreshness(snapshot);
-    return `${slug} — ${sourceLabel(freshness)} · ${coverageLabel(freshness)} · ${stateLabel(freshness)}`;
+    return `${slug}: ${sourceLabel(freshness)} · ${coverageLabel(freshness)} · ${stateLabel(freshness)}`;
   };
   faqs.push({
     q: "Do both star histories cover the same period?",
-    a: `Not necessarily, and each chart names its own. ${readAs(slug1, left.data)}. ${readAs(slug2, right.data)}. A series read from GitHub's star history runs to its latest read. One read before that existed can stop on the date GitHub closed its stargazer list in July 2026, or come from public archive events, until gitdebt reads it again.`,
+    a: `Not always. ${readAs(slug1, left.data)}. ${readAs(slug2, right.data)}. A series read from GitHub's star history runs to its latest read. One read before that existed can stop on the date GitHub closed its stargazer list in July 2026, or come from historical star data, until gitdebt reads it again.`,
   });
   faqs.push({
     q: "How is this comparison computed?",
-    a: "Star totals come from public repository metadata. The two curves are each repository's stored star series drawn on shared axes, from whichever source is named above. Repository-health figures are computed independently from each project's commit history.",
+    a: "Star totals come from public repository metadata. The two curves are each repository's stored star series, drawn on shared axes. Repository-health figures come from each project's commit history.",
   });
 }
 
@@ -252,13 +252,12 @@ if (faqs.length > 0) {
   {readingRows.length > 0 && (
     <section class="border-b border-rule bg-table">
       <div class="mx-auto max-w-6xl px-6 py-16">
-        <h2 class={HEADING}>One axis, two sources</h2>
+        <h2 class={HEADING}>How each series was read</h2>
         <p class:list={["mt-3", BODY, MEASURE]}>
-          The overlay puts both repositories on one axis. It does not always
-          put them on one source: a series not yet read again from GitHub's
-          star history can stop on the date GitHub closed its stargazer list,
-          or be rebuilt from public archive events. Each column below states
-          its own reading.
+          Both repositories share one axis, but their series can have
+          different sources. A series not yet read again from GitHub's star
+          history can stop on the date GitHub closed its stargazer list, or be
+          rebuilt from historical star data.
         </p>
 
         <div class="mt-8 overflow-x-auto border border-rule-strong bg-paper">
@@ -301,10 +300,10 @@ if (faqs.length > 0) {
         </div>
 
         <p class:list={["mt-4", CAPTION, MEASURE]}>
-          No row states how much of a history is missing. An archive series
-          records star actions and not unstars, so it can exceed a repository's
-          own star total, and a figure for the difference would be wrong exactly
-          where it looks most precise.
+          No row states how much of a history is missing. Historical star data
+          records star actions and not unstars, so a series can exceed a
+          repository's own star total, and a figure for the difference would
+          be wrong.
         </p>
       </div>
     </section>

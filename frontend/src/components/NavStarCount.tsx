@@ -51,7 +51,7 @@ const format = (value: number) =>
 
 /** "1 star", not "1 stars" — the badge shows a real count, including one. */
 const starLabel = (value: number) =>
-  `gitdebt on GitHub — ${format(value)} star${Math.round(value) === 1 ? "" : "s"}`;
+  `gitdebt on GitHub: ${format(value)} star${Math.round(value) === 1 ? "" : "s"}`;
 
 /**
  * `cubic-bezier(0.16, 1, 0.3, 1)` evaluated directly — the same landing curve

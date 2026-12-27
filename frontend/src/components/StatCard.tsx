@@ -172,8 +172,8 @@ export function StatCard({
             <div className="registered w-full max-w-sm px-5 py-8 text-center">
               <p className={CAPTION}>
                 {phase === "gathering"
-                  ? "Reading the repository's history. This drawing appears as soon as it is rendered."
-                  : "Analysis is still running. This drawing appears when it finishes."}
+                  ? "Reading the repository's history. This chart appears when it is ready."
+                  : "Analysis is still running. This chart appears when it finishes."}
               </p>
             </div>
           </div>

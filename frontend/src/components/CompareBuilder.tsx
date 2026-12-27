@@ -331,8 +331,8 @@ function BuilderComparisonResults({
           </p>
           <p className={cn(BODY, MEASURE)}>
             {settled
-              ? "Two complete star series are needed to draw the overlay. The metadata and the health readings below are unaffected."
-              : "Reading the completed star series for every repository. The overlay is drawn here as soon as they land."}
+              ? "The overlay needs two complete star series. The data and health readings below do not depend on it."
+              : "Reading the star series of every repository. The overlay appears here when they arrive."}
           </p>
           {!settled && (
             <p className={CAPTION}>

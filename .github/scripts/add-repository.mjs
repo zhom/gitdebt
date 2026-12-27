@@ -51,7 +51,7 @@ export function replyFor(slug) {
     .map((id) => bestEmbed(API, assets.find((asset) => asset.id === id), link))
     .join("\n\n");
   return `${MARKER}
-Here is \`${slug}\`, live. A first read can take a few minutes. Until then the images say so, and then they fill in on their own.
+These are the live images of \`${slug}\`. A first read can take a few minutes. The images say so until then, and fill in on their own.
 
 ${block}
 
@@ -61,7 +61,7 @@ To put this in your README, copy the block, open [your README](https://github.co
 ${block}
 \`\`\`\`
 
-[More images](${SITE}/badges?repo=${slug}&ref=readme). We also review this issue for the [community list](https://github.com/zhom/gitdebt/blob/main/COMMUNITY.md).`;
+[More images](${SITE}/badges?repo=${slug}&ref=readme). We review this issue for the [community list](https://github.com/zhom/gitdebt/blob/main/COMMUNITY.md).`;
 }
 
 /** The list with `slug` in it, in alphabetical order, or null if it is there. */

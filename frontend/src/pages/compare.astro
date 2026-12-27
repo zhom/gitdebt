@@ -51,7 +51,7 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, 
 const canonicalPath = "/compare";
 const title = "Compare GitHub star history · gitdebt";
 const description =
-  "Compare up to eight GitHub repositories by star history, codebase scale, maintenance cadence, ownership concentration, and change pressure.";
+  "Compare up to eight GitHub repositories by star history, codebase size, maintenance cadence, ownership and fix-labelled changes.";
 const ogImage = `${apiBase}/api/og.png`;
 
 type LeaderboardResponse = {
@@ -177,13 +177,13 @@ const suggestionRepos = Array.from(
   <section class="registered border-b border-rule bg-paper">
     <div class="mx-auto w-full min-w-0 max-w-6xl px-6 pt-14 pb-14">
       <h1 class={TITLE}>
-        Eight star histories, one set of axes
+        Compare GitHub star history
       </h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>
-        Plot by calendar date or by days since each repository's first star,
-        then read languages, codebase scale, maintenance cadence, ownership
-        resilience and debt signals. Build any combination, or open a curated
-        field.
+        Plot up to eight repositories by calendar date or by days since each
+        first star. Then compare languages, codebase size, maintenance
+        cadence, ownership and debt markers. Enter any repositories, or open a
+        category.
       </p>
 
       {showDemo && (
@@ -192,7 +192,7 @@ const suggestionRepos = Array.from(
             client:load
             apiBase={apiBase}
             path={demoPath}
-            caption={`Example — ${demoLabel} star history`}
+            caption={`Example: ${demoLabel} star history`}
             embedLink={demoLink}
             label={demoLabel}
             series={demoEntries.map((entry) => ({
@@ -217,8 +217,7 @@ const suggestionRepos = Array.from(
             ))}
           </ul>
           <p class:list={["mt-4", CAPTION, MEASURE]}>
-            A worked example from cached star history. Enter repositories below
-            to replace it.
+            This is an example. Enter repositories below to replace it.
           </p>
         </div>
       )}
@@ -275,13 +274,13 @@ const suggestionRepos = Array.from(
   <section id="categories" class="scroll-mt-24 bg-table">
     <div class="mx-auto w-full min-w-0 max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
-        <h2 class={HEADING}>Curated categories of comparable tools</h2>
+        <h2 class={HEADING}>Categories of comparable tools</h2>
         <p class={CAPTION}>{renderedCategories.length} categories</p>
       </div>
       <p class:list={["mt-4", BODY, MEASURE]}>
-        Each page carries an editorial introduction, a shared star-history
-        chart, recent growth, the current ranking, and direct access to the
-        maintenance signals behind every repository.
+        Each page has an introduction, a shared star-history chart, recent
+        growth, the current ranking, and links to each repository's health
+        charts.
       </p>
 
       <div class="mt-10 grid gap-x-12 gap-y-12 lg:grid-cols-3">

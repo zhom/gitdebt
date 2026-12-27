@@ -104,10 +104,10 @@ const TILE_PX = 128;
  * reader on a dark theme. It carries `ground=1` so it reads on either page.
  */
 export const MOTION_RULE =
-  "Published snippets move, and they stay polite. " +
-  "`animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. " +
-  "The bare URL is always the finished, static image, so remove `animate=1` for a still README. " +
-  "The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.";
+  "Published snippets move. " +
+  "`animate=1` plays in a GitHub README, while the image is on screen. Readers who ask for reduced motion get the still source at the top of the `<picture>`. " +
+  "The bare URL is the finished, static image, so remove `animate=1` for a still README. " +
+  "Use the `.gif` variant where an SVG shows as one static frame: npm, PyPI, and Docker Hub.";
 
 /** Repository-health charts share a route shape, a caveat, and a placement. */
 const HEALTH_CHARTS: {
@@ -119,7 +119,7 @@ const HEALTH_CHARTS: {
   {
     id: "heatmap",
     name: "Commit skyline",
-    purpose: "The last 52 weeks as a city: one column for each day, the busiest in red.",
+    purpose: "The last 52 weeks, one column for each day, the busiest in red.",
     alt: "commit skyline",
   },
   {
@@ -131,13 +131,13 @@ const HEALTH_CHARTS: {
   {
     id: "contributors",
     name: "Contributors",
-    purpose: "Everyone who landed a commit, on one wall, the most active first.",
+    purpose: "Everyone who made a commit, the most active first.",
     alt: "contributors",
   },
   {
     id: "bus-factor",
     name: "Top contributors",
-    purpose: "The people who write the most commits, each standing on their own column.",
+    purpose: "The people who write the most commits, each on their own column.",
     alt: "top contributors",
   },
   {
@@ -177,7 +177,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
     {
       id: "badge-metrics",
       name: "Metrics badge",
-      purpose: "Stars and forks in one compact chip, served from gitdebt's cache.",
+      purpose: "Stars and forks in one chip, served from gitdebt's cache.",
       path: `${base}/badge.svg?metrics=stars,forks`,
       alt: `${slug} stars and forks`,
       themed: true,
@@ -190,14 +190,14 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       id: "badge-signal",
       name: "Earned signal badge",
       purpose:
-        "One evidence-backed claim — actively maintained, community powered, star momentum, or contributor readiness.",
+        "One claim that the repository's data supports: actively maintained, community powered, star momentum, or contributor ready.",
       path: `${base}/badge.svg?signal=active`,
       alt: `${slug} actively maintained`,
       themed: true,
       formats: ["svg", "png", "webp"],
       group: "headline",
       placement:
-        "the badge row, but only for signals the repository has actually earned",
+        "the badge row, only for signals the repository has earned",
     },
     {
       id: "badge-rank",
@@ -239,7 +239,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       id: "usage",
       name: "Stars versus downloads",
       purpose:
-        "Star growth against package-registry downloads, for projects that publish one.",
+        "Star growth against package-registry downloads, for projects that publish a package.",
       path: `${base}/usage.svg`,
       alt: `${slug} stars versus package downloads`,
       themed: true,
@@ -251,10 +251,10 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       id: "contributor-grid",
       name: "Clickable contributors",
       purpose:
-        "The top contributors as living tiles. Each one links to that person's GitHub " +
+        "The top contributors as tiles. Each tile links to that person's GitHub " +
         "profile, names them, and turns by itself to show their commits and their last twelve " +
-        "months. The last tile invites the reader to contribute. Every URL addresses a rank, so " +
-        "the row updates itself when the ranking changes. Add a line for each further rank.",
+        "months. The last tile invites the reader to contribute. Each URL " +
+        "addresses a rank, so the row changes with the ranking. Add a line for each further rank.",
       // Rank zero: the asset's own path is the first slot, so a preview or a
       // format swap resolves to a real image rather than a template.
       path: `${base}/contributors/0/tile.svg`,
@@ -263,7 +263,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       formats: ["svg", "png", "webp"],
       group: "headline",
       placement:
-        "a Contributors or Thanks section, where a reader is looking for the people rather than the numbers",
+        "a Contributors or Thanks section",
       grid: {
         route: `${base}/contributors`,
         slots: CREW_SLOTS,
@@ -275,7 +275,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       name: "Tabbed panel",
       purpose:
         "Stars, commits and people in one place. A click on a name opens that chart and closes " +
-        "the others, right in the README, with no script.",
+        "the others, with no script.",
       path: `${base}/chart.svg`,
       alt: `${slug} star history`,
       themed: true,
@@ -298,7 +298,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       formats: ["svg", "png", "webp", "gif"],
       group: "health",
       placement:
-        "a Project health or Contributing section, where a prospective contributor is already reading",
+        "a Project health or Contributing section",
     })),
     {
       id: "og",
@@ -310,7 +310,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
       formats: ["png", "webp"],
       group: "social",
       placement:
-        "a docs-site `og:image` meta tag — not the README, where it would be redundant",
+        "a docs-site `og:image` meta tag, not the README",
     },
   ];
 }
@@ -323,7 +323,7 @@ export function profileEmbedAssets(login: string): EmbedAsset[] {
       id: "card",
       name: "Maintainer card",
       purpose:
-        "Aggregate public-repository totals for the account in one compact panel.",
+        "Public-repository totals for the account in one panel.",
       path: `${base}/card.svg`,
       alt: `${login} maintainer statistics`,
       themed: true,
@@ -351,7 +351,7 @@ export function profileEmbedAssets(login: string): EmbedAsset[] {
       themed: true,
       formats: ["svg", "png", "webp", "gif"],
       group: "health",
-      placement: "a profile README, in place of a generic contribution-count widget",
+      placement: "a profile README, in place of a contribution-count widget",
     },
     {
       id: "languages",
@@ -367,7 +367,7 @@ export function profileEmbedAssets(login: string): EmbedAsset[] {
     {
       id: "commit-activity",
       name: "Commit activity",
-      purpose: "Every commit landed in the last 52 weeks, summed across owned repos.",
+      purpose: "Every commit of the last 52 weeks, summed across owned repositories.",
       path: `${base}/stats/commit-activity.svg`,
       alt: `${login} commit activity`,
       themed: true,
@@ -570,20 +570,18 @@ export function bestEmbedLanguage(asset: EmbedAsset): "html" | "markdown" {
 
 /** The rules that make a published embed correct rather than merely present. */
 export const EMBED_RULES: string[] = [
-  "No account, token, or API key is involved. Every URL is a plain public image.",
-  "Themes are baked into each asset because GitHub renders README images " +
-    "against the reader's OS preference, not the page. Publish both variants " +
-    "with an HTML `<picture>` element, or pick one explicitly with " +
-    "`theme=light` / `theme=dark`. There is no `theme=auto`.",
+  "You need no account, token, API key, build step, or GitHub Action. Every URL is a plain public image.",
+  "Each asset has its colors baked in, and there is no `theme=auto`. Publish " +
+    "both variants with an HTML `<picture>` element, which follows the " +
+    "reader's OS preference, or pick one with `theme=light` or `theme=dark`.",
   MOTION_RULE,
-  "Keep the surrounding link and its `?ref=readme` parameter. Attribution " +
-    "lives on the link; the image URL stays plain so CDNs can cache it.",
-  "Do not add cache-busting query parameters. Media is edge-cached for a few " +
-    "hours by design and refreshes on its own.",
-  "Alt text is not optional. Say what the image shows, not \"chart\".",
-  "A repository nobody has analyzed yet renders a placeholder frame and queues " +
-    "the work instead of failing. Load the page once, or wait a few minutes, " +
-    "and the real chart replaces it at the same URL.",
+  "Keep the link and its `?ref=readme` attribution. Never put `ref` in an " +
+    "image URL, so that CDNs can cache it.",
+  "Do not add cache-busting query parameters. Images are edge-cached for a " +
+    "few hours and refresh on their own.",
+  "Write alt text that says what the image shows, not \"chart\".",
+  "A repository nobody has analyzed yet shows a placeholder and queues the " +
+    "work. After a few minutes the real chart replaces it at the same URL.",
 ];
 
 /** Query parameters that change what an asset renders. */
@@ -601,7 +599,7 @@ export const QUERY_REFERENCE: {
     param: "animate=1",
     applies: "SVG charts, cards, and badges",
     effect:
-      "Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.",
+      "Plays the motion, in a GitHub README too. The bare URL is static. Use the `.gif` variant where an SVG shows as one static frame.",
   },
   {
     param: "ground=1",
@@ -621,7 +619,7 @@ export const QUERY_REFERENCE: {
   {
     param: "type=date|timeline",
     applies: "star-history charts",
-    effect: "Calendar dates, or days-since-first-star.",
+    effect: "Calendar dates, or days since the first star.",
   },
   {
     param: "log=1",
@@ -641,7 +639,7 @@ export const QUERY_REFERENCE: {
   {
     param: "signal=active|community|momentum|contributor-ready",
     applies: "/badge.svg",
-    effect: "Renders one evidence-backed claim instead of raw metrics, or the metrics badge while the claim does not hold.",
+    effect: "Shows one signal, or the metrics badge while the repository does not hold it.",
   },
   {
     param: "hide_border=1, hide_title=1, card_width=N",

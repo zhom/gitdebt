@@ -109,10 +109,9 @@ export function AgentReadmePrompt({ apiBase, siteOrigin, target }: Props) {
   return (
     <div>
       <p className={cn(BODY, MEASURE)}>
-        Paste it into Claude Code, Cursor, Codex, or any coding agent with your
-        checkout open. It carries the measured numbers, the exact snippets, and
-        the rules — including replacing an existing star-history widget in place
-        rather than stacking a second chart under it.
+        Paste it into Claude Code, Cursor, Codex, or any coding agent with
+        your checkout open. It has the measured numbers, the snippets, and the
+        rules, and it replaces an existing star-history widget in place.
       </p>
 
       <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -132,7 +131,7 @@ export function AgentReadmePrompt({ apiBase, siteOrigin, target }: Props) {
           aria-controls="agent-prompt-body"
           className="inline-flex min-h-11 items-center text-[0.875rem] text-ink-2 outline-none transition-colors duration-[--duration-ui] hover:text-signal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
         >
-          {open ? "Hide the prompt" : "Read the prompt first"}
+          {open ? "Hide the prompt" : "Read the prompt"}
         </button>
       </div>
 

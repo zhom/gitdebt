@@ -299,7 +299,7 @@ export function sourceDetail(freshness: HistoryFreshness): string {
       // flattening tail is as likely to be the source thinning as the
       // repository slowing. Saying only "attention signal" leaves the reader
       // to draw the wrong conclusion from the shape of the line.
-      return "Rebuilt from historical star data. Star actions are recorded and unstars are not, so this is an attention signal rather than a net star count — and it does not record every star, so a flatter stretch can be the source thinning rather than this repository slowing.";
+      return "Rebuilt from historical star data. Star actions are recorded and unstars are not, so this is an attention signal rather than a net star count. It also does not record every star, so a flatter stretch can be the source thinning rather than this repository slowing.";
     case "exact_frozen":
     case "restricted":
     case "spliced":

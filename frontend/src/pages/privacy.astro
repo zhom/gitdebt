@@ -36,15 +36,15 @@ const updated = "2026-12-12";
 const collected = [
   {
     term: "Repository views (browser extension)",
-    desc: "When you open a GitHub repo with the gitdebt extension installed, it sends us {owner, repo, observed star count}. We use this to keep a repo's data fresh and to find popular repos worth charting. The star count is an untrusted hint compared against our cache — it is never stored. The extension is anonymous: no account, cookie, or identifier is attached.",
+    desc: "When you open a GitHub repo with the gitdebt extension installed, it sends us {owner, repo, observed star count}. We use this to keep a repo's data fresh and to find popular repos to chart. The star count is an untrusted hint that we compare with our cache and never store. The extension is anonymous: it attaches no account, cookie, or identifier.",
   },
   {
     term: "Public repository data",
-    desc: "We fetch and cache public GitHub data — daily star counts from GitHub's star history, commit history, contributors, language lines, and similar metadata — to render star-history and repo-debt charts. GitHub's star history names no stargazer, and we never collect who starred a repository. We only ever read public data.",
+    desc: "We fetch and cache public GitHub data (daily star counts from GitHub's star history, commit history, contributors, language lines, and similar metadata) to render star-history and repo-debt charts. GitHub's star history names no stargazer, and we never collect who starred a repository.",
   },
   {
     term: "Optional GitHub sign-in",
-    desc: "If you choose to sign in, GitHub gives us your public profile identity and an OAuth token. We store the token encrypted at rest and use an HTTP-only signed session cookie to keep you signed in. Sign-in provides a one-click link to your profile-wide report and queues your own public repositories for analysis; public repository reports do not require it. gitdebt has no repository connection flow, and star history does not need one: it comes from GitHub's public star history, which every public repository has. Sign-in does not change what gitdebt reads. We never write to your repositories, and we never request account-management access.",
+    desc: "If you sign in, GitHub gives us your public profile identity and an OAuth token. We store the token encrypted at rest and use an HTTP-only signed session cookie to keep you signed in. Sign-in links to your profile report and queues your own public repositories for analysis. Public repository reports do not require it, and it does not change what gitdebt reads. We never write to your repositories, and we never request account-management access.",
   },
   {
     term: "Visit counts",
@@ -63,7 +63,7 @@ const principles = [
   },
   {
     term: "Public data only",
-    desc: "Every repo signal we compute comes from publicly available GitHub data, and every chart we publish is derived from a public repository. gitdebt has no repository connection flow, and a private repository never becomes a public page. We never request account-management permissions.",
+    desc: "Every repo signal we compute comes from publicly available GitHub data, and every chart we publish is derived from a public repository. gitdebt has no repository connection flow, and star history does not need one: every public repository has a public star history on GitHub. A private repository never becomes a public page.",
   },
   {
     term: "Minimal retention",
@@ -111,7 +111,7 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 
       <p class:list={["mt-6", BODY, MEASURE]}>
         gitdebt reads public GitHub data. An account is optional, the browser
-        extension is anonymous, and nothing here is sold to anyone.
+        extension is anonymous, and we sell no data.
       </p>
     </div>
   </section>

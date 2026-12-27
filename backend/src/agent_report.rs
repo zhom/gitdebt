@@ -6,11 +6,9 @@
 //! Postgres, with the first request queueing the work it needs and saying where
 //! to poll.
 //!
-//! Deliberately NOT a port of the frontend's `agent-markdown.ts`. That renderer
-//! plus its embed catalog is ~1100 lines of TypeScript, and cloning it here
-//! would be a permanent drift liability. This module carries the same content
-//! model — measured figures, paste-ready snippets, data surfaces — in a compact
-//! form, and points at `/badges.md` for the complete asset catalog.
+//! This is not a port of the frontend's `agent-markdown.ts`: a second copy of
+//! ~1100 lines would drift. It carries measured figures, paste-ready snippets and
+//! data surfaces, and points at `/badges.md` for the complete asset catalog.
 //!
 //! Pure and deterministic: every figure arrives in [`ReportView`], nothing here
 //! reads the clock or the database, so identical inputs render identical bytes.
@@ -170,7 +168,7 @@ fn canonical(view: &ReportView) -> String {
 
 fn header(view: &ReportView, title: &str) -> Vec<String> {
     vec![document_header(
-        &format!("{} — {title}", view.slug),
+        &format!("{}: {title}", view.slug),
         &canonical(view),
     )]
 }
@@ -178,9 +176,8 @@ fn header(view: &ReportView, title: &str) -> Vec<String> {
 fn not_public_sections(view: &ReportView) -> Vec<String> {
     let mut sections = header(view, "not a public GitHub repository");
     sections.push(format!(
-        "Status: not public. GitHub does not expose `{}` to gitdebt's \
-         credentials, so there is nothing to report. Private repositories are \
-         never analyzed or counted.",
+        "Status: not public. GitHub does not expose `{}` to gitdebt's credentials, so \
+         there is no report. Private repositories are never analyzed or counted.",
         view.slug
     ));
     sections.push(format!(
@@ -199,8 +196,7 @@ fn running_sections(view: &ReportView, running: &RunningReport) -> Vec<String> {
             QueueState::Working => "star history running",
             QueueState::NotRequested => "star history incomplete, nothing queued by this request",
             QueueState::Refused =>
-                "nothing queued by this request — the ingestion queues are at \
-                 capacity, so retry this URL in a few minutes",
+                "nothing queued by this request. The ingestion queues are at capacity, so retry this URL in a few minutes",
         }
     ));
 
@@ -214,7 +210,7 @@ fn running_sections(view: &ReportView, running: &RunningReport) -> Vec<String> {
                 // Not "queued": nothing is queued and nothing will be. A
                 // restricted park is a private repository, which gitdebt
                 // never publishes, so the wait never ends on its own.
-                (false, "restricted") => "not available — the repository is not public".to_string(),
+                (false, "restricted") => "not available: the repository is not public".to_string(),
                 (false, _) => "queued".to_string(),
             },
         ],
@@ -224,7 +220,7 @@ fn running_sections(view: &ReportView, running: &RunningReport) -> Vec<String> {
                 ReportHealthSection::Measured(_) => "analyzed, figures below".to_string(),
                 ReportHealthSection::Running => "not analyzed yet".to_string(),
                 ReportHealthSection::Unavailable => {
-                    "unavailable — repeated attempts failed".to_string()
+                    "unavailable: repeated attempts failed".to_string()
                 }
             },
         ],
@@ -245,10 +241,9 @@ fn running_sections(view: &ReportView, running: &RunningReport) -> Vec<String> {
     ));
 
     sections.push(format!(
-        "Poll {}/api/repos/{}/progress.json for the phase, percent complete, \
-         and `eta_seconds` where one can be measured — this report does not \
-         guess a completion time. Request this URL again once that snapshot \
-         reports `terminal: true`.",
+        "Poll {}/api/repos/{}/progress.json for the phase, percent complete, and \
+         `eta_seconds` when it can be measured. Request this URL again once that \
+         snapshot reports `terminal: true`.",
         view.api_origin, view.slug
     ));
 
@@ -269,14 +264,11 @@ fn ready_sections(view: &ReportView, ready: &ReadyReport) -> Vec<String> {
     sections.push(
         match ready.health {
             ReportHealthSection::Measured(_) => {
-                "Status: analyzed. Every figure below is measured — star history from \
-                 gitdebt's Postgres cache, repository health from the public Git \
-                 history. Private repositories are never analyzed or counted."
+                "Status: analyzed. The star history comes from gitdebt's Postgres cache and the repository health from the public Git history. Private repositories are never analyzed or counted."
             }
             _ => {
-                "Status: star history analyzed. Every figure below is measured from \
-                 gitdebt's Postgres cache. Private repositories are never analyzed \
-                 or counted."
+                "Status: star history analyzed. Every figure below comes from gitdebt's \
+                 Postgres cache. Private repositories are never analyzed or counted."
             }
         }
         .to_string(),
@@ -405,11 +397,10 @@ fn health_sections(view: &ReportView, section: &ReportHealthSection) -> Vec<Stri
     match section {
         ReportHealthSection::Measured(health) => measured_health_sections(health),
         ReportHealthSection::Running => vec![format!(
-            "## Repository health\n\nThe repository-health analysis has not \
-             finished, so no health figures are included — an absent figure is \
-             not a zero. The star figures above are final. Poll \
-             {}/api/repos/{}/progress.json for the analysis phase, then request \
-             this URL again.",
+            "## Repository health\n\nThe repository-health analysis has not finished, so \
+             no health figures are included. An absent figure is not a zero. The star \
+             figures above are final. Poll {}/api/repos/{}/progress.json for the \
+             analysis phase, then request this URL again.",
             view.api_origin, view.slug
         )],
         ReportHealthSection::Unavailable => vec![format!(
@@ -538,7 +529,7 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
             "{} ({})",
             thousands(health.total_commits.max(0)),
             if health.analysis_truncated {
-                "bounded analysis window — say so if you quote these figures"
+                "bounded analysis window: say so if you quote these figures"
             } else {
                 "full commit history"
             }
@@ -568,10 +559,9 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
 fn readme_sections(view: &ReportView, pending: bool) -> Vec<String> {
     let link = format!("{}/{}?ref=readme", view.site_origin, view.slug);
     let mut sections = vec![format!(
-        "## Put this in a README\n\nThree paste-ready snippets for `{}`. Every \
-         URL is a plain public image: no account, token, build step, or GitHub \
-         Action. Each snippet already carries light and dark variants, alt \
-         text, and the link back to the report.",
+        "## Put this in a README\n\nThree snippets for `{}`. Every URL is a plain public \
+         image: no account, token, build step, or GitHub Action. Each snippet has light \
+         and dark variants, alt text, and a link to the report.",
         view.slug
     )];
 
@@ -584,23 +574,20 @@ fn readme_sections(view: &ReportView, pending: bool) -> Vec<String> {
 
     if pending {
         sections.push(
-            "These URLs are already correct. Until the analysis lands they \
-             render a placeholder frame and queue the work rather than failing, \
-             and the real asset replaces it at the same URL."
+            "These URLs are final. Until the analysis finishes they show a placeholder and queue the work, and then the real image replaces it at the same URL."
                 .to_string(),
         );
     }
 
     sections.push(
-        "Snippets move, and readers who ask for reduced motion get a still \
-         image. Remove `animate=1` for a still README, or use the `.gif` variant \
-         for a surface that takes raster alone. Keep the surrounding link and \
-         its `?ref=readme` — attribution lives on the link, never in an image \
-         URL — and do not add cache-busting parameters."
+        "Snippets move, and readers who ask for reduced motion get a still image. Remove \
+         `animate=1` for a still README, or use the `.gif` variant where a site takes \
+         raster images only. Keep the link and its `?ref=readme`, never put `ref` in an \
+         image URL, and do not add cache-busting parameters."
             .to_string(),
     );
     sections.push(format!(
-        "The complete asset catalog, with every snippet, is at {}/badges.md.",
+        "Every other snippet is at {}/badges.md.",
         view.site_origin
     ));
     sections
@@ -641,11 +628,11 @@ mod tests {
 
     #[test]
     fn tombstoned_repository_renders_the_not_public_report() {
-        let expected = r##"# owner/repo — not a public GitHub repository
+        let expected = r##"# owner/repo: not a public GitHub repository
 
 Canonical HTML: https://gitdebt.com/owner/repo
 
-Status: not public. GitHub does not expose `owner/repo` to gitdebt's credentials, so there is nothing to report. Private repositories are never analyzed or counted.
+Status: not public. GitHub does not expose `owner/repo` to gitdebt's credentials, so there is no report. Private repositories are never analyzed or counted.
 
 Check the owner and name, or open https://github.com/owner/repo directly.
 "##;
@@ -662,7 +649,7 @@ Check the owner and name, or open https://github.com/owner/repo directly.
             queue_position: Some(12),
             queue_depth: 431,
         })));
-        let expected = r##"# owner/repo — GitHub star history and repository health
+        let expected = r##"# owner/repo: GitHub star history and repository health
 
 Canonical HTML: https://gitdebt.com/owner/repo
 
@@ -677,15 +664,15 @@ Status: star history running. No star figures are available yet, and an absent f
 | Place in the star-fetch line | 12 |
 | Star-fetch jobs outstanding | 431 |
 
-Poll https://api.gitdebt.com/api/repos/owner/repo/progress.json for the phase, percent complete, and `eta_seconds` where one can be measured — this report does not guess a completion time. Request this URL again once that snapshot reports `terminal: true`.
+Poll https://api.gitdebt.com/api/repos/owner/repo/progress.json for the phase, percent complete, and `eta_seconds` when it can be measured. Request this URL again once that snapshot reports `terminal: true`.
 
 ## Put this in a README
 
-Three paste-ready snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet already carries light and dark variants, alt text, and the link back to the report.
+Three snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet has light and dark variants, alt text, and a link to the report.
 
 ### Metrics badge
 
-Stars and forks in one compact chip, served from gitdebt's cache.
+Stars and forks in one chip, served from gitdebt's cache.
 
 Goes in the badge row directly under the project title, alongside CI and license badges.
 
@@ -700,9 +687,9 @@ Goes in the badge row directly under the project title, alongside CI and license
 
 ### Clickable contributors
 
-The top contributors as living tiles. Each one links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Every URL addresses a rank, so the row updates itself when the ranking changes. Add a line for each further rank.
+The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
 
-Goes in a Contributors or Thanks section, where a reader is looking for the people rather than the numbers.
+Goes in a Contributors or Thanks section.
 
 ```html
 <p>
@@ -718,7 +705,7 @@ Goes in a Contributors or Thanks section, where a reader is looking for the peop
 
 ### Tabbed panel
 
-Stars, commits and people in one place. A click on a name opens that chart and closes the others, right in the README, with no script.
+Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
 
 Goes in a Project activity section, in place of separate charts.
 
@@ -755,11 +742,11 @@ Goes in a Project activity section, in place of separate charts.
 </details>
 ```
 
-These URLs are already correct. Until the analysis lands they render a placeholder frame and queue the work rather than failing, and the real asset replaces it at the same URL.
+These URLs are final. Until the analysis finishes they show a placeholder and queue the work, and then the real image replaces it at the same URL.
 
-Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant for a surface that takes raster alone. Keep the surrounding link and its `?ref=readme` — attribution lives on the link, never in an image URL — and do not add cache-busting parameters.
+Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
 
-The complete asset catalog, with every snippet, is at https://gitdebt.com/badges.md.
+Every other snippet is at https://gitdebt.com/badges.md.
 
 ## Live data
 
@@ -860,11 +847,11 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
                 todo_outstanding: 340,
             })),
         }))));
-        let expected = r##"# owner/repo — GitHub star history and repository health
+        let expected = r##"# owner/repo: GitHub star history and repository health
 
 Canonical HTML: https://gitdebt.com/owner/repo
 
-Status: analyzed. Every figure below is measured — star history from gitdebt's Postgres cache, repository health from the public Git history. Private repositories are never analyzed or counted.
+Status: analyzed. The star history comes from gitdebt's Postgres cache and the repository health from the public Git history. Private repositories are never analyzed or counted.
 
 ## Star snapshot
 
@@ -906,11 +893,11 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 
 ## Put this in a README
 
-Three paste-ready snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet already carries light and dark variants, alt text, and the link back to the report.
+Three snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet has light and dark variants, alt text, and a link to the report.
 
 ### Metrics badge
 
-Stars and forks in one compact chip, served from gitdebt's cache.
+Stars and forks in one chip, served from gitdebt's cache.
 
 Goes in the badge row directly under the project title, alongside CI and license badges.
 
@@ -925,9 +912,9 @@ Goes in the badge row directly under the project title, alongside CI and license
 
 ### Clickable contributors
 
-The top contributors as living tiles. Each one links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Every URL addresses a rank, so the row updates itself when the ranking changes. Add a line for each further rank.
+The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
 
-Goes in a Contributors or Thanks section, where a reader is looking for the people rather than the numbers.
+Goes in a Contributors or Thanks section.
 
 ```html
 <p>
@@ -943,7 +930,7 @@ Goes in a Contributors or Thanks section, where a reader is looking for the peop
 
 ### Tabbed panel
 
-Stars, commits and people in one place. A click on a name opens that chart and closes the others, right in the README, with no script.
+Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
 
 Goes in a Project activity section, in place of separate charts.
 
@@ -980,9 +967,9 @@ Goes in a Project activity section, in place of separate charts.
 </details>
 ```
 
-Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant for a surface that takes raster alone. Keep the surrounding link and its `?ref=readme` — attribution lives on the link, never in an image URL — and do not add cache-busting parameters.
+Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
 
-The complete asset catalog, with every snippet, is at https://gitdebt.com/badges.md.
+Every other snippet is at https://gitdebt.com/badges.md.
 
 ## Live data
 
@@ -1083,8 +1070,7 @@ The complete asset catalog, with every snippet, is at https://gitdebt.com/badges
             queue_depth: 5_000,
         })));
         assert!(rendered.contains(
-            "Status: nothing queued by this request — the ingestion queues are at \
-             capacity, so retry this URL in a few minutes."
+            "Status: nothing queued by this request. The ingestion queues are at capacity, so retry this URL in a few minutes."
         ));
         assert!(!rendered.contains("Place in the star-fetch line"));
     }

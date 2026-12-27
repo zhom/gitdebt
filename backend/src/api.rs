@@ -92,7 +92,7 @@ pub struct ApiState {
     /// would repeat the ranked query. Rows carry the *remote* avatar URL —
     /// only the rank a request actually renders is fetched and inlined.
     pub(crate) contributor_roster_cache:
-        MokaCache<String, std::sync::Arc<Vec<crate::repo_charts::ContributorRow>>>,
+        MokaCache<String, std::sync::Arc<Vec<crate::crew::Member>>>,
     /// Built user aggregates (`aggregate::build` results), keyed by
     /// lowercased login. 5-min TTL like the analyze bodies. This is the
     /// single expensive step behind BOTH `/api/users/:login/analyze` and
@@ -3044,16 +3044,18 @@ async fn render_user_stat_svg(
         UserStatKind::CommitActivity => {
             let (from, to) = profile_heatmap_window();
             let days = load_user_commit_days(pool, &scope, from, to).await?;
-            crate::repo_charts::render_heatmap(
-                &label,
-                "Commits across tracked repos · last 52 weeks",
-                from,
-                to,
-                &days,
-                // A profile spans many repositories with different analysis
-                // windows, so there is no single day before which nothing was
-                // observed.
-                None,
+            crate::skyline::render(
+                &crate::skyline::Skyline {
+                    subject: &label,
+                    measure: "commits in the last 52 weeks",
+                    start: from,
+                    end: to,
+                    days: &days,
+                    // A profile spans many repositories with different
+                    // analysis windows, so there is no single day before which
+                    // nothing was observed.
+                    analyzed_from: None,
+                },
                 theme,
             )
         }
@@ -3070,7 +3072,7 @@ async fn render_user_stat_svg(
             // renders; the extra decades were never plotted.
             let (trend_start, trend_end) = profile_heatmap_window();
             let days = load_user_commit_days(pool, &scope, trend_start, trend_end).await?;
-            crate::repo_charts::render_commit_trend(&label, &days, theme)
+            crate::solids::commit_trend(&label, &days, theme)
         }
         UserStatKind::Languages => {
             let bars: Vec<crate::repo_charts::LanguageBar> = load_user_language_bars(pool, &scope)
@@ -3084,12 +3086,12 @@ async fn render_user_stat_svg(
                     lines_comment: row.comment,
                 })
                 .collect();
-            crate::repo_charts::render_languages(&label, &bars, theme)
+            crate::solids::languages(&label, &bars, theme)
         }
         UserStatKind::Contributions => {
             let totals = load_user_contribution_totals(pool, login).await?;
             let visionary_count = load_visionary_repos(pool, login).await?.len() as i64;
-            crate::repo_charts::render_contribution_profile(
+            crate::solids::contribution_profile(
                 &label,
                 &crate::repo_charts::ContributionProfile {
                     owned_repos: totals.owned_repos,
@@ -3173,6 +3175,9 @@ async fn user_stat_dispatcher(
 
     let format = match format {
         UserStatFormat::Svg => {
+            if q.ground == Some(1) {
+                svg = crate::brand::with_ground(svg, theme);
+            }
             return Ok(user_stat_svg_response(
                 &request_headers,
                 svg,
@@ -3230,6 +3235,8 @@ async fn user_stat_dispatcher(
 struct UserStatQuery {
     theme: Option<String>,
     animate: Option<u8>,
+    /// See [`crate::brand::with_ground`].
+    ground: Option<u8>,
     /// `context=app` — rendered inside gitdebt's own UI, where the embed
     /// attribution footer is redundant chrome. Same explicit opt-in as
     /// the per-repo stat charts; README embeds keep the footer.
@@ -3389,7 +3396,7 @@ async fn user_chart(
 ) -> Result<impl IntoResponse, ApiError> {
     let theme = theme_for(q.theme.as_deref());
     let card = ensure_user_chart_svg(&state, &login, theme, &q).await?;
-    Ok(card_svg_response(&request_headers, card))
+    Ok(card_svg_response(&request_headers, q.finish(card, theme)))
 }
 
 async fn user_chart_png(
@@ -3693,9 +3700,21 @@ struct ChartQuery {
     animate: Option<String>,
     motion: Option<String>,
     download: Option<String>,
+    /// `ground=1` paints the sheet's own background. See
+    /// [`crate::brand::with_ground`].
+    ground: Option<String>,
 }
 
 impl ChartQuery {
+    /// The SVG as this request asked for it. Applied after the render cache,
+    /// so one cached sheet serves both forms.
+    fn finish(&self, mut card: RenderedCard, theme: &crate::theme::Theme) -> RenderedCard {
+        if flag_on(self.ground.as_deref()) {
+            card.svg = crate::brand::with_ground(card.svg, theme);
+        }
+        card
+    }
+
     fn opts(&self) -> ChartOpts {
         ChartOpts {
             axis: TimeAxis::parse(self.type_.as_deref()),
@@ -3772,7 +3791,7 @@ async fn chart(
     }
     let theme = theme_for(q.theme.as_deref());
     let card = ensure_chart_svg(&state, &owner, &repo, theme, &q).await?;
-    Ok(card_svg_response(&request_headers, card))
+    Ok(card_svg_response(&request_headers, q.finish(card, theme)))
 }
 
 async fn chart_png(
@@ -4132,7 +4151,7 @@ async fn multi_chart(
 ) -> Result<impl IntoResponse, ApiError> {
     let theme = theme_for(q.theme.as_deref());
     let card = ensure_multi_svg(&state, theme, &q).await?;
-    Ok(card_svg_response(&request_headers, card))
+    Ok(card_svg_response(&request_headers, q.finish(card, theme)))
 }
 
 async fn multi_chart_png(
@@ -5195,7 +5214,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r24";
+pub(crate) const RENDER_REVISION: &str = "r25";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -9566,6 +9585,7 @@ mod tests {
         let embed = UserStatQuery {
             theme: None,
             animate: None,
+            ground: None,
             context: None,
         };
         assert!(!embed.in_app());
@@ -9580,6 +9600,7 @@ mod tests {
             UserStatQuery {
                 theme: None,
                 animate: None,
+                ground: None,
                 context: Some("app".into()),
             }
             .in_app()

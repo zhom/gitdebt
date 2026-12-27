@@ -64,11 +64,11 @@ pub fn footer_lockup(right_x: f32, baseline_y: f32, theme: &Theme) -> String {
     // The monospace wordmark occupies roughly 48 units at 11px. Leave a
     // deliberate 10-unit gutter so the robot never collides with the `g`,
     // even when a renderer substitutes a slightly wider system monospace.
-    let mark_x = right_x - 78.0;
+    let mark_x = right_x - 86.0;
     // Centre the glyph on the wordmark's x-height rather than its baseline.
     let mark_y = baseline_y - 4.0 - mark_height(MARK_W) / 2.0;
     format!(
-        "  <a href=\"https://gitdebt.com\" target=\"_blank\" rel=\"noopener\" aria-label=\"gitdebt\">\n{}    <text class=\"footer-link\" x=\"{right_x:.1}\" y=\"{baseline_y:.1}\" text-anchor=\"end\" fill=\"{muted}\" font-family=\"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace\" font-size=\"11\" font-weight=\"600\" letter-spacing=\"0.02em\">gitdebt</text>\n  </a>\n",
+        "  <a href=\"https://gitdebt.com\" target=\"_blank\" rel=\"noopener\" aria-label=\"gitdebt\">\n{}    <text class=\"footer-link\" x=\"{right_x:.1}\" y=\"{baseline_y:.1}\" text-anchor=\"end\" fill=\"{muted}\" font-family=\"ui-sans-serif, system-ui, sans-serif\" font-size=\"13\" font-weight=\"600\">gitdebt</text>\n  </a>\n",
         logo_mark(mark_x, mark_y, MARK_W, theme.muted),
         muted = theme.muted,
     )
@@ -89,6 +89,24 @@ pub fn with_site_link(mut svg: String) -> String {
     );
     if let Some(index) = svg.find('>') {
         svg.insert_str(index + 1, link);
+    }
+    svg
+}
+
+/// Paint the sheet's own ground behind everything.
+///
+/// An asset is transparent so that it sits on any README. One case needs its
+/// own paper: the single still image a snippet serves to readers who ask for
+/// reduced motion, which cannot know the theme of the page around it.
+pub fn with_ground(mut svg: String, theme: &Theme) -> String {
+    if let Some(index) = svg.find('>') {
+        svg.insert_str(
+            index + 1,
+            &format!(
+                "\n  <rect width=\"100%\" height=\"100%\" fill=\"{}\" />",
+                theme.bg
+            ),
+        );
     }
     svg
 }
@@ -385,7 +403,7 @@ mod tests {
         let (mismatch, ink) = mark_fidelity(
             &svg,
             MarkBox {
-                x: 844.0 - 78.0,
+                x: 844.0 - 86.0,
                 y: 188.0 - 4.0 - mark_height(20.0) / 2.0,
                 width: 20.0,
                 scale: 2.0,

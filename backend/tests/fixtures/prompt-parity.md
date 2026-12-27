@@ -62,8 +62,9 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark" />
-    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -75,8 +76,9 @@ Give it a `## Star history` heading of its own if the README does not already ha
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=dark" />
-    <img alt="OWNER/REPO repository statistics" src="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO repository statistics" src="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -85,10 +87,10 @@ Give it a `## Star history` heading of its own if the README does not already ha
 
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg` — Commit skyline: The last 52 weeks as a city: one column for each day, the busiest in red.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg` — Commits per month: Commits per month as solid columns, the busiest in red.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg` — Contributors: Everyone who landed a commit, on one wall, the most active first.
+- `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each standing on their own column.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
@@ -104,7 +106,7 @@ Badge URL shape: `https://api.gitdebt.com/api/repos/OWNER/REPO/badge.svg?signal=
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -135,7 +137,8 @@ Only touch a file where the addition genuinely belongs. An unrelated docs page d
 Query parameters, if the defaults do not fit:
 
 - `theme=light|dark` (every SVG and raster asset) — Bakes that palette into the output. Default is light.
-- `animate=1` (SVG charts, cards, and badges) — Opts into motion, which plays in a GitHub README. Off by default; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `animate=1` (SVG charts, cards, and badges) — Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `ground=1` (SVG charts) — Paints the sheet's own background, for a page whose theme is unknown.
 - `from=YYYY-MM-DD&to=YYYY-MM-DD` (star-history charts) — Inclusive date window. An invalid or inverted range is a 400.
 - `rebase=1` (star-history charts) — Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts) — Calendar dates, or days-since-first-star.
@@ -185,8 +188,9 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark" />
-    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark&animate=1" />
+    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -198,8 +202,9 @@ Give it a `## Star history` heading of its own if the README does not already ha
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark" />
-    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark&animate=1" />
+    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -208,10 +213,10 @@ Give it a `## Star history` heading of its own if the README does not already ha
 
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit skyline: The last 52 weeks as a city: one column for each day, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month as solid columns, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Everyone who landed a commit, on one wall, the most active first.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each standing on their own column.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
@@ -227,7 +232,7 @@ Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -258,7 +263,8 @@ Only touch a file where the addition genuinely belongs. An unrelated docs page d
 Query parameters, if the defaults do not fit:
 
 - `theme=light|dark` (every SVG and raster asset) — Bakes that palette into the output. Default is light.
-- `animate=1` (SVG charts, cards, and badges) — Opts into motion, which plays in a GitHub README. Off by default; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `animate=1` (SVG charts, cards, and badges) — Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `ground=1` (SVG charts) — Paints the sheet's own background, for a page whose theme is unknown.
 - `from=YYYY-MM-DD&to=YYYY-MM-DD` (star-history charts) — Inclusive date window. An invalid or inverted range is a 400.
 - `rebase=1` (star-history charts) — Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts) — Calendar dates, or days-since-first-star.
@@ -309,8 +315,9 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark" />
-    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark&animate=1" />
+    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -322,8 +329,9 @@ Give it a `## Star history` heading of its own if the README does not already ha
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark" />
-    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark&animate=1" />
+    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -332,10 +340,10 @@ Give it a `## Star history` heading of its own if the README does not already ha
 
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit skyline: The last 52 weeks as a city: one column for each day, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month as solid columns, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Everyone who landed a commit, on one wall, the most active first.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each standing on their own column.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
@@ -351,7 +359,7 @@ Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -382,7 +390,8 @@ Only touch a file where the addition genuinely belongs. An unrelated docs page d
 Query parameters, if the defaults do not fit:
 
 - `theme=light|dark` (every SVG and raster asset) — Bakes that palette into the output. Default is light.
-- `animate=1` (SVG charts, cards, and badges) — Opts into motion, which plays in a GitHub README. Off by default; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `animate=1` (SVG charts, cards, and badges) — Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `ground=1` (SVG charts) — Paints the sheet's own background, for a page whose theme is unknown.
 - `from=YYYY-MM-DD&to=YYYY-MM-DD` (star-history charts) — Inclusive date window. An invalid or inverted range is a 400.
 - `rebase=1` (star-history charts) — Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts) — Calendar dates, or days-since-first-star.
@@ -432,8 +441,9 @@ Paste these snippets as-is. They are complete, and they already carry light and 
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark" />
-    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark&animate=1" />
+    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -445,8 +455,9 @@ Give it a `## Star history` heading of its own if the README does not already ha
 ```html
 <a href="https://gitdebt.com/owner/repo?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark" />
-    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=dark&animate=1" />
+    <img alt="owner/repo repository statistics" src="https://api.gitdebt.com/api/repos/owner/repo/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -455,10 +466,10 @@ Give it a `## Star history` heading of its own if the README does not already ha
 
 Each of these is the same `<picture>` shape as above, with a different path. Add at most two, and only where a reader would want them — typically a Project health or Contributing section. More than that reads as clutter and slows the page down.
 
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit calendar: Daily commit density across the last 52 weeks.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month across the analyzed history, busiest month marked.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Who is actually landing commits, ranked, with avatars inlined.
-- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each with their share.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg` — Commit skyline: The last 52 weeks as a city: one column for each day, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/commit-trend.svg` — Commits per month: Commits per month as solid columns, the busiest in red.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/contributors.svg` — Contributors: Everyone who landed a commit, on one wall, the most active first.
+- `https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg` — Top contributors: The people who write the most commits, each standing on their own column.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/lines.svg` — Language activity: Lines of code by language across the analyzed history.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/top-files.svg` — File change frequency: The files the most commits touch, dependency manifests excluded.
 - `https://api.gitdebt.com/api/repos/owner/repo/stats/bug-magnets.svg` — Fix-labelled changes: Files most often touched by commits whose message reads like a fix.
@@ -474,7 +485,7 @@ Badge URL shape: `https://api.gitdebt.com/api/repos/owner/repo/badge.svg?signal=
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -505,7 +516,8 @@ Only touch a file where the addition genuinely belongs. An unrelated docs page d
 Query parameters, if the defaults do not fit:
 
 - `theme=light|dark` (every SVG and raster asset) — Bakes that palette into the output. Default is light.
-- `animate=1` (SVG charts, cards, and badges) — Opts into motion, which plays in a GitHub README. Off by default; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `animate=1` (SVG charts, cards, and badges) — Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.
+- `ground=1` (SVG charts) — Paints the sheet's own background, for a page whose theme is unknown.
 - `from=YYYY-MM-DD&to=YYYY-MM-DD` (star-history charts) — Inclusive date window. An invalid or inverted range is a 400.
 - `rebase=1` (star-history charts) — Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts) — Calendar dates, or days-since-first-star.
@@ -543,8 +555,9 @@ Paste these as-is; both carry light and dark variants.
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark" />
-    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark&animate=1" />
+    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -554,8 +567,9 @@ Paste these as-is; both carry light and dark variants.
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark" />
-    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark&animate=1" />
+    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -570,7 +584,7 @@ Paste these as-is; both carry light and dark variants.
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -597,8 +611,9 @@ Paste these as-is; both carry light and dark variants.
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark" />
-    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark&animate=1" />
+    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -608,8 +623,9 @@ Paste these as-is; both carry light and dark variants.
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark" />
-    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark&animate=1" />
+    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -624,7 +640,7 @@ Paste these as-is; both carry light and dark variants.
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".

@@ -41,9 +41,9 @@
 - [Leaderboards](https://gitdebt.com/leaderboard) of stars gained in a day, 7 days, 30 days and a year, and of total stars. Filter them by language and by repository age.
 - [Compare](https://gitdebt.com/compare) up to eight repositories on one chart, and replay their star race.
 - Growth facts for each repository: its GitHub rank by stars, its milestones, its best day, month and year, its longest run of starred days, and the Hacker News stories after which stars arrived.
-- Repository health from the git history: commit calendar, commits per month, contributors, language activity, file change frequency, fix-labelled changes and TODO/FIXME movement.
+- Repository health from the git history: commit skyline, commits per month, contributors, language activity, file change frequency, fix-labelled changes and TODO/FIXME movement.
 - Stars against package downloads from npm, crates.io, PyPI and Docker Hub.
-- README images: charts, cards and badges as SVG, PNG, WebP and GIF, each in light and dark.
+- README images: clickable contributors, a tabbed panel, charts, cards and badges, each in light and dark.
 - Profiles with the total stars and charts of a user or an organization.
 - A browser extension that shows star history on GitHub itself.
 - Export as CSV and JSON, and a Markdown copy of each page for AI agents.
@@ -53,34 +53,123 @@ Each statement about a repository is neutral or positive, so a maintainer can li
 <p align="center">
   <a href="https://gitdebt.com/facebook/react?ref=readme#stats">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=dark">
-      <img alt="facebook/react commit activity calendar for the last 52 weeks" src="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=light" width="100%">
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=light&ground=1">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=dark&animate=1">
+      <img alt="facebook/react commit skyline: one column for each day of the last 52 weeks" src="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=light&animate=1" width="100%">
     </picture>
   </a>
   <br>
-  <sub>The commit calendar of facebook/react, one of the health charts.</sub>
+  <sub>The commit skyline of facebook/react. Each column is one day, and the busiest day is red.</sub>
 </p>
 
 ## Put a chart in your README
 
-This is the card of this repository, served live:
+Replace `OWNER/REPO` in a block below and paste it. The images move, follow the reader's light or dark theme, and stay still for readers who ask for reduced motion.
 
-<p align="center">
-  <a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/card.svg?theme=dark">
-      <img alt="zhom/gitdebt repository statistics" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/card.svg?theme=light" width="400">
-    </picture>
-  </a>
+### Clickable contributors
+
+Each person is a link to their GitHub profile. The tiles turn to show commits and the last twelve months. The last tile opens the repository's contribution page. These are the tiles of facebook/react:
+
+<p>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 1" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/1" title="Contributor 2: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/1/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 2" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/2" title="Contributor 3: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/2/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 3" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/3" title="Contributor 4: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/3/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 4" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/4" title="Contributor 5: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/4/tile.svg?theme=dark&animate=1" /><img alt="facebook/react contributor 5" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/facebook/react/contributors/you" title="See where to start"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/you/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/contributors/you/tile.svg?theme=dark&animate=1" /><img alt="You?" src="https://api.gitdebt.com/api/repos/facebook/react/contributors/you/tile.svg?theme=light&animate=1" width="128" /></picture></a>
 </p>
+<a href="https://gitdebt.com/facebook/react?ref=readme">Contributors on gitdebt</a>
 
-Paste this in your README and replace `OWNER/REPO`. GitHub shows the light or dark image to match the reader's theme.
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 1" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1" title="Contributor 2: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 2" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2" title="Contributor 3: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 3" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3" title="Contributor 4: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 4" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4" title="Contributor 5: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 5" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you" title="See where to start"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=dark&animate=1" /><img alt="You?" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">Contributors on gitdebt</a>
+```
+
+A tile shows whoever holds that rank today. For more people, copy a line and raise the number.
+
+### Tabbed panel
+
+Click a name to open its chart. The others close.
+
+<details name="gitdebt" open>
+<summary><b>Stars</b></summary>
+<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=dark&animate=1" />
+    <img alt="zhom/gitdebt star history" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>Commits</b></summary>
+<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=dark&animate=1" />
+    <img alt="zhom/gitdebt commit skyline" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>People</b></summary>
+<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=dark&animate=1" />
+    <img alt="zhom/gitdebt top contributors" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+
+```html
+<details name="gitdebt" open>
+<summary><b>Stars</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>Commits</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO commit skyline" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>People</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+```
+
+### One image
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark" />
-    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -90,24 +179,27 @@ Replace `chart.svg` with another image:
 | Image | Path after `https://api.gitdebt.com` |
 | --- | --- |
 | Star history | `/api/repos/OWNER/REPO/chart.svg` |
+| Commit skyline | `/api/repos/OWNER/REPO/stats/heatmap.svg` |
+| Top contributors | `/api/repos/OWNER/REPO/stats/bus-factor.svg` |
+| Everyone who contributed | `/api/repos/OWNER/REPO/stats/contributors.svg` |
+| Commits per month | `/api/repos/OWNER/REPO/stats/commit-trend.svg` |
+| Languages | `/api/repos/OWNER/REPO/stats/lines.svg` |
 | Repository card | `/api/repos/OWNER/REPO/card.svg` |
 | Stars and forks badge | `/api/repos/OWNER/REPO/badge.svg?metrics=stars,forks` |
 | GitHub rank badge | `/api/repos/OWNER/REPO/badge.svg?type=rank` |
 | Signal badge | `/api/repos/OWNER/REPO/badge.svg?signal=active` |
 | Stars against downloads | `/api/repos/OWNER/REPO/usage.svg` |
-| Commit calendar | `/api/repos/OWNER/REPO/stats/heatmap.svg` |
-| Commits per month | `/api/repos/OWNER/REPO/stats/commit-trend.svg` |
 | Several repositories | `/api/chart.svg?repos=OWNER/REPO,OWNER/REPO` |
 | Star race | `/api/chart.gif?repos=OWNER/REPO,OWNER/REPO&motion=race` |
 
 - `theme=light` or `theme=dark` sets the colors. There is no automatic theme, so use both in a `<picture>`.
+- `animate=1` plays the motion. Without it the image is still. Use `.gif` where a site shows an SVG as one frame, and `.png` or `.webp` where SVG does not show.
 - In a `srcset`, write each comma in `repos` as `%2C`. A browser reads a comma in `srcset` as a separator.
 - `from=YYYY-MM-DD&to=YYYY-MM-DD`, `rebase=1`, `log=1` and `type=timeline` set the window and the scale of a star chart.
-- Images are static. Add `animate=1` to an SVG for motion, or use `.gif`. Use `.png` or `.webp` where SVG does not show.
 - Do not add cache-busting parameters. Images refresh on their own within a few hours.
 - A signal badge shows the stars and forks badge until the repository holds the signal. The signals are `active`, `community`, `momentum` and `contributor-ready`.
 
-[gitdebt.com/badges](https://gitdebt.com/badges) has every image, the contributor grid, all parameters and a preview for your repository.
+[gitdebt.com/badges](https://gitdebt.com/badges) has every image, all parameters and a preview for your repository.
 
 ## Browser extension
 
@@ -178,6 +270,7 @@ For production:
 
 ## Contributing
 
+- [Add your repository](https://github.com/zhom/gitdebt/issues/new?template=add-repository.yml) to the [community list](COMMUNITY.md). The reply shows your own charts and the block for your README.
 - Report a bug or ask for a feature in [Issues](https://github.com/zhom/gitdebt/issues/new/choose).
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
 - Report a vulnerability in private, as [SECURITY.md](SECURITY.md) tells you.

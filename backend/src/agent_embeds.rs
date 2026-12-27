@@ -45,10 +45,21 @@ pub struct EmbedAsset {
     pub group: EmbedGroup,
     /// Where the asset earns its place, in words an agent can act on.
     pub placement: &'static str,
+    /// Set when the asset publishes several images behind native tabs. The
+    /// first one is the image [`EmbedAsset::path`] names.
+    pub tabs: Option<Vec<EmbedTab>>,
     /// Set when the asset publishes a grid of rank-addressed images rather than
     /// the single image [`EmbedAsset::path`] names. [`EmbedAsset::path`] is
     /// still the first slot, so previews and format swaps keep working.
     pub grid: Option<EmbedGrid>,
+}
+
+/// One tab of a panel.
+#[derive(Debug, Clone)]
+pub struct EmbedTab {
+    pub label: &'static str,
+    pub path: String,
+    pub alt: String,
 }
 
 /// A grid of rank-addressed images, each in its own link.
@@ -79,28 +90,25 @@ const SOCIAL_FORMATS: &[&str] = &["png", "webp"];
 const HEALTH_PLACEMENT: &str = "a Project health or Contributing section, where a prospective contributor \
      is already reading";
 
-/// Slots the published contributor grid carries. The URLs address ranks and
-/// never go stale, but the *number* of them is whatever the pasted markup says,
-/// so a round dozen: two full rows at most README widths, and short enough that
-/// a maintainer reads the block rather than scrolling past it.
-const CONTRIBUTOR_GRID_SLOTS: usize = 12;
-/// Rendered size of one avatar slot, in CSS pixels.
-const AVATAR_SLOT_PX: u32 = 64;
+/// People a published crew shows. With the open place at its end that is one
+/// full row of a README, and six lines a maintainer can read before pasting.
+const CREW_SLOTS: usize = 5;
+/// Rendered width of one tile, in CSS pixels: six to a row on a desktop, two
+/// on a phone.
+const TILE_PX: u32 = 128;
 
-/// README assets are static by default and animation is opt-in, so no builder
-/// here ever emits `animate=1`. Not because GitHub removes it — camo passes an
-/// SVG through byte for byte, and an `<img>`-embedded SVG runs in secure
-/// animated mode, where SMIL and CSS animation both play — but because motion
-/// in somebody else's README should be their decision, and because a static
-/// default keeps the SVG and the raster forms of an asset showing the same
-/// frame.
-pub const STATIC_BY_DEFAULT: &str = "Published snippets are static: motion nobody asked for is bad manners in \
-     somebody else's README, and it keeps the SVG and raster forms of an asset \
-     identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL \
-     and it plays in a GitHub README. The `.gif` variant is for the surfaces \
-     that take raster alone: rasterizers, CSS `background-image`, and README \
-     renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an \
-     SVG as a single static frame.";
+/// What a published snippet does about motion.
+///
+/// GitHub passes an SVG through its image proxy byte for byte and plays its CSS
+/// animation. It does not pass the reader's reduced-motion setting into the
+/// image, so the snippet answers that setting itself, in its first source.
+/// That source names no color scheme on purpose: GitHub's script rewrites every
+/// source that names the dark one, which would pin the still image for every
+/// reader on a dark theme. It carries `ground=1` so it reads on either page.
+pub const MOTION_RULE: &str = "Published snippets move, and they stay polite. \
+     `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. \
+     The bare URL is always the finished, static image, so remove `animate=1` for a still README. \
+     The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.";
 
 /// Repository-health charts share a route shape, a caveat, and a placement.
 struct HealthChart {
@@ -113,26 +121,26 @@ struct HealthChart {
 const HEALTH_CHARTS: &[HealthChart] = &[
     HealthChart {
         id: "heatmap",
-        name: "Commit calendar",
-        purpose: "Daily commit density across the last 52 weeks.",
-        alt: "commit activity calendar",
+        name: "Commit skyline",
+        purpose: "The last 52 weeks as a city: one column for each day, the busiest in red.",
+        alt: "commit skyline",
     },
     HealthChart {
         id: "commit-trend",
         name: "Commits per month",
-        purpose: "Commits per month across the analyzed history, busiest month marked.",
+        purpose: "Commits per month as solid columns, the busiest in red.",
         alt: "commit trend",
     },
     HealthChart {
         id: "contributors",
         name: "Contributors",
-        purpose: "Who is actually landing commits, ranked, with avatars inlined.",
+        purpose: "Everyone who landed a commit, on one wall, the most active first.",
         alt: "contributors",
     },
     HealthChart {
         id: "bus-factor",
         name: "Top contributors",
-        purpose: "The people who write the most commits, each with their share.",
+        purpose: "The people who write the most commits, each standing on their own column.",
         alt: "top contributors",
     },
     HealthChart {
@@ -177,6 +185,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
             placement: "the badge row directly under the project title, alongside CI and license badges",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -190,6 +199,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
             placement: "the badge row, but only for signals the repository has actually earned",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -203,6 +213,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
             placement: "the badge row, next to the metrics badge",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -215,6 +226,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Headline,
             placement: "a `## Star history` section near the bottom of the README, above License",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -227,6 +239,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Headline,
             placement: "an About or Project status section, or a docs-site sidebar",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -240,31 +253,62 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
             placement: "next to the star-history chart, when the project ships a package",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
             id: "contributor-grid",
-            name: "Linked contributor grid",
-            purpose: "The top twelve contributors as individually linked avatars. Each slot is \
-                      its own `<a><img>` because an SVG embedded through `<img>` cannot carry a \
-                      working link inside it, and each URL addresses a rank rather than a person, \
-                      so the markup never needs regenerating: ranks past the end of the list \
-                      render nothing, and a repository that grows past twelve keeps showing its \
-                      top twelve until someone pastes more lines.",
+            name: "Clickable contributors",
+            purpose: "The top contributors as living tiles. Each one links to that person's \
+                      GitHub profile, names them, and turns by itself to show their commits and \
+                      their last twelve months. The last tile invites the reader to contribute. \
+                      Every URL addresses a rank, so the row updates itself when the ranking \
+                      changes. Add a line for each further rank.",
             // Rank zero: the asset's own path is the first slot, so a preview
             // or a format swap resolves to a real image rather than a template.
-            path: format!("{base}/contributors/0/avatar.svg"),
+            path: format!("{base}/contributors/0/tile.svg"),
             alt: format!("{slug} contributor 1"),
-            themed: false,
+            themed: true,
             formats: STILL_FORMATS,
             group: EmbedGroup::Headline,
             placement: "a Contributors or Thanks section, where a reader is looking for the \
                         people rather than the numbers",
+            tabs: None,
             grid: Some(EmbedGrid {
                 route: format!("{base}/contributors"),
-                slots: CONTRIBUTOR_GRID_SLOTS,
+                slots: CREW_SLOTS,
                 alt: format!("{slug} contributor"),
             }),
+        },
+        EmbedAsset {
+            id: "panel",
+            name: "Tabbed panel",
+            purpose: "Stars, commits and people in one place. A click on a name opens that chart \
+                      and closes the others, right in the README, with no script.",
+            path: format!("{base}/chart.svg"),
+            alt: format!("{slug} star history"),
+            themed: true,
+            formats: MOTION_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "a Project activity section, in place of separate charts",
+            tabs: Some(vec![
+                EmbedTab {
+                    label: "Stars",
+                    path: format!("{base}/chart.svg"),
+                    alt: format!("{slug} star history"),
+                },
+                EmbedTab {
+                    label: "Commits",
+                    path: format!("{base}/stats/heatmap.svg"),
+                    alt: format!("{slug} commit skyline"),
+                },
+                EmbedTab {
+                    label: "People",
+                    path: format!("{base}/stats/bus-factor.svg"),
+                    alt: format!("{slug} top contributors"),
+                },
+            ]),
+            grid: None,
         },
     ];
     assets.extend(HEALTH_CHARTS.iter().map(|chart| EmbedAsset {
@@ -277,6 +321,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         formats: MOTION_FORMATS,
         group: EmbedGroup::Health,
         placement: HEALTH_PLACEMENT,
+        tabs: None,
         grid: None,
     }));
     assets.push(EmbedAsset {
@@ -289,6 +334,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         formats: SOCIAL_FORMATS,
         group: EmbedGroup::Social,
         placement: "a docs-site `og:image` meta tag — not the README, where it would be redundant",
+        tabs: None,
         grid: None,
     });
     assets
@@ -308,6 +354,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Headline,
             placement: "the top of a profile README, under the introduction",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -320,6 +367,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Headline,
             placement: "a profile README, below the card",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -332,6 +380,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Health,
             placement: "a profile README, in place of a generic contribution-count widget",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -344,6 +393,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Health,
             placement: "a profile README, next to the contribution footprint",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -356,6 +406,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: MOTION_FORMATS,
             group: EmbedGroup::Health,
             placement: "a profile README, as the activity strip",
+            tabs: None,
             grid: None,
         },
         EmbedAsset {
@@ -368,6 +419,7 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
             formats: SOCIAL_FORMATS,
             group: EmbedGroup::Social,
             placement: "a personal site's `og:image` meta tag",
+            tabs: None,
             grid: None,
         },
     ]
@@ -439,63 +491,121 @@ pub(crate) fn srcset_url(url: &str) -> String {
     url.replace(',', "%2C")
 }
 
-/// The theme-aware form. GitHub renders README images against the reader's OS
-/// preference rather than the page, and an SVG cannot answer that itself
-/// because its colors are baked, so both variants ship and `<picture>` chooses.
-pub fn picture_embed(api: &str, asset: &EmbedAsset, link: &str) -> String {
+/// The `<picture>` alone: the still source for reduced motion where the asset
+/// moves, then the dark print, then the light one.
+///
+/// GitHub renders README images against the reader's theme rather than the
+/// page, and an SVG cannot answer that itself because its colors are baked, so
+/// both prints ship and `<picture>` chooses.
+fn picture_lines(api: &str, path: &str, alt: &str, moves: bool, attributes: &str) -> [String; 5] {
+    let url = |theme: &str, extra: &str| {
+        let themed = with_param(path, "theme", theme);
+        format!("{api}{themed}{extra}")
+    };
+    let motion = if moves { "&animate=1" } else { "" };
+    let still = if moves {
+        format!(
+            "  <source media=\"(prefers-reduced-motion: reduce)\" srcset=\"{}\" />",
+            srcset_url(&url("light", "&ground=1"))
+        )
+    } else {
+        String::new()
+    };
     [
-        format!("<a href=\"{link}\">"),
-        "  <picture>".to_string(),
+        "<picture>".to_string(),
+        still,
         format!(
-            "    <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\" />",
-            srcset_url(&asset_url(api, asset, Some("dark"), None))
+            "  <source media=\"(prefers-color-scheme: dark)\" srcset=\"{}\" />",
+            srcset_url(&url("dark", motion))
         ),
         format!(
-            "    <img alt=\"{}\" src=\"{}\" />",
-            asset.alt,
-            asset_url(api, asset, Some("light"), None)
+            "  <img alt=\"{alt}\" src=\"{}\"{attributes} />",
+            url("light", motion)
         ),
-        "  </picture>".to_string(),
-        "</a>".to_string(),
+        "</picture>".to_string(),
     ]
-    .join("\n")
 }
 
-/// One `<a><img></a>` per rank, then the attributed link.
-///
-/// Every anchor above belongs to a contributor, so this is the one published
-/// snippet with no single wrapper to hang `?ref=readme` on; it goes on a line of
-/// its own underneath instead. The image URLs stay plain.
-///
-/// The slots carry no `theme`: an avatar is a photograph inside a ring, the
-/// ring is the only themed ink on it, and a `<picture>` per slot would triple a
-/// block somebody else has to read in their own README.
-pub fn linked_grid_embed(api: &str, grid: &EmbedGrid, link: &str) -> String {
-    let mut lines: Vec<String> = (0..grid.slots)
-        .map(|rank| {
-            format!(
-                "<a href=\"{api}{route}/{rank}\"><img src=\"{api}{route}/{rank}/avatar.svg\" \
-                 width=\"{AVATAR_SLOT_PX}\" height=\"{AVATAR_SLOT_PX}\" alt=\"{alt} {position}\" \
-                 /></a>",
-                route = grid.route,
-                alt = grid.alt,
-                position = rank + 1,
-            )
-        })
-        .collect();
-    lines.push(format!(
-        "<a href=\"{link}\">Contributor ranking on gitdebt</a>"
-    ));
+/// One linked image that follows the reader's theme.
+fn linked_picture(api: &str, path: &str, alt: &str, moves: bool, link: &str) -> String {
+    let mut lines = vec![format!("<a href=\"{link}\">")];
+    lines.extend(
+        picture_lines(api, path, alt, moves, "")
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .map(|line| format!("  {line}")),
+    );
+    lines.push("</a>".to_string());
     lines.join("\n")
 }
 
-/// The snippet to publish: a grid where the asset is one, theme-aware where
-/// that is meaningful, Markdown otherwise.
+/// The theme-aware form of one asset.
+pub fn picture_embed(api: &str, asset: &EmbedAsset, link: &str) -> String {
+    let moves = asset.formats.contains(&"gif");
+    linked_picture(api, &asset.path, &asset.alt, moves, link)
+}
+
+/// One link per person, then the open place, then the attributed link.
+///
+/// A link drawn inside an image never fires in a README, so each person is an
+/// image of their own in an `<a>` of the README's. The `title` is what a
+/// pointer reads. It names the rank and not the person, because the same line
+/// shows whoever holds the rank today.
+pub fn linked_grid_embed(api: &str, grid: &EmbedGrid, link: &str) -> String {
+    let route = &grid.route;
+    let tile = |slot: &str, alt: &str, title: &str| {
+        let picture: String = picture_lines(
+            api,
+            &format!("{route}/{slot}/tile.svg"),
+            alt,
+            true,
+            &format!(" width=\"{TILE_PX}\""),
+        )
+        .iter()
+        .map(|line| line.trim_start())
+        .collect();
+        format!("  <a href=\"{api}{route}/{slot}\" title=\"{title}\">{picture}</a>")
+    };
+    let mut lines = vec!["<p>".to_string()];
+    lines.extend((0..grid.slots).map(|rank| {
+        let position = rank + 1;
+        tile(
+            &rank.to_string(),
+            &format!("{} {position}", grid.alt),
+            &format!("Contributor {position}: open the GitHub profile"),
+        )
+    }));
+    lines.push(tile("you", "You?", "See where to start"));
+    lines.push("</p>".to_string());
+    lines.push(format!("<a href=\"{link}\">Contributors on gitdebt</a>"));
+    lines.join("\n")
+}
+
+/// Several charts behind native tabs: `<details>` elements that share a `name`
+/// open one at a time.
+pub fn tabbed_embed(api: &str, tabs: &[EmbedTab], link: &str) -> String {
+    tabs.iter()
+        .enumerate()
+        .map(|(index, tab)| {
+            format!(
+                "<details name=\"gitdebt\"{}>\n<summary><b>{}</b></summary>\n{}\n</details>",
+                if index == 0 { " open" } else { "" },
+                tab.label,
+                linked_picture(api, &tab.path, &tab.alt, true, link),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The snippet to publish: a grid or a panel where the asset is one,
+/// theme-aware where that is meaningful, Markdown otherwise.
 pub fn best_embed(api: &str, asset: &EmbedAsset, link: &str) -> String {
-    match &asset.grid {
-        Some(grid) => linked_grid_embed(api, grid, link),
-        None if asset.themed => picture_embed(api, asset, link),
-        None => markdown_embed(api, asset, link, "dark"),
+    match (&asset.grid, &asset.tabs) {
+        (Some(grid), _) => linked_grid_embed(api, grid, link),
+        (None, Some(tabs)) => tabbed_embed(api, tabs, link),
+        (None, None) if asset.themed => picture_embed(api, asset, link),
+        (None, None) => markdown_embed(api, asset, link, "dark"),
     }
 }
 
@@ -532,7 +642,7 @@ pub const EMBED_RULES: &[&str] = &[
      against the reader's OS preference, not the page. Publish both variants \
      with an HTML `<picture>` element, or pick one explicitly with \
      `theme=light` / `theme=dark`. There is no `theme=auto`.",
-    STATIC_BY_DEFAULT,
+    MOTION_RULE,
     "Keep the surrounding link and its `?ref=readme` parameter. Attribution \
      lives on the link; the image URL stays plain so CDNs can cache it.",
     "Do not add cache-busting query parameters. Media is edge-cached for a few \
@@ -560,8 +670,13 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
     QueryParam {
         param: "animate=1",
         applies: "SVG charts, cards, and badges",
-        effect: "Opts into motion, which plays in a GitHub README. Off by default; use the \
+        effect: "Plays the motion, in a GitHub README too. The bare URL is static; use the \
                  `.gif` variant for surfaces that show an SVG as a static frame.",
+    },
+    QueryParam {
+        param: "ground=1",
+        applies: "SVG charts",
+        effect: "Paints the sheet's own background, for a page whose theme is unknown.",
     },
     QueryParam {
         param: "from=YYYY-MM-DD&to=YYYY-MM-DD",
@@ -666,7 +781,7 @@ mod tests {
     fn only_animating_routes_advertise_gif() {
         for asset in repo_embed_assets("owner/repo") {
             let animates =
-                asset.id == "chart" || asset.id == "card" || asset.path.contains("/stats/");
+                matches!(asset.id, "chart" | "card" | "panel") || asset.path.contains("/stats/");
             assert_eq!(
                 asset.formats.contains(&"gif"),
                 animates,
@@ -726,45 +841,70 @@ mod tests {
         assert!(snippet.contains("alt=\"owner/repo star history\""));
     }
 
-    /// The grid's whole promise is that it never needs regenerating: every URL
-    /// in it addresses a rank, so nothing in the markup names a person and
-    /// nothing has to be renumbered when the ranking changes.
+    /// The row's whole promise is that it never needs regenerating: every URL
+    /// in it addresses a rank, so nothing in the markup names a person.
     #[test]
-    fn the_contributor_grid_addresses_ranks_and_never_a_person() {
+    fn the_crew_links_each_rank_and_never_names_a_person() {
         let assets = repo_embed_assets("owner/repo");
         let asset = assets
             .iter()
             .find(|asset| asset.id == "contributor-grid")
             .expect("contributor grid");
         let grid = asset.grid.as_ref().expect("the grid");
-        assert_eq!(grid.slots, CONTRIBUTOR_GRID_SLOTS);
         assert_eq!(best_embed_language(asset), "html");
-        // The asset's own path is slot one, so its alt describes slot one too.
-        assert_eq!(asset.path, format!("{}/0/avatar.svg", grid.route));
-        assert_eq!(asset.alt, format!("{} 1", grid.alt));
+        assert_eq!(asset.path, format!("{}/0/tile.svg", grid.route));
 
         let link = readme_link(SITE, "/owner/repo");
         let snippet = best_embed(API, asset, &link);
         let lines: Vec<&str> = snippet.lines().collect();
-        assert_eq!(lines.len(), grid.slots + 1);
-        for (rank, line) in lines[..grid.slots].iter().enumerate() {
-            assert_eq!(
-                *line,
-                format!(
-                    "<a href=\"{API}/api/repos/owner/repo/contributors/{rank}\">\
-                     <img src=\"{API}/api/repos/owner/repo/contributors/{rank}/avatar.svg\" \
-                     width=\"64\" height=\"64\" alt=\"owner/repo contributor {}\" /></a>",
-                    rank + 1
-                )
-            );
+        // The paragraph, everyone, the open place, and the attributed link.
+        assert_eq!(lines.len(), grid.slots + 4);
+        for (rank, line) in lines[1..=grid.slots].iter().enumerate() {
+            assert!(line.starts_with(&format!(
+                "  <a href=\"{API}/api/repos/owner/repo/contributors/{rank}\" title=\"Contributor {}: ",
+                rank + 1
+            )));
+            assert!(line.contains(&format!(
+                "/contributors/{rank}/tile.svg?theme=dark&animate=1"
+            )));
         }
-        // Attribution is the last line, because every anchor above it belongs to
-        // a contributor rather than to gitdebt.
-        assert_eq!(
-            lines[grid.slots],
-            format!("<a href=\"{link}\">Contributor ranking on gitdebt</a>")
-        );
+        assert!(lines[grid.slots + 1].contains("/contributors/you\""));
+        assert!(lines.last().expect("lines").contains("?ref=readme"));
         assert!(!snippet.contains("github.com"));
+    }
+
+    #[test]
+    fn a_panel_opens_one_tab_at_a_time() {
+        let assets = repo_embed_assets("owner/repo");
+        let panel = assets
+            .iter()
+            .find(|asset| asset.id == "panel")
+            .expect("panel");
+        let snippet = best_embed(API, panel, &readme_link(SITE, "/owner/repo"));
+        assert_eq!(snippet.matches("<details name=\"gitdebt\"").count(), 3);
+        assert_eq!(snippet.matches(" open>").count(), 1);
+        assert_eq!(snippet.matches("?ref=readme").count(), 3);
+    }
+
+    /// GitHub's script pins every source that names the dark scheme when the
+    /// reader chose a dark theme. A still source that named it too would freeze
+    /// the image for all of them.
+    #[test]
+    fn the_reduced_motion_source_names_no_color_scheme() {
+        let link = readme_link(SITE, "/owner/repo");
+        for asset in repo_embed_assets("owner/repo") {
+            let snippet = best_embed(API, &asset, &link);
+            let stills = snippet.matches("prefers-reduced-motion").count();
+            assert_eq!(stills, snippet.matches("ground=1").count(), "{}", asset.id);
+            assert_eq!(stills > 0, snippet.contains("animate=1"), "{}", asset.id);
+            for media in snippet.split("media=\"").skip(1) {
+                let media = media.split('"').next().expect("media");
+                assert!(
+                    !(media.contains("color-scheme") && media.contains("motion")),
+                    "{media}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -779,9 +919,8 @@ mod tests {
         );
     }
 
-    /// The whole point of keeping attribution on the link: an image URL that
-    /// carries `ref=`, `animate=`, or `render=` breaks CDN caching or publishes
-    /// motion nobody asked for.
+    /// Attribution stays on the link: an image URL that carries `ref=` or
+    /// `render=` splits the CDN cache.
     #[test]
     fn no_image_url_in_any_snippet_carries_a_forbidden_parameter() {
         let link = readme_link(SITE, "/owner/repo");
@@ -794,7 +933,7 @@ mod tests {
                 .split(&['"', '(', ')'][..])
                 .filter(|part| part.starts_with(API))
             {
-                for forbidden in ["ref=", "animate=", "render="] {
+                for forbidden in ["ref=", "render="] {
                     assert!(
                         !image.contains(forbidden),
                         "{} embeds {forbidden} in {image}",

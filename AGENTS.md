@@ -106,7 +106,11 @@ Read the relevant module before changing it. Important backend modules:
 - Archive and spliced series (`history_source` `gh_archive` or `spliced`)
   have no writer. `active_repo_star_history` still reads them, they are always
   stale, and the sweep moves them onto GitHub's star history.
-- `chart.rs`, `repo_charts.rs`, `cards.rs`, `badge.rs`, `og.rs`: rendering
+- `sheet.rs`, `motion.rs`: the frame and the motion layer every asset shares
+- `star_sheet.rs`, `skyline.rs`, `solids.rs`, `crew.rs`: star history, commit
+  skyline, columns/beams/podium, and people
+- `chart.rs`, `cards.rs`, `badge.rs`, `og.rs`: comparisons, cards, badges, social
+- `cargo run -p backend --example gallery` draws all of them from recorded data
 - `export.rs`, `aggregate.rs`, `usage.rs`: Postgres-backed data surfaces
 - `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
 - `github_search.rs`, `github_rank.rs`: GitHub rank and star tiers from search
@@ -175,8 +179,15 @@ or startup invariant.
 ## Rendering and API contracts
 
 - Renderers are deterministic: identical inputs must produce identical bytes.
-- SVGs bake concrete theme colors. README assets default to static output;
-  animation is explicit.
+- SVGs bake concrete theme colors. A bare asset URL is the finished, static
+  sheet and `animate=1` adds the motion. Published snippets carry it.
+- Motion is one stylesheet (`motion.rs`) over a finished drawing. `motion::strip`
+  removes it, and what is left must be the static asset, byte for byte.
+- GitHub shows an SVG through `<img>`: no pointer events, no links inside it, and
+  no reduced-motion setting. So each clickable thing is an image of its own in
+  the README's `<a>`, and a moving snippet opens with a still source for
+  `prefers-reduced-motion`. That source must not name a color scheme: GitHub's
+  script pins every source that names the dark one.
 - Raster and SVG cache keys must include all data-affecting options.
 - Date ranges use inclusive `from`/`to` plus optional `rebase=1`; invalid ranges
   return 400.

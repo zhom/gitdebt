@@ -107,8 +107,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark" />
-    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -129,8 +130,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=dark" />
-    <img alt="OWNER/REPO repository statistics" src="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO repository statistics" src="https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -158,36 +160,78 @@ Format, deliberately trivial to reproduce in any language:
 
 ## contributor-grid
 
-- name: Linked contributor grid
-- purpose: The top twelve contributors as individually linked avatars. Each slot is its own `<a><img>` because an SVG embedded through `<img>` cannot carry a working link inside it, and each URL addresses a rank rather than a person, so the markup never needs regenerating: ranks past the end of the list render nothing, and a repository that grows past twelve keeps showing its top twelve until someone pastes more lines.
+- name: Clickable contributors
+- purpose: The top contributors as living tiles. Each one links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Every URL addresses a rank, so the row updates itself when the ranking changes. Add a line for each further rank.
 - placement: a Contributors or Thanks section, where a reader is looking for the people rather than the numbers
 - group: headline
-- themed: false
+- themed: true
 - formats: svg, png, webp
-- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/avatar.svg
-- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/avatar.png
-- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/avatar.webp
+- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg
+- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.png
+- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.webp
 
 ```html
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 1" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 2" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 3" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 4" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 5" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/5"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/5/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 6" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/6"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/6/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 7" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/7"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/7/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 8" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/8"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/8/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 9" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/9"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/9/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 10" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/10"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/10/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 11" /></a>
-<a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/11"><img src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/11/avatar.svg" width="64" height="64" alt="OWNER/REPO contributor 12" /></a>
-<a href="https://gitdebt.com/OWNER/REPO?ref=readme">Contributor ranking on gitdebt</a>
+<p>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 1" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1" title="Contributor 2: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 2" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2" title="Contributor 3: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 3" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3" title="Contributor 4: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 4" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4" title="Contributor 5: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=dark&animate=1" /><img alt="OWNER/REPO contributor 5" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you" title="See where to start"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=dark&animate=1" /><img alt="You?" src="https://api.gitdebt.com/api/repos/OWNER/REPO/contributors/you/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">Contributors on gitdebt</a>
+```
+
+## panel
+
+- name: Tabbed panel
+- purpose: Stars, commits and people in one place. A click on a name opens that chart and closes the others, right in the README, with no script.
+- placement: a Project activity section, in place of separate charts
+- group: headline
+- themed: true
+- formats: svg, png, webp, gif
+- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg
+- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.png
+- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.webp
+- url(gif): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.gif
+
+```html
+<details name="gitdebt" open>
+<summary><b>Stars</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>Commits</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO commit skyline" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
+<details name="gitdebt">
+<summary><b>People</b></summary>
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&animate=1" />
+  </picture>
+</a>
+</details>
 ```
 
 ## heatmap
 
-- name: Commit calendar
-- purpose: Daily commit density across the last 52 weeks.
+- name: Commit skyline
+- purpose: The last 52 weeks as a city: one column for each day, the busiest in red.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -200,8 +244,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=dark" />
-    <img alt="OWNER/REPO commit activity calendar" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO commit skyline" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/heatmap.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -209,7 +254,7 @@ Format, deliberately trivial to reproduce in any language:
 ## commit-trend
 
 - name: Commits per month
-- purpose: Commits per month across the analyzed history, busiest month marked.
+- purpose: Commits per month as solid columns, the busiest in red.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -222,8 +267,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg?theme=dark" />
-    <img alt="OWNER/REPO commit trend" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO commit trend" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/commit-trend.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -231,7 +277,7 @@ Format, deliberately trivial to reproduce in any language:
 ## contributors
 
 - name: Contributors
-- purpose: Who is actually landing commits, ranked, with avatars inlined.
+- purpose: Everyone who landed a commit, on one wall, the most active first.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -244,8 +290,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg?theme=dark" />
-    <img alt="OWNER/REPO contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/contributors.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -253,7 +300,7 @@ Format, deliberately trivial to reproduce in any language:
 ## bus-factor
 
 - name: Top contributors
-- purpose: The people who write the most commits, each with their share.
+- purpose: The people who write the most commits, each standing on their own column.
 - placement: a Project health or Contributing section, where a prospective contributor is already reading
 - group: health
 - themed: true
@@ -266,8 +313,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark" />
-    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO top contributors" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bus-factor.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -288,8 +336,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg?theme=dark" />
-    <img alt="OWNER/REPO language activity" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO language activity" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/lines.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -310,8 +359,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg?theme=dark" />
-    <img alt="OWNER/REPO file change frequency" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO file change frequency" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/top-files.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -332,8 +382,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg?theme=dark" />
-    <img alt="OWNER/REPO fix-labelled changes" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO fix-labelled changes" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/bug-magnets.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -354,8 +405,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg?theme=dark" />
-    <img alt="OWNER/REPO recent TODO and FIXME movement" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO recent TODO and FIXME movement" src="https://api.gitdebt.com/api/repos/OWNER/REPO/stats/todo-trend.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -393,8 +445,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark" />
-    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark&animate=1" />
+    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -415,8 +468,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark" />
-    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=dark&animate=1" />
+    <img alt="Aggregate star history across LOGIN's public repositories" src="https://api.gitdebt.com/api/users/LOGIN/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -437,8 +491,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/contributions.svg?theme=dark" />
-    <img alt="LOGIN contribution footprint" src="https://api.gitdebt.com/api/users/LOGIN/stats/contributions.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/contributions.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/contributions.svg?theme=dark&animate=1" />
+    <img alt="LOGIN contribution footprint" src="https://api.gitdebt.com/api/users/LOGIN/stats/contributions.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -459,8 +514,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/languages.svg?theme=dark" />
-    <img alt="LOGIN language footprint" src="https://api.gitdebt.com/api/users/LOGIN/stats/languages.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/languages.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/languages.svg?theme=dark&animate=1" />
+    <img alt="LOGIN language footprint" src="https://api.gitdebt.com/api/users/LOGIN/stats/languages.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -481,8 +537,9 @@ Format, deliberately trivial to reproduce in any language:
 ```html
 <a href="https://gitdebt.com/LOGIN?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/commit-activity.svg?theme=dark" />
-    <img alt="LOGIN commit activity" src="https://api.gitdebt.com/api/users/LOGIN/stats/commit-activity.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/commit-activity.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/commit-activity.svg?theme=dark&animate=1" />
+    <img alt="LOGIN commit activity" src="https://api.gitdebt.com/api/users/LOGIN/stats/commit-activity.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -506,7 +563,7 @@ Format, deliberately trivial to reproduce in any language:
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".

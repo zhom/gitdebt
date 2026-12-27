@@ -214,6 +214,8 @@ fn demultiply(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
 /// animation adds to); for the default replace semantics the parent's
 /// `transform` value is rewritten to the end state `{type}({to})`.
 pub fn freeze_svg_animations(svg: &str) -> String {
+    let still = crate::motion::strip(svg);
+    let svg = still.as_str();
     let mut out = String::with_capacity(svg.len());
     let bytes = svg.as_bytes();
     let mut cursor = 0;

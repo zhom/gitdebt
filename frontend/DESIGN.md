@@ -259,13 +259,26 @@ system stack, and embedding a webfont would bloat every asset. So the shared
 identity travels through the **line grammar**, which survives every renderer,
 never through the typeface.
 
-Backend notation lives in `backend/src/texture.rs` — `terminator`,
-`extension_tick`, `dimension_h`/`dimension_v`, `leader`, `cut_text`,
-`chamfered_rect_path`, `title_block`, `series_bar`. The module keeps its old
-name so `crate::texture::` paths resolve; it no longer paints any texture, and
-renaming it to `notation` is a clean follow-up.
+README assets are the model of the same drawing. The site shows a plan; an asset
+shows the built thing.
+
+- One figure at display size opens every sheet, and the drawing explains it.
+  There is no title block: a sheet does not repeat its own subject, metric or
+  scale.
+- A quantity is a solid. The front face carries the length at true scale; the top
+  and end faces are two flat tones of the same ink and only give it depth.
+- The largest value is the one red solid on the sheet. Everything else is
+  graphite, or the conventional colour of its language.
+- A trace is 3 to 3.5 units, on an 880-unit sheet, because a README column is
+  about that wide. No lettering is smaller than 13 units.
+- Motion builds the thing that is measured (a column rises, the pen draws in
+  calendar time, a counter turns) and repeats every 14 seconds, mostly at rest.
+  The finished drawing stays visible behind a trace that is drawn again.
+
+`backend/src/sheet.rs` holds the frame, `motion.rs` the motion layer, and
+`texture.rs` the notation that comparisons and social images still use.
 
 ## Line weights
 
-Three, and no others: `0.5px` construction and extension lines, `1px` the object
+On the site, three and no others: `0.5px` construction and extension lines, `1px` the object
 and dimension lines, `2px` a cut or an emphasis.

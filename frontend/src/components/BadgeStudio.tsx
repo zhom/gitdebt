@@ -47,11 +47,10 @@ import {
 } from "@/components/style-tokens";
 import { Button } from "@/components/ui/button";
 import { CONTROL, Checkbox, Segmented, Switch } from "@/components/ui/controls";
-import { srcsetUrl } from "@/lib/embed-url";
+import { appendParams, srcsetUrl } from "@/lib/embed-url";
 import { MEDIA_RENDER_REVISION } from "@/lib/media";
 import { setLiveSubject } from "@/lib/live-title";
 import {
-  assetUrl,
   bestEmbed,
   bestEmbedLanguage,
   profileEmbedAssets,
@@ -303,9 +302,9 @@ export function BadgeStudio({
             )}
           </div>
           <p className={cn(CAPTION, "border-t border-rule px-3 py-3")}>
-            The specimen may move; a published snippet never does. Add{" "}
-            <code className="font-mono text-ink">animate=1</code> to the URL when
-            you want the motion in a README.
+            This badge is still in a README. Add{" "}
+            <code className="font-mono text-ink">animate=1</code> to the URL to
+            make it move.
           </p>
         </figure>
 
@@ -329,7 +328,14 @@ export function BadgeStudio({
  * ------------------------------------------------------------------ */
 
 /** Assets whose natural aspect ratio needs the full row to stay legible. */
-const FULL_WIDTH = new Set(["chart", "og", "heatmap", "commit-activity"]);
+const FULL_WIDTH = new Set([
+  "chart",
+  "contributor-grid",
+  "panel",
+  "og",
+  "heatmap",
+  "commit-activity",
+]);
 
 /**
  * The library's copy is written for both a page and a Markdown file, so it
@@ -352,16 +358,102 @@ function inlineCode(text: string): ReactNode[] {
 }
 
 /**
- * The on-page preview URL: the published asset plus the revision that keeps the
- * site off stale edge objects. It must never reach a copied snippet.
+ * One image of an asset, in the reader's theme and in motion. The render
+ * revision keeps the site off stale edge objects; it must never reach a copied
+ * snippet.
  */
-function previewAssetUrl(
-  apiBase: string,
-  asset: EmbedAsset,
-  theme: "light" | "dark",
-): string {
-  const url = assetUrl(apiBase, asset, { theme });
-  return `${url}${url.includes("?") ? "&" : "?"}render=${MEDIA_RENDER_REVISION}`;
+function LivePicture({
+  apiBase,
+  path,
+  alt,
+  themed = true,
+  moves = true,
+  width,
+}: {
+  apiBase: string;
+  path: string;
+  alt: string;
+  themed?: boolean;
+  moves?: boolean;
+  width?: number;
+}) {
+  const url = (theme: "light" | "dark", params: string[] = []) =>
+    appendParams(`${apiBase}${path}`, [
+      ...(themed ? [`theme=${theme}`] : []),
+      ...params,
+      `render=${MEDIA_RENDER_REVISION}`,
+    ]);
+  const motion = moves ? ["animate=1"] : [];
+  return (
+    <picture>
+      {moves && (
+        <source
+          media="(prefers-reduced-motion: reduce)"
+          srcSet={srcsetUrl(url("light", ["ground=1"]))}
+        />
+      )}
+      {themed && (
+        <source
+          media="(prefers-color-scheme: dark)"
+          srcSet={srcsetUrl(url("dark", motion))}
+        />
+      )}
+      <img
+        src={url("light", motion)}
+        alt={alt}
+        width={width}
+        loading="lazy"
+        decoding="async"
+        className="block h-auto max-w-full"
+      />
+    </picture>
+  );
+}
+
+/** The asset as a README shows it, with the same links and the same tabs. */
+function AssetPreview({ apiBase, asset }: { apiBase: string; asset: EmbedAsset }) {
+  const { grid, tabs } = asset;
+  if (grid) {
+    const slots = [...Array(grid.slots).keys()].map((rank) => ({
+      slot: `${rank}`,
+      title: `Contributor ${rank + 1}: open the GitHub profile`,
+    }));
+    return (
+      <div className="flex flex-wrap justify-center gap-1">
+        {[...slots, { slot: "you", title: "See where to start" }].map(({ slot, title }) => (
+          <a key={slot} href={`${apiBase}${grid.route}/${slot}`} title={title}>
+            <LivePicture
+              apiBase={apiBase}
+              path={`${grid.route}/${slot}/tile.svg`}
+              alt={title}
+              width={128}
+            />
+          </a>
+        ))}
+      </div>
+    );
+  }
+  if (tabs) {
+    return (
+      <div className="grid w-full gap-3">
+        {tabs.map((tab, index) => (
+          <details key={tab.label} name="panel-preview" open={index === 0}>
+            <summary className="cursor-pointer font-semibold text-ink">{tab.label}</summary>
+            <LivePicture apiBase={apiBase} path={tab.path} alt={tab.alt} />
+          </details>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <LivePicture
+      apiBase={apiBase}
+      path={asset.path}
+      alt={asset.alt}
+      themed={asset.themed}
+      moves={asset.formats.includes("gif")}
+    />
+  );
 }
 
 /**
@@ -380,8 +472,6 @@ function AssetFigure({
 }) {
   const snippet = bestEmbed(apiBase, asset, link);
   const language = bestEmbedLanguage(asset);
-  const light = previewAssetUrl(apiBase, asset, "light");
-  const dark = previewAssetUrl(apiBase, asset, "dark");
 
   return (
     <figure
@@ -404,21 +494,7 @@ function AssetFigure({
       </figcaption>
 
       <div className="flex flex-1 items-center justify-center bg-table px-3 py-6">
-        {/* One `<img>`, with the dark variant added as a `<source>` when the
-            asset actually has one. A `<picture>` with no source is exactly its
-            own `<img>`, so the two branches were one branch. */}
-        <picture>
-          {asset.themed && (
-            <source media="(prefers-color-scheme: dark)" srcSet={dark} />
-          )}
-          <img
-            src={light}
-            alt={asset.alt}
-            loading="lazy"
-            decoding="async"
-            className="block h-auto max-w-full"
-          />
-        </picture>
+        <AssetPreview apiBase={apiBase} asset={asset} />
       </div>
 
       <div className="border-t border-rule">

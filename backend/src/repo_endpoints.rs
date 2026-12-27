@@ -12,6 +12,7 @@
 //! `raster::rasterize` and cached separately (`stat_svg_cache` holds
 //! the source SVG; `raster_cache` holds the encoded bytes).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::{
@@ -30,11 +31,13 @@ use sqlx::Row;
 
 use crate::api::{ApiError, ApiState};
 use crate::brand;
+use crate::crew::{ACTIVITY_MONTHS, Member};
 use crate::raster::RasterFormat;
 use crate::repo_analysis;
 use crate::repo_charts::{
     self, AuthorShare, ContributorRow, DayCount, FileRow, LanguageBar, TodoPoint,
 };
+use crate::solids;
 use crate::theme::theme_for;
 
 /// Scale factor applied to raster output. 2.0 = retina density at the
@@ -142,6 +145,12 @@ async fn fetch_avatar_data_uri(client: &reqwest::Client, raw: &str) -> anyhow::R
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+/// The same avatar at the size a tile prints it. Stored URLs ask for 80 pixels,
+/// which a 124-unit tile on a dense screen would blur.
+fn large_avatar(url: &str) -> String {
+    url.replace("s=80", "s=240")
 }
 
 async fn self_contained_avatar(state: &ApiState, raw: String) -> Option<String> {
@@ -675,7 +684,7 @@ pub(crate) async fn load_repo_health(
     .await?;
     // Gaps are filled to zero: a month nobody committed in is a fact about
     // the repository, and dropping it would draw a flatter line than reality.
-    let observed: std::collections::HashMap<NaiveDate, i64> = month_rows.into_iter().collect();
+    let observed: HashMap<NaiveDate, i64> = month_rows.into_iter().collect();
     let mut commit_months = Vec::with_capacity(HEALTH_MONTHS);
     let mut cursor = first_month;
     for _ in 0..HEALTH_MONTHS {
@@ -962,8 +971,10 @@ fn parse_filename(s: &str) -> Option<(StatKind, OutputFormat)> {
 #[derive(Deserialize, Default)]
 struct StatQuery {
     theme: Option<String>,
-    /// SMIL is on-site-only and explicit. README/default output is static.
+    /// Motion is explicit. The bare URL is the finished, static sheet.
     animate: Option<String>,
+    /// See [`crate::brand::with_ground`].
+    ground: Option<String>,
     /// `bug-magnets` / `contributors` / `todo-trend` / `lines` ignore this.
     since: Option<String>,
     /// `heatmap` only.
@@ -975,6 +986,15 @@ struct StatQuery {
 impl StatQuery {
     fn animate(&self) -> bool {
         matches!(self.animate.as_deref(), Some("1") | Some("true"))
+    }
+
+    /// The SVG as this request asked for it.
+    fn finish(&self, svg: String, theme: &crate::theme::Theme) -> String {
+        if matches!(self.ground.as_deref(), Some("1") | Some("true")) {
+            brand::with_ground(svg, theme)
+        } else {
+            svg
+        }
     }
 
     fn in_app(&self) -> bool {
@@ -1100,7 +1120,7 @@ async fn stat_dispatcher(
     let Some(raster_format) = format.raster() else {
         return Ok(svg_response_with_policy(
             &request_headers,
-            svg,
+            q.finish(svg, theme),
             false,
             !q.in_app(),
         ));
@@ -1153,18 +1173,42 @@ fn stat_svg_motion(svg: String, animate: bool) -> String {
 /// as [`parse_filename`]. GIF is deliberately absent: the animated encoder
 /// flattens onto a theme background, which is the one thing a README tile must
 /// not have.
-fn parse_avatar_filename(s: &str) -> Option<OutputFormat> {
+fn parse_avatar_filename(s: &str) -> Option<(PersonAsset, OutputFormat)> {
     let (name, ext) = s.rsplit_once('.')?;
-    if name != "avatar" {
-        return None;
-    }
-    match ext {
-        "svg" => Some(OutputFormat::Svg),
-        "png" => Some(OutputFormat::Png),
-        "webp" => Some(OutputFormat::Webp),
-        _ => None,
+    let asset = match name {
+        "avatar" => PersonAsset::Avatar,
+        "tile" => PersonAsset::Tile,
+        _ => return None,
+    };
+    let format = match ext {
+        "svg" => OutputFormat::Svg,
+        "png" => OutputFormat::Png,
+        "webp" => OutputFormat::Webp,
+        _ => return None,
+    };
+    Some((asset, format))
+}
+
+/// What one contributor slot shows: the bare photo, or the tile that names the
+/// person and turns to show their work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PersonAsset {
+    Avatar,
+    Tile,
+}
+
+impl PersonAsset {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Avatar => "avatar",
+            Self::Tile => "tile",
+        }
     }
 }
+
+/// The slot after the last person: it invites the reader and links to the
+/// repository's own contribution page.
+const OPEN_SLOT: &str = "you";
 
 /// A rank is a plain 0-based index. Rejecting `+1`, `01`, whitespace and signs
 /// keeps one contributor addressable by exactly one URL, so an edge cache
@@ -1225,13 +1269,31 @@ async fn contributor_profile_redirect(
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
     let full = crate::analyzer::repo_key(&owner, &repo);
+    if rank == OPEN_SLOT {
+        // GitHub's own page of issues for a first contribution.
+        return Ok((
+            StatusCode::FOUND,
+            [
+                (
+                    header::LOCATION,
+                    HeaderValue::from_str(&format!("https://github.com/{owner}/{repo}/contribute"))
+                        .map_err(|_| ApiError::bad_request("invalid contributor destination"))?,
+                ),
+                (
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static(CONTRIBUTOR_REDIRECT_CACHE),
+                ),
+            ],
+        )
+            .into_response());
+    }
     let login = match parse_rank(&rank) {
         Some(rank) if rank < CONTRIBUTOR_RANK_LIMIT => {
             match stat_revision(&state, &full, StatKind::Contributors).await? {
                 Some(revision) => contributor_roster(&state, &full, &revision)
                     .await?
                     .get(rank)
-                    .and_then(|contributor| contributor.login.clone()),
+                    .and_then(|member| member.row.login.clone()),
                 // Nothing analyzed yet: the graph is the honest answer, and a
                 // one-hour TTL re-asks once the analysis lands.
                 None => None,
@@ -1269,9 +1331,22 @@ async fn contributor_avatar(
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
-    let Some(format) = parse_avatar_filename(&filename) else {
+    let Some((asset, format)) = parse_avatar_filename(&filename) else {
         return Err(ApiError::bad_request("unknown avatar format"));
     };
+    if rank == OPEN_SLOT && asset == PersonAsset::Tile {
+        let theme = theme_for(q.theme.as_deref());
+        let svg = q.finish(
+            stat_svg_motion(crate::crew::render_open_tile(theme), q.animate()),
+            theme,
+        );
+        let key = format!(
+            "contributor-open:{}|{}",
+            if theme.dark { "dark" } else { "light" },
+            crate::api::RENDER_REVISION
+        );
+        return person_response(&state, &request_headers, svg, format, key).await;
+    }
     let Some(rank) = parse_rank(&rank) else {
         return Err(ApiError::bad_request("invalid contributor rank"));
     };
@@ -1301,7 +1376,7 @@ async fn contributor_avatar(
         return blank_avatar_response(&state, &request_headers, format, true).await;
     };
     let roster = contributor_roster(&state, &full, &revision).await?;
-    let Some(contributor) = roster.get(rank) else {
+    let Some(member) = roster.get(rank) else {
         return blank_avatar_response(&state, &request_headers, format, false).await;
     };
 
@@ -1310,38 +1385,49 @@ async fn contributor_avatar(
         if theme.dark { "dark" } else { "light" },
         crate::api::RENDER_REVISION,
     );
-    let cache_key = format!("contributor-avatar:{full}|{theme_key}|{rank}");
+    let cache_key = format!("contributor-{}:{full}|{theme_key}|{rank}", asset.key());
     let animated_svg = crate::api::single_flight(&state.stat_svg_cache, cache_key.clone(), async {
-        let mut row = contributor.clone();
-        row.avatar_url = match row.avatar_url {
-            // A remote `href` renders as a blank hole behind GitHub's camo
-            // proxy, whose CSP is `default-src 'none'; img-src data:`.
-            Some(raw) => self_contained_avatar(&state, raw).await,
-            None => None,
+        let mut member = member.clone();
+        // A remote `href` renders as a blank hole behind GitHub's camo proxy,
+        // whose CSP is `default-src 'none'; img-src data:`.
+        member.row.avatar_url = match (member.row.avatar_url, asset) {
+            (Some(raw), PersonAsset::Tile) => {
+                self_contained_avatar(&state, large_avatar(&raw)).await
+            }
+            (Some(raw), PersonAsset::Avatar) => self_contained_avatar(&state, raw).await,
+            (None, _) => None,
         };
-        Ok(repo_charts::render_contributor_avatar(&row, rank, theme))
+        Ok(match asset {
+            PersonAsset::Avatar => repo_charts::render_contributor_avatar(&member.row, rank, theme),
+            PersonAsset::Tile => crate::crew::render_tile(&member, rank, theme),
+        })
     })
     .await?;
-    let svg = stat_svg_motion(animated_svg, q.animate());
+    let svg = q.finish(stat_svg_motion(animated_svg, q.animate()), theme);
+    person_response(&state, &request_headers, svg, format, cache_key).await
+}
 
+/// One contributor slot, in the format that was asked for.
+async fn person_response(
+    state: &ApiState,
+    request_headers: &HeaderMap,
+    svg: String,
+    format: OutputFormat,
+    cache_key: String,
+) -> Result<Response, ApiError> {
     let Some(raster_format) = format.raster() else {
         // No site-link overlay: the README's own `<a>` owns this tile, and a
         // second full-surface link inside it would fight for the same pixels.
-        return Ok(svg_response_with_policy(
-            &request_headers,
-            svg,
-            false,
-            false,
-        ));
+        return Ok(svg_response_with_policy(request_headers, svg, false, false));
     };
     let raster_key = format!("{cache_key}|{}", format.cache_suffix());
     if let Some(cached) = state.raster_cache.get(&raster_key).await {
-        return Ok(raster_response(&request_headers, raster_format, cached));
+        return Ok(raster_response(request_headers, raster_format, cached));
     }
     let bytes = crate::api::rasterize_limited(svg, raster_format, RASTER_SCALE).await?;
     let arc = Arc::new(bytes);
     state.raster_cache.insert(raster_key, arc.clone()).await;
-    Ok(raster_response(&request_headers, raster_format, arc))
+    Ok(raster_response(request_headers, raster_format, arc))
 }
 
 /// The empty slot, in whichever format was asked for. Themeless and
@@ -1495,7 +1581,7 @@ async fn ensure_bug_magnets_svg(
                 count: r.try_get("count").unwrap_or(0),
             })
             .collect();
-        Ok(repo_charts::render_bug_magnets(full, &rows, theme))
+        Ok(solids::fix_labelled(full, &rows, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1545,7 +1631,7 @@ async fn ensure_top_files_svg(
                 count: r.try_get("count").unwrap_or(0),
             })
             .collect();
-        Ok(repo_charts::render_top_changed(full, &rows, theme))
+        Ok(solids::top_changed(full, &rows, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1563,18 +1649,18 @@ async fn ensure_heatmap_svg(
         .unwrap_or_else(|| "rolling".to_string());
     let cache_key = format!("heatmap:{full}|{theme_key}|{year_key}");
     let svg = crate::api::single_flight(&state.stat_svg_cache, cache_key.clone(), async {
-        let (from, to, subtitle) = if let Some(year) = year {
+        let (from, to, measure) = if let Some(year) = year {
             let from = NaiveDate::from_ymd_opt(year, 1, 1)
                 .ok_or_else(|| ApiError::bad_request("bad year"))?;
             let to = NaiveDate::from_ymd_opt(year, 12, 31)
                 .ok_or_else(|| ApiError::bad_request("bad year"))?;
-            (from, to, format!("Commits in {year}"))
+            (from, to, format!("commits in {year}"))
         } else {
             let today = Utc::now().date_naive();
             let this_monday =
                 today - chrono::Duration::days(today.weekday().num_days_from_monday() as i64);
             let from = this_monday - chrono::Duration::days(51 * 7);
-            (from, today, "Commits in the last 52 weeks".to_string())
+            (from, today, "commits in the last 52 weeks".to_string())
         };
         let rows = sqlx::query(
             "SELECT day, commits FROM repo_commit_days \
@@ -1603,13 +1689,15 @@ async fn ensure_heatmap_svg(
         .bind(full)
         .fetch_one(&state.analyzer.cache.db().pool)
         .await?;
-        Ok(repo_charts::render_heatmap(
-            full,
-            &subtitle,
-            from,
-            to,
-            &days,
-            analyzed_from,
+        Ok(crate::skyline::render(
+            &crate::skyline::Skyline {
+                subject: full,
+                measure: &measure,
+                start: from,
+                end: to,
+                days: &days,
+                analyzed_from,
+            },
             theme,
         ))
     })
@@ -1638,14 +1726,16 @@ async fn contributor_roster(
     state: &ApiState,
     full: &str,
     revision: &str,
-) -> Result<Arc<Vec<ContributorRow>>, ApiError> {
+) -> Result<Arc<Vec<Member>>, ApiError> {
     let key = format!("contributor-roster:{full}|rev:{revision}");
     state
         .contributor_roster_cache
         .try_get_with(key, async {
             let sql = format!(
                 "WITH identities AS ({}) \
-                 SELECT github_login, author_name, avatar_url, commits FROM identities \
+                 SELECT github_login, author_name, avatar_url, commits, \
+                        COALESCE(LOWER(github_login), LOWER(author_email)) AS identity \
+                 FROM identities \
                  ORDER BY commits DESC, author_email ASC LIMIT {CONTRIBUTOR_RANK_LIMIT}",
                 author_identities_sql("")
             );
@@ -1654,21 +1744,73 @@ async fn contributor_roster(
                 .bind(BOT_LOGINS)
                 .fetch_all(&state.analyzer.cache.db().pool)
                 .await?;
+            let mut activity = contributor_months(
+                &state.analyzer.cache.db().pool,
+                full,
+                Utc::now().date_naive(),
+            )
+            .await?;
             Ok::<_, ApiError>(Arc::new(
                 rows.into_iter()
-                    .map(|r| ContributorRow {
-                        login: r
-                            .try_get::<Option<String>, _>("github_login")
-                            .unwrap_or(None),
-                        name: r.try_get("author_name").unwrap_or_default(),
-                        avatar_url: r.try_get::<Option<String>, _>("avatar_url").unwrap_or(None),
-                        commits: r.try_get("commits").unwrap_or(0),
+                    .map(|r| Member {
+                        months: activity
+                            .remove(&r.try_get::<String, _>("identity").unwrap_or_default())
+                            .unwrap_or_default(),
+                        row: ContributorRow {
+                            login: r
+                                .try_get::<Option<String>, _>("github_login")
+                                .unwrap_or(None),
+                            name: r.try_get("author_name").unwrap_or_default(),
+                            avatar_url: r
+                                .try_get::<Option<String>, _>("avatar_url")
+                                .unwrap_or(None),
+                            commits: r.try_get("commits").unwrap_or(0),
+                        },
                     })
                     .collect(),
             ))
         })
         .await
         .map_err(|error| error.clone_shared())
+}
+
+/// Commits per person for each of the last twelve months, keyed the way
+/// [`author_identities_sql`] groups people: by login, or by address where no
+/// login is known. The key stays inside this module.
+async fn contributor_months(
+    pool: &sqlx::PgPool,
+    full: &str,
+    today: NaiveDate,
+) -> Result<HashMap<String, [i64; ACTIVITY_MONTHS]>, ApiError> {
+    let ordinal = |year: i32, month0: u32| year * 12 + month0 as i32;
+    let last = ordinal(today.year(), today.month0());
+    let first = last - (ACTIVITY_MONTHS as i32 - 1);
+    let since = NaiveDate::from_ymd_opt(first.div_euclid(12), first.rem_euclid(12) as u32 + 1, 1)
+        .expect("a month ordinal is a month");
+    let rows: Vec<(String, i32, i64)> = sqlx::query_as(
+        "SELECT COALESCE(LOWER(NULLIF(author.github_login, '')), LOWER(author.author_email)), \
+                (EXTRACT(YEAR FROM days.day) * 12 + EXTRACT(MONTH FROM days.day) - 1)::INT, \
+                SUM(days.commits)::BIGINT \
+         FROM repo_author_commit_days days \
+         JOIN repo_author_stats author \
+           ON author.repo = days.repo AND author.author_email = days.author_email \
+         WHERE days.repo = $1 AND days.day >= $2 \
+         GROUP BY 1, 2",
+    )
+    .bind(full)
+    .bind(since)
+    .fetch_all(pool)
+    .await?;
+    let mut months: HashMap<String, [i64; ACTIVITY_MONTHS]> = HashMap::new();
+    for (identity, month, commits) in rows {
+        if let Some(slot) = usize::try_from(month - first)
+            .ok()
+            .filter(|slot| *slot < ACTIVITY_MONTHS)
+        {
+            months.entry(identity).or_default()[slot] += commits;
+        }
+    }
+    Ok(months)
 }
 
 async fn ensure_contributors_svg(
@@ -1680,15 +1822,30 @@ async fn ensure_contributors_svg(
 ) -> Result<(String, String), ApiError> {
     let cache_key = format!("contributors:{full}|{theme_key}");
     let svg = crate::api::single_flight(&state.stat_svg_cache, cache_key.clone(), async {
-        let mut rows: Vec<ContributorRow> =
-            contributor_roster(state, full, revision).await?.to_vec();
-        let avatar_urls: Vec<Option<String>> =
-            rows.iter().map(|row| row.avatar_url.clone()).collect();
+        let mut rows: Vec<ContributorRow> = contributor_roster(state, full, revision)
+            .await?
+            .iter()
+            .map(|member| member.row.clone())
+            .collect();
+        let avatar_urls: Vec<Option<String>> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let large = index < crate::crew::LEADS;
+                row.avatar_url.as_deref().map(|url| {
+                    if large {
+                        large_avatar(url)
+                    } else {
+                        url.to_string()
+                    }
+                })
+            })
+            .collect();
         let avatars = self_contained_avatars(state, avatar_urls).await;
         for (row, avatar) in rows.iter_mut().zip(avatars) {
             row.avatar_url = avatar;
         }
-        Ok(repo_charts::render_contributors(full, &rows, theme))
+        Ok(crate::crew::render_wall(full, &rows, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1723,7 +1880,7 @@ async fn ensure_todo_trend_svg(
                     .unwrap_or(0),
             })
             .collect();
-        Ok(repo_charts::render_todo_trend(full, &pts, theme))
+        Ok(solids::todo_trend(full, &pts, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1759,7 +1916,7 @@ async fn ensure_lines_svg(
                 lines_comment: r.try_get("lines_comment").unwrap_or(0),
             })
             .collect();
-        Ok(repo_charts::render_languages(full, &bars, theme))
+        Ok(solids::languages(full, &bars, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1815,12 +1972,7 @@ async fn ensure_bus_factor_svg(
         for (author, avatar) in authors.iter_mut().zip(avatars) {
             author.avatar_url = avatar;
         }
-        Ok(repo_charts::render_bus_factor(
-            full,
-            &authors,
-            total_commits,
-            theme,
-        ))
+        Ok(solids::podium(full, &authors, total_commits, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -1846,7 +1998,7 @@ async fn ensure_commit_trend_svg(
                 commits: r.try_get("commits").unwrap_or(0),
             })
             .collect();
-        Ok(repo_charts::render_commit_trend(full, &days, theme))
+        Ok(solids::commit_trend(full, &days, theme))
     })
     .await?;
     Ok((cache_key, svg))
@@ -2339,19 +2491,23 @@ mod tests {
     fn avatar_filenames_dispatch_three_still_formats() {
         assert!(matches!(
             parse_avatar_filename("avatar.svg"),
-            Some(OutputFormat::Svg)
+            Some((PersonAsset::Avatar, OutputFormat::Svg))
         ));
         assert!(matches!(
             parse_avatar_filename("avatar.png"),
-            Some(OutputFormat::Png)
+            Some((PersonAsset::Avatar, OutputFormat::Png))
         ));
         assert!(matches!(
             parse_avatar_filename("avatar.webp"),
-            Some(OutputFormat::Webp)
+            Some((PersonAsset::Avatar, OutputFormat::Webp))
         ));
         // A GIF frame is flattened onto a theme background, which is the one
         // thing a README tile must not carry.
         assert!(parse_avatar_filename("avatar.gif").is_none());
+        assert!(matches!(
+            parse_avatar_filename("tile.svg"),
+            Some((PersonAsset::Tile, OutputFormat::Svg))
+        ));
         assert!(parse_avatar_filename("contributors.svg").is_none());
         assert!(parse_avatar_filename("avatar").is_none());
     }
@@ -2579,17 +2735,17 @@ mod tests {
             .expect("roster query");
 
         assert_eq!(roster.len(), 3, "the bot must not occupy a rank");
-        assert_eq!(roster[0].login.as_deref(), Some("top-author"));
-        assert_eq!(roster[1].login.as_deref(), Some("bee"));
-        assert_eq!(roster[2].login, None);
+        assert_eq!(roster[0].row.login.as_deref(), Some("top-author"));
+        assert_eq!(roster[1].row.login.as_deref(), Some("bee"));
+        assert_eq!(roster[2].row.login, None);
         assert_eq!(
-            contributor_destination("owner", "repo", roster[0].login.as_deref()),
+            contributor_destination("owner", "repo", roster[0].row.login.as_deref()),
             "https://github.com/top-author"
         );
         // Rank 2 exists but nobody enriched it, so it falls back rather than
         // redirecting to a non-login.
         assert_eq!(
-            contributor_destination("owner", "repo", roster[2].login.as_deref()),
+            contributor_destination("owner", "repo", roster[2].row.login.as_deref()),
             "https://github.com/owner/repo/graphs/contributors"
         );
         // Past the end of the roster there is no author to resolve.
@@ -2818,7 +2974,7 @@ mod tests {
             .animate()
         );
 
-        let animated = repo_charts::render_bug_magnets(
+        let animated = solids::fix_labelled(
             "foo/bar",
             &[FileRow {
                 path: "src/lib.rs".into(),
@@ -2826,9 +2982,9 @@ mod tests {
             }],
             crate::theme::theme_for(Some("dark")),
         );
-        assert!(animated.contains("<animate"));
+        assert!(animated.contains("@keyframes"));
         let static_svg = stat_svg_motion(animated.clone(), false);
-        assert!(!static_svg.contains("<animate"));
+        assert!(!static_svg.contains("@keyframes"));
         assert!(static_svg.contains(crate::theme::DARK.fg));
         assert_eq!(stat_svg_motion(animated.clone(), true), animated);
     }

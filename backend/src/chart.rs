@@ -43,9 +43,7 @@ use chrono::{DateTime, Datelike, Utc};
 use serde::Serialize;
 
 use crate::brand;
-use crate::texture::{
-    self, Dimension, MONO, SANS, Side, TitleField, W_EMPHASIS, W_OBJECT, escape_xml,
-};
+use crate::texture::{self, MONO, SANS, Side, W_OBJECT, escape_xml};
 use crate::theme::{self, Theme};
 
 #[derive(Debug, Clone, Serialize)]
@@ -66,30 +64,20 @@ const MAX_RENDER_POINTS: usize = 1_600;
 // Sheet layout. Every offset below is measured from the plot's own edges, so
 // the notation keeps its spacing at any configured width or height.
 
-/// How far the span dimension line sits below the baseline it measures.
-const SPAN_DROP: f32 = 26.0;
-/// Reach of the two extension ticks that carry the span dimension. Long
-/// enough to cross the dimension line and stand a little past it, which is
-/// what tells the reader the tick is an extension and not part of the object.
-const SPAN_TICK: f32 = 30.0;
 /// Reach of an interior gradation tick on the abscissa.
 const GRAD_TICK: f32 = 6.0;
 /// Baseline of an abscissa gradation's lettering, below the baseline.
-const X_LABEL_DROP: f32 = 46.0;
+const X_LABEL_DROP: f32 = 26.0;
 /// Baseline of the sheet title, above the plot.
 const TITLE_RISE: f32 = 22.0;
-/// Baseline of the final value's leader label, above the plot.
-const LEADER_RISE: f32 = 18.0;
-/// Width of the title block in the bottom-right corner of the plot.
-const TITLE_BLOCK_W: f32 = 268.0;
-/// Clearance between the title block's lower edge and the baseline.
-const TITLE_BLOCK_LIFT: f32 = 12.0;
 /// Lettering sizes. Values are tabular and set in the mono stack; labels are
 /// uppercase and tracked, which [`texture::title_block`] handles itself.
-const GRAD_SIZE: f32 = 11.0;
-const SPAN_VALUE_SIZE: f32 = 11.0;
-const LEADER_SIZE: f32 = 12.0;
-const SERIES_LABEL_SIZE: f32 = 11.0;
+const GRAD_SIZE: f32 = 13.0;
+const SERIES_LABEL_SIZE: f32 = 14.0;
+/// Weight of a plotted trace.
+const TRACE_WEIGHT: f32 = 3.0;
+/// Longest list of names the title row holds.
+const TITLE_CHARS: usize = 84;
 /// Gap between an axis tick and the value lettered outside it.
 const GRAD_GUTTER: f32 = 5.0;
 /// How far a line-end label sits above the datum it names, how far two of
@@ -97,7 +85,7 @@ const GRAD_GUTTER: f32 = 5.0;
 /// stack of them may climb before its lettering would sit hard against the
 /// sheet's own top edge.
 const LABEL_RISE: f32 = 16.0;
-const LABEL_STACK: f32 = 17.0;
+const LABEL_STACK: f32 = 20.0;
 const LABEL_FLOOR: f32 = 20.0;
 
 /// X-axis alignment for the chart.
@@ -131,7 +119,7 @@ pub struct ChartOpts {
     /// True → log-scaled y-axis. Useful when overlaying repos that span
     /// several orders of magnitude in star count.
     pub log_y: bool,
-    /// Emit the brief trace reveal. Embed URLs are static by default because
+    /// Emit the motion layer. The bare URL is static because
     /// motion in someone else's README is their call, not ours.
     pub animate: bool,
 }
@@ -163,8 +151,8 @@ pub struct ChartConfig {
 impl Default for ChartConfig {
     fn default() -> Self {
         Self {
-            width: 1200,
-            height: 600,
+            width: 880,
+            height: 440,
             padding: 56,
             repo: String::new(),
             metric_label: "stars".to_string(),
@@ -268,123 +256,11 @@ fn render_single_svg(
     if series.is_empty() {
         return empty_svg(cfg, theme);
     }
-    let geom = Geometry::new(cfg);
-    // X coordinates depend on the alignment mode; in timeline mode the
-    // origin is shifted to the first star so day-0 sits at the left edge.
-    let xs = x_values(series, opts.axis);
-    let (x_min, x_span) = x_range(&xs);
-    let y_max = series.last().unwrap().stars.max(1);
-    let yscale = YScale::new(y_max, opts.log_y);
-
-    let x_at = |x: f32| geom.pad + ((x - x_min) / x_span) * geom.plot_w;
-    let y_at = |v: f32| geom.pad + geom.plot_h - yscale.frac(v) * geom.plot_h;
-
-    // Graphite: the trace is the object this sheet draws.
-    let ink = theme.fg;
-    let path = build_path(&xs, series, &x_at, &y_at);
-    let first_v = xs[0];
-    let last_v = *xs.last().unwrap();
-    let first_x = x_at(first_v);
-    let last_x = x_at(last_v);
-    let total = series.last().unwrap().stars;
-    let last_y = y_at(total as f32);
-
-    let dash = approximate_path_length(&xs, series, &x_at, &y_at);
-    let dash_offset = ((dash as f32) * (1.0 - progress)).round() as u32;
-
-    let ordinate = ordinate_axis(
-        &geom,
-        geom.left(),
-        &value_gradations(&yscale.ticks()),
-        &y_at,
-        Side::Left,
-        theme.border,
-        theme.muted,
-    );
-    let abscissa = abscissa_axis(
-        &geom,
-        &time_gradations(&nice_x_ticks(first_v, last_v), opts.axis),
-        &x_at,
-        theme.border,
-        theme.muted,
-    );
-    let span = span_dimension(
-        &geom,
-        first_x,
-        last_x,
-        &span_label(first_v, last_v, opts.axis),
-        theme,
-    );
-
-    // Drafting red, spent once per sheet: on the value measured at the
-    // final datum, and on nothing else.
-    let measured = format!("{} {}", fmt_count(total), cfg.metric_label);
-    let callout = value_leader(&geom, (last_x, last_y), &measured, theme);
-
-    let total_text = fmt_count(total);
-    let fields = [
-        TitleField {
-            label: "metric",
-            value: &cfg.metric_label,
-        },
-        TitleField {
-            label: "total",
-            value: &total_text,
-        },
-        TitleField {
-            label: "scale",
-            value: scale_field(opts),
-        },
-        TitleField {
-            label: "axis",
-            value: axis_field(opts.axis),
-        },
-    ];
-
-    // `<animate>` is emitted only for an explicit on-site opt-in. Public
-    // embed URLs are static by default.
-    //
-    // CRITICAL (static-embed invariant): the STATIC attributes must encode
-    // the *end* state (fully-drawn trace, `stroke-dashoffset="0"`), not the
-    // start of the draw-in. Consumers that render the SVG as a still (every
-    // rasterizer, npm/PyPI/Docker Hub READMEs, CSS `background-image`, and
-    // our own PNG/WebP path) never run the `<animate>`, so if the static
-    // offset were `{dash}` the whole trace would be dashed out of view and
-    // the sheet would render blank. The `<animate>` still starts the on-site
-    // draw-in from `{dash}` → `0` and freezes at the end; on a static render
-    // the baked `0` offset already shows the complete trace.
-    let motion = if animate {
-        format!(
-            r#"<animate class="motion" attributeName="stroke-dashoffset" from="{dash}" to="0" dur="{dur}s" fill="freeze" calcMode="spline" keySplines="0.23 1 0.32 1" />"#,
-            dur = cfg.draw_seconds,
-        )
-    } else {
-        String::new()
+    let opts = ChartOpts {
+        animate,
+        ..opts.clone()
     };
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Cumulative {metric_label} for {repo}">
-  <style><![CDATA[
-    .title {{ fill: {fg}; font: 600 18px {SANS}; }}
-    .grad {{ font: {GRAD_SIZE}px {MONO}; font-variant-numeric: tabular-nums; }}
-    .footer-link {{ fill: {muted}; font: 600 11px {SANS}; text-decoration: none; letter-spacing: 0.02em; }}
-    .footer-link:hover {{ fill: {fg}; }}
-{motion_css}  ]]></style>
-  <text class="title" x="{title_x:.1}" y="{title_y:.1}">{repo}</text>
-{ordinate}{abscissa}{span}  <path d="{path}" fill="none" stroke="{ink}" stroke-width="{W_EMPHASIS}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="{dash}" stroke-dashoffset="{dash_offset}">{motion}</path>
-{callout}{block}{footer}
-</svg>"##,
-        w = geom.w,
-        h = geom.h,
-        repo = escape_xml(&cfg.repo),
-        fg = theme.fg,
-        muted = theme.muted,
-        motion_css = reduced_motion_css(animate),
-        title_x = geom.left(),
-        title_y = geom.top() - TITLE_RISE,
-        metric_label = escape_xml(&cfg.metric_label),
-        block = sheet_block(&geom, &fields, theme),
-        footer = brand::footer_lockup(geom.right(), geom.h - 8.0, theme),
-    )
+    crate::star_sheet::render(series, cfg, theme, &opts, progress)
 }
 
 // Multi-repo overlay renderer
@@ -449,7 +325,7 @@ fn bounded_overlay(series_per_repo: &[(String, Vec<Point>)]) -> Vec<(String, Vec
 /// the race runs.
 const STATION_SIZE: f32 = 16.0;
 /// Milestone lettering, and the crossings a trace is marked at.
-const MILESTONE_SIZE: f32 = 10.0;
+const MILESTONE_SIZE: f32 = 13.0;
 const MILESTONES: [u32; 5] = [100, 1_000, 10_000, 100_000, 1_000_000];
 /// A pen riding a head: an open ring around a dot.
 const PEN_RING: f32 = 5.0;
@@ -515,10 +391,6 @@ impl Rect {
             && self.y0 - pad < other.y1
             && other.y0 - pad < self.y1
     }
-
-    fn contains(&self, x: f32, y: f32, pad: f32) -> bool {
-        x >= self.x0 - pad && x <= self.x1 + pad && y >= self.y0 - pad && y <= self.y1 + pad
-    }
 }
 
 /// One series as the overlay plots it.
@@ -535,7 +407,6 @@ struct OverlayTrace<'a> {
     /// cut at the playhead is a slice of it plus one segment to the head.
     path: String,
     ends: Vec<usize>,
-    dash: u32,
 }
 
 /// Where a trace stands at one moment.
@@ -566,7 +437,6 @@ struct Milestone {
 /// letters it at any playhead, so every frame of a race and the static sheet
 /// share one geometry.
 struct MultiSheet<'a> {
-    cfg: &'a ChartConfig,
     theme: &'a Theme,
     opts: &'a ChartOpts,
     geom: Geometry,
@@ -575,7 +445,6 @@ struct MultiSheet<'a> {
     traces: Vec<OverlayTrace<'a>>,
     /// Notation that never moves: the two axes.
     axes: String,
-    block: String,
     milestones: Vec<Milestone>,
 }
 
@@ -640,7 +509,6 @@ impl<'a> MultiSheet<'a> {
                     path.push_str(&format!("{command} {x:.1} {y:.1}"));
                     ends.push(path.len());
                 }
-                let dash = approximate_path_length(&xs, series, &x_at, &y_at);
                 OverlayTrace {
                     slug: slug.as_str(),
                     pen,
@@ -650,7 +518,6 @@ impl<'a> MultiSheet<'a> {
                     py,
                     path,
                     ends,
-                    dash,
                 }
             })
             .collect();
@@ -677,7 +544,6 @@ impl<'a> MultiSheet<'a> {
         );
 
         let mut sheet = Self {
-            cfg,
             theme,
             opts,
             geom,
@@ -685,18 +551,13 @@ impl<'a> MultiSheet<'a> {
             x_span,
             traces,
             axes: format!("{ordinate}{abscissa}"),
-            block: String::new(),
             milestones: Vec::new(),
         };
         let label_boxes = {
             let finished = sheet.heads(1.0);
             sheet.label_boxes(&finished)
         };
-        let block_at = sheet.block_corner(&label_boxes);
-        sheet.block = sheet.title_block(block_at);
-        let mut avoid = label_boxes;
-        avoid.push(block_at);
-        sheet.milestones = place_milestones(&sheet.traces, &sheet.geom, avoid);
+        sheet.milestones = place_milestones(&sheet.traces, &sheet.geom, label_boxes);
         Some(sheet)
     }
 
@@ -778,76 +639,6 @@ impl<'a> MultiSheet<'a> {
             .collect()
     }
 
-    /// The title block goes in the plot's bottom-right corner, where a
-    /// rising trace leaves paper, unless the data is there: a comparison
-    /// often has a small series ending in that corner, and a block over it
-    /// would hide its line end and its name. Then it moves to the top left,
-    /// which a cumulative trace reaches last. Deterministic: the corner with
-    /// less of the drawing under it wins, ties to the bottom right.
-    fn block_corner(&self, label_boxes: &[Rect]) -> Rect {
-        let height = texture::title_block_height(TITLE_FIELDS);
-        let bottom_right = Rect {
-            x0: self.geom.right() - TITLE_BLOCK_W,
-            y0: self.geom.baseline() - TITLE_BLOCK_LIFT - height,
-            x1: self.geom.right(),
-            y1: self.geom.baseline() - TITLE_BLOCK_LIFT,
-        };
-        let top_left = Rect {
-            x0: self.geom.left() + TITLE_BLOCK_LIFT,
-            y0: self.geom.top(),
-            x1: self.geom.left() + TITLE_BLOCK_LIFT + TITLE_BLOCK_W,
-            y1: self.geom.top() + height,
-        };
-        let covered = |rect: &Rect| -> usize {
-            let points: usize = self
-                .traces
-                .iter()
-                .map(|trace| {
-                    trace
-                        .px
-                        .iter()
-                        .zip(&trace.py)
-                        .filter(|(x, y)| rect.contains(**x, **y, 6.0))
-                        .count()
-                })
-                .sum();
-            // A hidden name is worse than any length of hidden line.
-            let names = label_boxes.iter().filter(|b| b.overlaps(rect, 2.0)).count();
-            points + names * 10_000
-        };
-        if covered(&top_left) < covered(&bottom_right) {
-            top_left
-        } else {
-            bottom_right
-        }
-    }
-
-    fn title_block(&self, at: Rect) -> String {
-        let series_count = self.traces.len().to_string();
-        let fields: [TitleField<'_>; TITLE_FIELDS] = [
-            TitleField {
-                label: "series",
-                value: &series_count,
-            },
-            TitleField {
-                label: "metric",
-                value: &self.cfg.metric_label,
-            },
-            TitleField {
-                label: "scale",
-                value: scale_field(self.opts),
-            },
-            TitleField {
-                label: "axis",
-                value: axis_field(self.opts.axis),
-            },
-        ];
-        format!(
-            "  {}\n",
-            texture::title_block(at.x0, at.y0, TITLE_BLOCK_W, &fields, self.theme)
-        )
-    }
-
     /// The sheet with every series drawn to `progress` (see
     /// [`render_multi_race`]). Anything at or past 1 is the finished drawing.
     fn render(&self, progress: f32) -> String {
@@ -861,23 +652,42 @@ impl<'a> MultiSheet<'a> {
         let mut leaders = String::new();
         let mut labels = String::new();
         let mut pens = String::new();
+        let racing = opts.animate && finished;
+        let mut ghosts = String::new();
+        let mut motion_css = String::new();
         for (index, (head, label)) in heads.iter().zip(&label_at).enumerate() {
             let pen = head.trace.pen;
-            let motion = if opts.animate && finished {
-                format!(
-                    "<animate class=\"motion\" attributeName=\"stroke-dashoffset\" from=\"{dash}\" to=\"0\" begin=\"{begin:.2}s\" dur=\"{dur}s\" fill=\"freeze\" calcMode=\"spline\" keySplines=\"0.23 1 0.32 1\" />",
-                    dash = head.trace.dash,
-                    begin = (index as f32 * 0.07).min(0.35),
-                    dur = self.cfg.draw_seconds,
-                )
-            } else {
-                String::new()
-            };
             paths.push_str(&format!(
-                "  <path d=\"{d}\" fill=\"none\" stroke=\"{pen}\" stroke-width=\"{W_EMPHASIS}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"{dash}\" stroke-dashoffset=\"0\">{motion}</path>\n",
+                "  <path d=\"{d}\" fill=\"none\" stroke=\"{pen}\" stroke-width=\"{TRACE_WEIGHT}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n",
                 d = head.path,
-                dash = head.trace.dash,
             ));
+            if racing {
+                // The finished race stays on the sheet behind the running one.
+                ghosts.push_str(&format!(
+                    "  <path d=\"{d}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"1.5\" />\n",
+                    d = head.path,
+                    ink = theme.border,
+                ));
+                let points: Vec<(f32, f32)> = head
+                    .trace
+                    .px
+                    .iter()
+                    .copied()
+                    .zip(head.trace.py.iter().copied())
+                    .collect();
+                motion_css.push_str(&crate::star_sheet::pen_css(
+                    &format!("r{index}"),
+                    &points,
+                    geom.left(),
+                    geom.right(),
+                ));
+                pens.push_str(&format!(
+                    "  <circle class=\"r{index}\" r=\"6\" fill=\"{pen}\" stroke=\"{bg}\" stroke-width=\"2\" transform=\"translate({x} {y})\" />\n",
+                    bg = theme.bg,
+                    x = texture::coord(head.at.0),
+                    y = texture::coord(head.at.1),
+                ));
+            }
             let (leader, lettering) = series_label(head, *label, theme);
             leaders.push_str(&leader);
             labels.push_str(&lettering);
@@ -893,49 +703,49 @@ impl<'a> MultiSheet<'a> {
             }
         }
 
-        // The finished sheet dimensions its whole span. While the race runs
-        // that dimension gives way to the playhead: a section line at the
-        // moment being drawn, and that moment lettered in the title row. Drafting red, because it is the one travelling
-        // station on the sheet.
+        // A frame of a race states the moment it stands at: a section line and
+        // that moment lettered in the title row, in drafting red because it is
+        // the one travelling station on the sheet.
         let station = if finished {
-            span_dimension(
-                geom,
-                self.x_at(self.x_min),
-                self.x_at(self.x_min + self.x_span),
-                &span_label(self.x_min, self.x_min + self.x_span, opts.axis),
-                theme,
-            )
+            String::new()
         } else {
             self.playhead(at)
         };
 
-        let title = if self.traces.len() == 1 {
-            escape_xml(self.traces[0].slug)
+        let names: Vec<&str> = self.traces.iter().map(|trace| trace.slug).collect();
+        let versus = names.join(" vs ");
+        let title = escape_xml(&if versus.chars().count() <= TITLE_CHARS {
+            versus
         } else {
-            escape_xml(&format!("Star history · {} repos", self.traces.len()))
+            format!("Star history of {} repositories", names.len())
+        });
+        let (traces, motion_sheet) = if racing {
+            motion_css.push_str(&crate::star_sheet::reveal_css(geom.left()));
+            (
+                format!(
+                    "{ghosts}  <clipPath id=\"plotted\"><rect class=\"plot\" x=\"{x}\" y=\"0\" width=\"{w}\" height=\"{h}\" /></clipPath>\n  <g clip-path=\"url(#plotted)\">\n{paths}  </g>\n",
+                    x = texture::coord(geom.left()),
+                    w = texture::coord(geom.plot_w + 6.0),
+                    h = texture::coord(geom.h),
+                ),
+                crate::motion::sheet(&motion_css),
+            )
+        } else {
+            (paths, String::new())
         };
 
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Star history overlay">
-  <style><![CDATA[
-    .title {{ fill: {fg}; font: 600 18px {SANS}; }}
-    .grad {{ font: {GRAD_SIZE}px {MONO}; font-variant-numeric: tabular-nums; }}
-    .footer-link {{ fill: {muted}; font: 600 11px {SANS}; text-decoration: none; letter-spacing: 0.02em; }}
-    .footer-link:hover {{ fill: {fg}; }}
-{motion_css}  ]]></style>
-  <text class="title" x="{title_x:.1}" y="{title_y:.1}">{title}</text>
-{axes}{station}{block}{paths}{marks}{leaders}{labels}{pens}{footer}
+{style}{motion_sheet}  <text class="title" x="{title_x:.1}" y="{title_y:.1}">{title}</text>
+{axes}{station}{traces}{marks}{leaders}{labels}{pens}{footer}
 </svg>"##,
             w = geom.w,
             h = geom.h,
-            fg = theme.fg,
-            muted = theme.muted,
-            motion_css = reduced_motion_css(opts.animate && finished),
+            style = chart_css(theme),
             title_x = geom.left(),
             title_y = geom.top() - TITLE_RISE,
             axes = self.axes,
-            block = self.block,
-            footer = brand::footer_lockup(geom.right(), geom.h - 8.0, theme),
+            footer = brand::footer_lockup(geom.right(), geom.h - 12.0, theme),
         )
     }
 
@@ -966,9 +776,6 @@ impl<'a> MultiSheet<'a> {
         )
     }
 }
-
-/// Rows in the overlay's title block.
-const TITLE_FIELDS: usize = 4;
 
 /// Where a line-end label is lettered along x: just short of its datum, or
 /// past it when the datum is too near the left edge to letter before it.
@@ -1070,7 +877,7 @@ fn place_milestones(
                 break;
             }
             let (x, y) = (trace.px[index], trace.py[index]);
-            if last_x - x < MILESTONE_SIZE * 4.0 || geom.baseline() - y < 14.0 {
+            if last_x - x < MILESTONE_SIZE * 4.0 || geom.baseline() - y < 10.0 {
                 continue;
             }
             let label = milestone_label(threshold);
@@ -1253,20 +1060,12 @@ fn render_overlay_svg_inner(
         theme.border,
         theme.muted,
     ));
-    let span = span_dimension(
-        &geom,
-        x_at(x_min),
-        x_at(x_max),
-        &span_label(x_min, x_max, opts.axis),
-        theme,
-    );
-
     // Traces. The downloads trace is the only dashed one on the sheet: a
     // measured-but-secondary quantity, drawn the way a drawing draws a
     // hidden or referenced edge.
     let star_path = build_path(&star_xs, stars, &x_at, &star_y_at);
     let mut paths = format!(
-        "  <path d=\"{star_path}\" fill=\"none\" stroke=\"{star_pen}\" stroke-width=\"{W_EMPHASIS}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n",
+        "  <path d=\"{star_path}\" fill=\"none\" stroke=\"{star_pen}\" stroke-width=\"{TRACE_WEIGHT}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n",
     );
     let star_end = (
         x_at(*star_xs.last().unwrap()),
@@ -1290,58 +1089,47 @@ fn render_overlay_svg_inner(
     if let Some(dl_end) = dl_end {
         let dl_path = build_download_path(&dl_xs, downloads, &x_at, &dl_y_at);
         paths.push_str(&format!(
-            "  <path d=\"{dl_path}\" fill=\"none\" stroke=\"{dl_pen}\" stroke-width=\"{W_EMPHASIS}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"6 4\" />\n",
+            "  <path d=\"{dl_path}\" fill=\"none\" stroke=\"{dl_pen}\" stroke-width=\"{TRACE_WEIGHT}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"8 7\" />\n",
         ));
         if let Some(dl_label) = overlay.downloads_label.as_ref() {
             labels.push_str(&end_label(&geom, dl_end, label_ys[1], dl_label, dl_pen));
         }
     }
 
-    let title = escape_xml(&format!("{} · stars vs. usage", overlay.repo));
-    let mut fields = vec![
-        TitleField {
-            label: "metric",
-            value: &cfg.metric_label,
-        },
-        TitleField {
-            label: "scale",
-            value: scale_field(opts),
-        },
-        TitleField {
-            label: "axis",
-            value: axis_field(opts.axis),
-        },
-    ];
-    // When no registry answered, the sheet says so in the title block rather
-    // than floating a loose note over the drawing. A title block is where a
-    // drawing states what it is, and that includes what it does not carry.
-    if !has_downloads {
-        fields.push(TitleField {
-            label: "downloads",
-            value: "no package downloads found",
-        });
-    }
+    let title = escape_xml(&overlay.repo);
+    // When no registry answered, the sheet says so in its title row.
+    let note = if has_downloads {
+        String::new()
+    } else {
+        format!(
+            "  <text class=\"grad\" x=\"{x}\" y=\"{y}\" text-anchor=\"end\" fill=\"{ink}\">no package downloads found</text>\n",
+            x = texture::coord(geom.right()),
+            y = texture::coord(geom.top() - TITLE_RISE),
+            ink = theme.ink_3,
+        )
+    };
 
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Stars vs. usage for {repo}">
-  <style><![CDATA[
-    .title {{ fill: {fg}; font: 600 18px {SANS}; }}
-    .grad {{ font: {GRAD_SIZE}px {MONO}; font-variant-numeric: tabular-nums; }}
-    .footer-link {{ fill: {muted}; font: 600 11px {SANS}; text-decoration: none; letter-spacing: 0.02em; }}
-    .footer-link:hover {{ fill: {fg}; }}
-  ]]></style>
-  <text class="title" x="{title_x:.1}" y="{title_y:.1}">{title}</text>
-{axes}{span}{paths}{labels}{block}{footer}
+{style}  <text class="title" x="{title_x:.1}" y="{title_y:.1}">{title}</text>
+{note}{axes}{paths}{labels}{footer}
 </svg>"##,
         w = geom.w,
         h = geom.h,
         repo = escape_xml(&overlay.repo),
-        fg = theme.fg,
-        muted = theme.muted,
+        style = chart_css(theme),
         title_x = geom.left(),
         title_y = geom.top() - TITLE_RISE,
-        block = sheet_block(&geom, &fields, theme),
-        footer = brand::footer_lockup(geom.right(), geom.h - 8.0, theme),
+        footer = brand::footer_lockup(geom.right(), geom.h - 12.0, theme),
+    )
+}
+
+/// The lettering every plotted sheet shares.
+fn chart_css(theme: &Theme) -> String {
+    format!(
+        "  <style><![CDATA[\n    .title {{ fill: {fg}; font: 600 17px {SANS}; }}\n    .grad {{ font: {GRAD_SIZE}px {SANS}; font-variant-numeric: tabular-nums; }}\n    .footer-link {{ fill: {muted}; font: 600 13px {SANS}; }}\n  ]]></style>\n",
+        fg = theme.fg,
+        muted = theme.muted,
     )
 }
 
@@ -1437,57 +1225,6 @@ fn abscissa_axis(
     out
 }
 
-/// The overall dimension below the baseline: an extension tick at each end
-/// of the plotted span and a dimension line between them carrying the time
-/// range, with the rule cut for its own lettering.
-///
-/// Skipped when the span is too short to dimension. Two terminators and a
-/// value crammed into twenty pixels measure nothing legibly.
-fn span_dimension(geom: &Geometry, x0: f32, x1: f32, value: &str, theme: &Theme) -> String {
-    let width = x1 - x0;
-    if !width.is_finite() || width < 96.0 {
-        return String::new();
-    }
-    let baseline = geom.baseline();
-    format!(
-        "  {left}{right}{dimension}\n",
-        left = texture::extension_tick(x0, baseline, Side::Down, SPAN_TICK, theme.border),
-        right = texture::extension_tick(x1, baseline, Side::Down, SPAN_TICK, theme.border),
-        dimension = texture::dimension_h(
-            x0,
-            x1,
-            baseline + SPAN_DROP,
-            &Dimension {
-                value,
-                ink: theme.muted,
-                ground: theme.bg,
-                size: SPAN_VALUE_SIZE,
-            },
-        ),
-    )
-}
-
-/// The leader that spends this sheet's drafting red: a line from the final
-/// datum out to the value measured there, with a filled terminator landing
-/// on the point itself.
-///
-/// The label sits in the header band above the plot, which is empty on the
-/// right on every sheet, so the leader is short and can never be crossed by
-/// the trace it points at.
-fn value_leader(geom: &Geometry, datum: (f32, f32), value: &str, theme: &Theme) -> String {
-    let label_x = (datum.0 - 10.0).max(geom.left() + 96.0);
-    format!(
-        "  {}\n",
-        texture::leader(
-            datum,
-            (label_x, geom.top() - LEADER_RISE),
-            value,
-            LEADER_SIZE,
-            theme.accent,
-        )
-    )
-}
-
 /// A series' own name, on a leader landing on that series' last datum.
 ///
 /// Every multi-series sheet carries these: the pen set sits in one narrow
@@ -1529,24 +1266,6 @@ fn label_heights(ends: &[(f32, f32)]) -> Vec<f32> {
         ceiling = y - LABEL_STACK;
     }
     out
-}
-
-/// The title block, in the plot's bottom-right corner with its outer corner
-/// cut. It carries only fields the caller already supplies: what was
-/// measured, how much of it there is, and the two parameters that decide
-/// what the drawing means (its scale and its axis).
-fn sheet_block(geom: &Geometry, fields: &[TitleField<'_>], theme: &Theme) -> String {
-    let height = texture::title_block_height(fields.len());
-    format!(
-        "  {}\n",
-        texture::title_block(
-            geom.right() - TITLE_BLOCK_W,
-            geom.baseline() - TITLE_BLOCK_LIFT - height,
-            TITLE_BLOCK_W,
-            fields,
-            theme,
-        )
-    )
 }
 
 /// Gradations for a value axis: each tick and its compact lettering.
@@ -1611,36 +1330,6 @@ fn time_gradations(ticks: &[f32], axis: TimeAxis) -> Vec<(f32, String)> {
         .iter()
         .map(|v| (*v, format_x_tick(*v, axis)))
         .collect()
-}
-
-/// The value a span dimension letters: where the series starts and where it
-/// ends, in the same lettering the abscissa uses.
-fn span_label(first: f32, last: f32, axis: TimeAxis) -> String {
-    format!(
-        "{} - {}",
-        format_x_tick(first, axis),
-        format_x_tick(last, axis)
-    )
-}
-
-fn scale_field(opts: &ChartOpts) -> &'static str {
-    if opts.log_y { "LOG" } else { "LINEAR" }
-}
-
-fn axis_field(axis: TimeAxis) -> &'static str {
-    match axis {
-        TimeAxis::Date => "DATE",
-        TimeAxis::Timeline => "TIMELINE",
-    }
-}
-
-/// The reduced-motion rule, emitted only on a sheet that actually moves.
-fn reduced_motion_css(animate: bool) -> &'static str {
-    if animate {
-        "    @media (prefers-reduced-motion: reduce) { .motion { display: none; } }\n"
-    } else {
-        ""
-    }
 }
 
 /// Per-point x-values for a cumulative-download series under the given
@@ -1740,14 +1429,6 @@ fn x_values(series: &[Point], axis: TimeAxis) -> Vec<f32> {
     }
 }
 
-fn x_range(xs: &[f32]) -> (f32, f32) {
-    let min = xs.iter().copied().fold(f32::INFINITY, f32::min);
-    let max = xs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let min = if min.is_finite() { min } else { 0.0 };
-    let max = if max.is_finite() { max } else { 1.0 };
-    (min, (max - min).max(1.0))
-}
-
 /// Y-axis scaling — linear or log10. Keeps the fraction mapping and the
 /// gradation set in one place so every renderer agrees.
 struct YScale {
@@ -1805,27 +1486,6 @@ fn build_path(
         }
     }
     s
-}
-
-fn approximate_path_length(
-    xs: &[f32],
-    series: &[Point],
-    x_at: &impl Fn(f32) -> f32,
-    y_at: &impl Fn(f32) -> f32,
-) -> u32 {
-    let mut total = 0.0_f32;
-    let mut prev: Option<(f32, f32)> = None;
-    for (i, p) in series.iter().enumerate() {
-        let x = x_at(xs[i]);
-        let y = y_at(p.stars as f32);
-        if let Some((px, py)) = prev {
-            let dx = x - px;
-            let dy = y - py;
-            total += (dx * dx + dy * dy).sqrt();
-        }
-        prev = Some((x, y));
-    }
-    (total.ceil() as u32).max(1)
 }
 
 fn nice_y_ticks(y_max: f32) -> Vec<i32> {
@@ -1998,7 +1658,6 @@ mod tests {
             "radialGradient",
             "<pattern",
             "<mask",
-            "url(#",
             "filter=",
             "feGaussianBlur",
             "opacity=",
@@ -2063,7 +1722,7 @@ mod tests {
             &ChartOpts::default(),
         );
         // The measured value rides the leader on the final datum.
-        assert!(svg.contains("100.0k stars"));
+        assert!(svg.contains(": 100000 stars"));
         assert!(svg.len() < 150_000, "bounded chart was {} bytes", svg.len());
     }
 
@@ -2088,105 +1747,6 @@ mod tests {
         assert!(svg.contains("No star history available"));
         assert!(svg.contains("data-gitdebt-logo=\"true\""));
         assert!(svg.starts_with("<svg"));
-    }
-
-    /// The sheet is graphite on paper: the trace is the theme's ink, and the
-    /// one measured value on it is the only drafting red anywhere.
-    #[test]
-    fn the_trace_is_graphite_and_only_the_measured_value_is_red() {
-        let arrivals: Vec<_> = (0..10).map(|i| at(i * 86_400)).collect();
-        let series = cumulative_series(&arrivals);
-        let svg = render_svg(
-            &series,
-            &ChartConfig {
-                repo: "owner/repo".into(),
-                ..ChartConfig::default()
-            },
-            &crate::theme::LIGHT,
-            &animated_opts(),
-        );
-        assert!(svg.contains(&format!("stroke=\"{}\"", LIGHT.fg)));
-        assert_eq!(LIGHT.fg, "#111417");
-        // Drafting red appears only on the leader: its line, its terminator
-        // and its lettering. Nothing else on the sheet is signal.
-        assert_eq!(svg.matches(LIGHT.accent).count(), 3);
-        // Exactly one trace → exactly one <animate>.
-        assert_eq!(svg.matches("<animate ").count(), 1);
-        assert!(svg.contains(r#"dur="0.22s""#));
-        assert!(svg.contains(r#"keySplines="0.23 1 0.32 1""#));
-        assert!(svg.contains("prefers-reduced-motion: reduce"));
-        assert!(svg.contains("owner/repo"));
-        assert!(svg.contains("stars"));
-        assert!(svg.contains("gitdebt.com"));
-        assert!(svg.contains("data-gitdebt-logo=\"true\""));
-        // No detection language anywhere.
-        assert!(!svg.contains("suspicious"));
-        assert!(!svg.contains("fake"));
-        assert_is_a_drawing(&svg);
-    }
-
-    /// The notation is what makes this a drawing rather than a chart with a
-    /// theme: a baseline, extension ticks that stand clear of their datums,
-    /// a dimension cut for its own value, a leader, and a title block.
-    #[test]
-    fn the_sheet_carries_its_notation() {
-        let series = cumulative_series(&(0..40).map(|i| at(i * 86_400)).collect::<Vec<_>>());
-        let cfg = ChartConfig {
-            repo: "owner/repo".into(),
-            ..ChartConfig::default()
-        };
-        let svg = render_svg(&series, &cfg, &LIGHT, &ChartOpts::default());
-        let geom = Geometry::new(&cfg);
-
-        // The baseline runs the full plot width at y = baseline().
-        assert!(svg.contains(&format!(
-            "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"",
-            geom.left(),
-            geom.baseline(),
-            geom.right(),
-            geom.baseline()
-        )));
-        // The span dimension is cut for its lettering, not boxed behind it.
-        assert!(svg.contains("paint-order=\"stroke\""));
-        assert!(svg.contains(&format!("stroke=\"{}\"", LIGHT.bg)));
-        // The dimension carries the time range in the sheet's own lettering.
-        assert!(svg.contains("Jan 1970 - Feb 1970"));
-        // A title block, with its one chamfered corner and its fields.
-        assert!(svg.contains(">METRIC<") && svg.contains(">TOTAL<"));
-        assert!(svg.contains(">SCALE<") && svg.contains(">AXIS<"));
-        assert!(svg.contains(">LINEAR<") && svg.contains(">DATE<"));
-        assert!(svg.contains(&format!("letter-spacing=\"{}\"", texture::LABEL_TRACKING)));
-        // Three line weights and no others.
-        for width in [
-            texture::W_CONSTRUCTION,
-            texture::W_OBJECT,
-            texture::W_EMPHASIS,
-        ] {
-            assert!(svg.contains(&format!("stroke-width=\"{width}\"")));
-        }
-        assert!(!svg.contains("stroke-width=\"2.5\""));
-        assert!(!svg.contains("stroke-width=\"8\""));
-        assert_is_a_drawing(&svg);
-    }
-
-    /// Extension ticks stand clear of the datum they measure, and the span's
-    /// terminators land exactly on it.
-    #[test]
-    fn extension_ticks_stand_clear_of_the_baseline() {
-        let series = cumulative_series(&(0..30).map(|i| at(i * 86_400)).collect::<Vec<_>>());
-        let cfg = ChartConfig::default();
-        let geom = Geometry::new(&cfg);
-        let svg = render_svg(&series, &cfg, &LIGHT, &ChartOpts::default());
-        let baseline = geom.baseline();
-        // A tick springs from baseline + TICK_CLEARANCE, never from the
-        // baseline itself.
-        assert!(svg.contains(&format!("y1=\"{:.2}\"", baseline + texture::TICK_CLEARANCE)));
-        assert!(svg.contains(&format!(
-            "y2=\"{:.2}\"",
-            baseline + texture::TICK_CLEARANCE + SPAN_TICK
-        )));
-        // The dimension line sits between the two ticks' ends.
-        assert!(svg.contains(&format!("y1=\"{:.2}\" x2=", baseline + SPAN_DROP)));
     }
 
     /// The GIF encoder's frames are the same sheet re-plotting itself: only
@@ -2222,52 +1782,6 @@ mod tests {
     }
 
     #[test]
-    fn render_svg_static_frame_is_full_line_not_blank() {
-        // The static (SMIL-stripped) frame MUST show the fully-drawn trace:
-        // the trace <path> carries `stroke-dashoffset="0"` (end state), never
-        // `stroke-dashoffset="{dash}"` (start state, trace hidden). A consumer
-        // that ignores the <animate> would otherwise render blank.
-        let arrivals: Vec<_> = (0..12).map(|i| at(i * 86_400)).collect();
-        let series = cumulative_series(&arrivals);
-        let svg = render_svg(
-            &series,
-            &ChartConfig {
-                repo: "owner/repo".into(),
-                ..ChartConfig::default()
-            },
-            &crate::theme::LIGHT,
-            &animated_opts(),
-        );
-        // The drawable trace's static offset must be exactly 0.
-        assert!(
-            svg.contains(r#"stroke-dashoffset="0""#),
-            "trace path must bake the end-state offset (0 = fully drawn)"
-        );
-        // The animate still starts hidden (from={dash}) and freezes drawn.
-        assert!(svg.contains(r#"from="#) && svg.contains(r#"to="0""#));
-        assert!(svg.contains(r#"fill="freeze""#));
-        // Guard the exact bug: the path element itself must NOT statically
-        // offset by the dash length (which would hide the whole trace).
-        // Derive the dash and assert it isn't used as the static dashoffset.
-        let xs = x_values(&series, TimeAxis::Date);
-        let geom = Geometry::new(&ChartConfig {
-            repo: "owner/repo".into(),
-            ..ChartConfig::default()
-        });
-        let y_max = series.last().unwrap().stars.max(1);
-        let yscale = YScale::new(y_max, false);
-        let (x_min, x_span) = x_range(&xs);
-        let x_at = |x: f32| geom.pad + ((x - x_min) / x_span) * geom.plot_w;
-        let y_at = |v: f32| geom.pad + geom.plot_h - yscale.frac(v) * geom.plot_h;
-        let dash = approximate_path_length(&xs, &series, &x_at, &y_at);
-        assert!(dash > 1, "sanity: a real trace has non-trivial length");
-        assert!(
-            !svg.contains(&format!(r#"stroke-dashoffset="{dash}""#)),
-            "static dashoffset must be 0, not the dash length (blank-frame bug)"
-        );
-    }
-
-    #[test]
     fn render_svg_is_static_by_default_and_leaves_the_canvas_transparent() {
         let series = cumulative_series(&[at(1), at(2)]);
         let light = render_svg(
@@ -2289,11 +1803,11 @@ mod tests {
         // `<picture>` embed already guarantees is the matching one. The one
         // filled surface is the title block, which is the system's single
         // step of tone and never the full canvas.
-        assert!(!light.contains(&format!("fill=\"{}\"", LIGHT.bg)));
-        assert!(!dark.contains(&format!("fill=\"{}\"", DARK.bg)));
-        assert!(!light.contains("data-gitdebt-canvas"));
-        assert!(light.contains(r#"stroke-dashoffset="0""#));
-        assert!(dark.contains(r#"stroke-dashoffset="0""#));
+        for (svg, theme) in [(&light, &LIGHT), (&dark, &DARK)] {
+            assert!(!svg.contains("<rect width=\"100%\""));
+            assert!(!svg.contains(&format!("<rect fill=\"{}\"", theme.bg)));
+            assert!(!svg.contains("@keyframes"));
+        }
         assert_is_a_drawing(&light);
         assert_is_a_drawing(&dark);
     }
@@ -2406,13 +1920,12 @@ mod tests {
         let b = cumulative_series(&[at(1), at(2)]);
         let series = vec![("o/a".to_string(), a), ("o/b".to_string(), b)];
         let svg = render_multi_svg(&series, &ChartConfig::default(), &DARK, &animated_opts());
-        // One reveal per trace, and every trace bakes its end state.
-        assert_eq!(svg.matches("<animate ").count(), 2);
-        assert_eq!(svg.matches(r#"stroke-dashoffset="0""#).count(), 2);
+        // One pen for each trace, over traces that are whole without it.
+        assert!(svg.contains("@keyframes r0") && svg.contains("@keyframes r1"));
         assert!(svg.contains("#a88fd6"));
         assert!(svg.contains("#5db5b5"));
-        assert!(svg.contains("prefers-reduced-motion: reduce"));
-        assert!(!svg.contains("animateTransform"));
+        assert!(svg.contains("prefers-reduced-motion: no-preference"));
+        assert!(!crate::motion::strip(&svg).contains("@keyframes"));
         assert_is_a_drawing(&svg);
     }
 
@@ -2571,21 +2084,11 @@ mod tests {
             &LIGHT,
             &ChartOpts::default(),
         );
-        let ticks = nice_x_ticks(
-            series.first().unwrap().at.timestamp() as f32,
-            series.last().unwrap().at.timestamp() as f32,
-        );
-        let first = format_x_tick(ticks[0], TimeAxis::Date);
-        let last = format_x_tick(*ticks.last().unwrap(), TimeAxis::Date);
-        // Each end appears exactly once on the sheet: inside the dimension.
-        assert_eq!(svg.matches(&first).count(), 1);
-        assert_eq!(svg.matches(&last).count(), 1);
-        assert!(svg.contains(&format!("{first} - {last}")));
-        // The three interior gradations are lettered under the baseline.
-        for interior in &ticks[1..ticks.len() - 1] {
-            let label = format_x_tick(*interior, TimeAxis::Date);
-            assert!(svg.contains(&format!(">{label}<")), "{label} missing");
-        }
+        // April 2022 to December 2023: years by their number, and no label at
+        // either end, where it would leave the sheet.
+        assert!(svg.contains(">2023<"));
+        assert!(svg.contains(">Jul<") && svg.contains(">Oct<"));
+        assert!(!svg.contains(">Dec<"));
     }
 
     #[test]
@@ -2631,8 +2134,8 @@ mod tests {
                 animate: false,
             },
         );
-        assert!(svg.contains(">TIMELINE<") && svg.contains(">LOG<"));
-        assert!(svg.contains("0d - 1.1y"));
+        assert!(svg.contains(">day 90<") && svg.contains(">day 360<"));
+        assert!(!svg.contains(">1970<"));
         assert_is_a_drawing(&svg);
     }
 
@@ -2659,13 +2162,6 @@ mod tests {
         let series = cumulative_series(&[at(1_700_000_000)]);
         let cfg = ChartConfig::default();
         let svg = render_svg(&series, &cfg, &LIGHT, &ChartOpts::default());
-        let geom = Geometry::new(&cfg);
-        // No span dimension: two terminators and a value in zero pixels
-        // would measure nothing.
-        assert!(!svg.contains("paint-order=\"stroke\""));
-        // The leader's label stays inside the sheet rather than running off
-        // the left edge.
-        assert!(svg.contains(&format!("x=\"{:.2}\"", geom.left() + 96.0 + 4.0)));
         assert!(!svg.contains("NaN"));
         assert_is_a_drawing(&svg);
     }
@@ -2868,10 +2364,6 @@ mod tests {
             "the station is the playhead's date"
         );
         assert!(racing.contains(LIGHT.accent));
-        assert!(
-            !racing.contains("Jan 1970 - Apr 1970"),
-            "the span gives way to the station"
-        );
 
         assert!(finished.contains("> 1.0k</tspan>") && finished.contains("> 2.4k</tspan>"));
         assert!(
@@ -2879,7 +2371,6 @@ mod tests {
             "no pen at rest"
         );
         assert!(!finished.contains(LIGHT.accent));
-        assert!(finished.contains("Jan 1970 - Apr 1970"));
     }
 
     /// The 100, 1k, 10k, 100k and 1M crossings are marked on the finished
@@ -2920,42 +2411,6 @@ mod tests {
                 mark.label
             );
         }
-    }
-
-    /// The title block takes the bottom-right corner unless a line ends
-    /// there, and then moves to the top left rather than hide it.
-    #[test]
-    fn the_title_block_never_sits_on_a_line_end() {
-        let cfg = ChartConfig::default();
-        let opts = ChartOpts::default();
-        let corner = |series: &[(String, Vec<Point>)]| {
-            let sheet = MultiSheet::new(series, &cfg, &LIGHT, &opts).unwrap();
-            let heads = sheet.heads(1.0);
-            let boxes = sheet.label_boxes(&heads);
-            (sheet.block_corner(&boxes).x0, sheet.geom.left())
-        };
-        let (x0, left) = corner(&race_pair());
-        assert!(
-            x0 > left + TITLE_BLOCK_LIFT,
-            "both lines end high: bottom right"
-        );
-
-        let mut with_small = race_pair();
-        with_small.push((
-            "o/small".to_string(),
-            (0..=100)
-                .map(|d| Point {
-                    at: at(d * 86_400),
-                    stars: d as u32 + 1,
-                })
-                .collect(),
-        ));
-        let (x0, left) = corner(&with_small);
-        assert_eq!(
-            x0,
-            left + TITLE_BLOCK_LIFT,
-            "a line ends low on the right: top left"
-        );
     }
 
     #[test]

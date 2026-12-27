@@ -1817,7 +1817,7 @@ mod tests {
     #[test]
     fn overlay_linear_vs_log_right_axis_math() {
         // Cumulative downloads: 1, 1_000, 1_000_000 (dl_max = 1e6).
-        // Default geometry: pad = 56, plot_h = 600 - 2*56 - 24 = 464.
+        // Default geometry: pad = 56, plot_h = 440 - 2*56 - 24 = 304.
         let lin = overlay_from_fixture(false);
         let log = overlay_from_fixture(true);
         // The downloads line is the only dashed path.
@@ -1829,16 +1829,16 @@ mod tests {
         assert!((lin_pts[2].1 - 56.0).abs() < 0.2, "linear max at top");
         assert!((log_pts[2].1 - 56.0).abs() < 0.2, "log max at top");
         // Mid point (1_000 of 1_000_000): linear ≈ bottom
-        // (y ≈ 56 + 464·(1 − 0.001) ≈ 519.5); log ≈ half height
-        // (ln(1001)/ln(1e6+1) ≈ 0.5 → y ≈ 288).
+        // (y ≈ 56 + 304·(1 − 0.001) ≈ 359.7); log ≈ half height
+        // (ln(1001)/ln(1e6+1) ≈ 0.5 → y ≈ 208).
         let y_lin_mid = lin_pts[1].1;
         let y_log_mid = log_pts[1].1;
-        assert!(y_lin_mid > 500.0, "linear mid near bottom, got {y_lin_mid}");
+        assert!(y_lin_mid > 340.0, "linear mid near bottom, got {y_lin_mid}");
         assert!(
-            y_log_mid < 300.0,
+            y_log_mid < 220.0,
             "log mid near half height, got {y_log_mid}"
         );
-        assert!(y_lin_mid - y_log_mid > 200.0);
+        assert!(y_lin_mid - y_log_mid > 130.0);
         // Shared x-axis: downloads and stars span the same x range.
         let star_pts = path_points(&lin, "stroke=\"#1e7777\"");
         assert!((star_pts[0].0 - lin_pts[0].0).abs() < 0.2);

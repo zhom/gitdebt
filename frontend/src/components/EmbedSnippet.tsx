@@ -119,7 +119,7 @@ export function EmbedSnippet({
   const [mode, setMode] = useState<Mode>("markdown");
   const [theme, setTheme] = useState<ThemeChoice>("auto");
   const [selectedFormat, setSelectedFormat] = useState<Format>("svg");
-  const [animate, setAnimate] = useState(false);
+  const [animate, setAnimate] = useState(true);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -186,9 +186,8 @@ export function EmbedSnippet({
     if (selectedFormat === "gif" && !supportsGif) setSelectedFormat("svg");
   }, [selectedFormat, supportsGif]);
 
-  // `animate=1` rides only an explicitly requested SVG. The published catalog
-  // stays static by default, so this parameter exists here and nowhere else:
-  // it is a choice this visitor made, in this builder, for their own README.
+  // An SVG moves unless this visitor turns the motion off, as in the published
+  // catalog. A route with no motion of its own ignores the parameter.
   // A GIF is already a request for motion, so a caller may name the motion its
   // GIF plays: the comparison asks for its star race.
   const formatParams =
@@ -213,8 +212,17 @@ export function EmbedSnippet({
   const page = withRef(linkHref, "readme");
   const flatUrl = theme === "dark" ? darkUrl : lightUrl;
 
+  // The still image for readers who ask for reduced motion. It names no color
+  // scheme and paints its own ground: see `MOTION_RULE` in `readme-embeds.ts`.
+  const still =
+    selectedFormat === "svg" && animate
+      ? `
+    <source media="(prefers-reduced-motion: reduce)" srcset="${srcsetUrl(
+      appendParams(`${apiBase}${chartPath}`, [...stateParams(state), "theme=light", "ground=1"]),
+    )}" />`
+      : "";
   const picture = `<a href="${page}">
-  <picture>
+  <picture>${still}
     <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(darkUrl)}" />
     <img alt="${alt}" src="${lightUrl}" />
   </picture>

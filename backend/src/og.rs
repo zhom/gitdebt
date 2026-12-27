@@ -85,6 +85,8 @@ const CONTENT_RIGHT: f32 = OG_WIDTH as f32 - CONTENT_X;
 
 /// The subject line: the repository slug, the compare title, the handle.
 const SUBJECT_SIZE: f32 = 82.0;
+/// Smallest size a long name is lettered at before it is cut.
+const SUBJECT_MIN: f32 = 46.0;
 const SUBJECT_BASELINE: f32 = 174.0;
 /// The quiet mono line under the subject.
 const SECONDARY_SIZE: f32 = 28.0;
@@ -194,6 +196,7 @@ pub fn render_repo_card(card: &RepoCard, theme: &Theme) -> String {
     match Range::of(&[card.series.as_slice()], card.stars) {
         Some(range) => {
             notation.push_str(&zero_datum(&band, theme));
+            notation.push_str(&ground(&card.series, &band, &range, theme));
             notation.push_str(&trace(
                 &card.series,
                 &band,
@@ -577,8 +580,8 @@ fn zero_datum(band: &Band, theme: &Theme) -> String {
     )
 }
 
-/// The object line: the cumulative star trace, in drawing units.
-fn trace(series: &[Point], band: &Band, range: &Range, ink: &str, weight: f32) -> String {
+/// The outline of a series, in drawing units.
+fn outline(series: &[Point], band: &Band, range: &Range) -> String {
     let mut d = String::with_capacity(TRACE_SAMPLES * 18);
     for (nth, point) in sample(series).into_iter().enumerate() {
         d.push_str(if nth == 0 { "M" } else { "L" });
@@ -586,12 +589,31 @@ fn trace(series: &[Point], band: &Band, range: &Range, ink: &str, weight: f32) -
         d.push(' ');
         d.push_str(&coord(du(range.y(band, point.stars as f32))));
     }
+    d
+}
+
+/// The object line: the cumulative star trace.
+fn trace(series: &[Point], band: &Band, range: &Range, ink: &str, weight: f32) -> String {
+    let d = outline(series, band, range);
     if d.is_empty() {
         return String::new();
     }
     format!(
         "<path d=\"{d}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"{weight}\" \
 stroke-linejoin=\"miter\" stroke-linecap=\"butt\" />",
+    )
+}
+
+/// The second ground under the trace, down to the zero datum.
+fn ground(series: &[Point], band: &Band, range: &Range, theme: &Theme) -> String {
+    let (Some(first), d) = (series.first(), outline(series, band, range)) else {
+        return String::new();
+    };
+    format!(
+        "<path d=\"{d}V{}H{}z\" fill=\"{}\" />",
+        coord(du(band.bottom)),
+        coord(du(range.x(band, first.at.timestamp() as f32))),
+        theme.track,
     )
 }
 
@@ -671,7 +693,11 @@ fn value_block(value: &str, unit: &str, theme: &Theme) -> String {
 /// repository is the subject, so the owner drops a tonal step to ink-2 — an
 /// emphasis made of value, never of colour.
 fn subject_slug(slug: &str, theme: &Theme) -> String {
-    let shown = fit(slug, SUBJECT_SIZE, CONTENT_RIGHT - DISPLAY_X);
+    // A long name is lettered smaller before a character of it is cut.
+    let room = CONTENT_RIGHT - DISPLAY_X;
+    let size = (SUBJECT_SIZE * room / display_width(slug, SUBJECT_SIZE).max(1.0))
+        .clamp(SUBJECT_MIN, SUBJECT_SIZE);
+    let shown = fit(slug, size, room);
     let body = match shown.split_once('/') {
         Some((owner, name)) => format!(
             "<tspan fill=\"{}\">{}/</tspan>{}",
@@ -681,7 +707,7 @@ fn subject_slug(slug: &str, theme: &Theme) -> String {
         ),
         None => escape_xml(&shown),
     };
-    display(DISPLAY_X, SUBJECT_BASELINE, SUBJECT_SIZE, theme.fg, &body)
+    display(DISPLAY_X, SUBJECT_BASELINE, size, theme.fg, &body)
 }
 
 /// Display lettering. `body` is already escaped, so a caller may hand it
@@ -1155,9 +1181,9 @@ mod tests {
         let svg = render_repo_card(&repo(sample_series(40)), &LIGHT);
         assert!(svg.contains("paint-order=\"stroke\""));
         assert!(svg.contains("rotate(-90"));
-        // The trace plus exactly two terminators: this sheet measures one
-        // thing. (The canonical mark's own path writes `fill` before `d`.)
-        assert_eq!(svg.matches("<path d=\"M").count(), 3);
+        // The ground, the trace and exactly two terminators: this sheet
+        // measures one thing. (The canonical mark's own path writes `fill` before `d`.)
+        assert_eq!(svg.matches("<path d=\"M").count(), 4);
         // Both extension lines are rule-strong construction, never red.
         assert_eq!(
             svg.matches(&format!("stroke=\"{}\" stroke-width=\"0.5\"", LIGHT.border))

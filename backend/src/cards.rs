@@ -49,7 +49,8 @@
 use crate::badge::humanize;
 use crate::brand;
 use crate::chart::Point;
-use crate::texture::{self, Dimension, Side};
+use crate::motion;
+use crate::texture::{self, Side};
 use crate::theme::{Theme, pens_for};
 
 // Shared option plumbing
@@ -165,24 +166,15 @@ fn user_title_budget(w: f32, persona: &str) -> usize {
 /// Margin from the frame to any lettering. Nothing on the sheet arrives at
 /// an edge with less than this.
 const PAD: f32 = 24.0;
-/// Inset of a field label from the rule that opens its column.
-const COL_INSET: f32 = 16.0;
-
 /// Rendered advance of one uppercase character in the field-label style
 /// (8px sans plus 0.09em tracking), deliberately rounded UP: an
 /// over-estimate truncates a hair early, an under-estimate collides with
 /// the value.
 const LABEL_CHAR_W: f32 = 6.0;
-/// Mono advance at the 13px field-value size. Exact, not an estimate.
-const VALUE_CHAR_W: f32 = 7.8;
 /// Rendered advance of one character of the 16px sheet title, and of the
 /// 10px caption the compact header letters a login in. Both rounded up.
 const TITLE_CHAR_W: f32 = 8.0;
 const CAPTION_CHAR_W: f32 = 5.8;
-/// Ceiling and floor for the headline figure. It shrinks to fit its own
-/// box before it is ever allowed to run into the rule beside it.
-const HEADLINE_MAX: f32 = 28.0;
-const HEADLINE_MIN: f32 = 14.0;
 /// Clearance held between a field label and the value it names.
 const FIELD_GAP: f32 = 12.0;
 
@@ -192,11 +184,9 @@ const FIELD_GAP: f32 = 12.0;
 /// variable into a README.
 const CARD_STYLE: &str = "  <style><![CDATA[ \
 .t { font: 600 16px ui-sans-serif, system-ui, sans-serif; } \
-.k { font: 500 8px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.09em; } \
-.v { font: 600 13px ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; } \
-.n { font: 400 12px ui-sans-serif, system-ui, sans-serif; } \
-.m { font: 500 10px ui-sans-serif, system-ui, sans-serif; } \
-@media (prefers-reduced-motion: reduce) { .motion { display: none; } } \
+.f { font: 700 15px ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; } \
+.n { font: 400 13px ui-sans-serif, system-ui, sans-serif; } \
+.m { font: 500 12px ui-sans-serif, system-ui, sans-serif; } \
 ]]></style>\n";
 
 fn svg_open(w: f32, h: f32, label: &str) -> String {
@@ -219,139 +209,63 @@ fn sheet(w: f32, h: f32, theme: &Theme, hide_border: bool) -> String {
     )
 }
 
-/// A rule dividing the sheet across its full interior width. Both ends land
-/// on the frame; the y it is given is the boundary, and the line is snapped
-/// to sit crisply just above it.
-fn rule_h(x1: f32, x2: f32, boundary: f32, ink: &str) -> String {
-    format!(
-        "  <line x1=\"{:.1}\" y1=\"{y:.1}\" x2=\"{:.1}\" y2=\"{y:.1}\" stroke=\"{ink}\" stroke-width=\"{weight}\" />\n",
-        x1,
-        x2,
-        y = boundary.round() - 0.5,
-        weight = texture::W_OBJECT,
-    )
+/// Lettering size of the display figure on a card.
+const FIGURE: f32 = 44.0;
+/// Room the display figure takes under the title.
+const FIGURE_H: u32 = 62;
+/// Step between two rows of facts, two facts to a row.
+const FACT_H: u32 = 26;
+
+/// The display figure with its unit on the same baseline. The unit is what the
+/// figure counts, so it reads "5.1k stars" and not a label over a number.
+fn figure(value: &str, unit: &str, baseline: f32, theme: &Theme) -> motion::Counter {
+    let ink = if is_measured(value) {
+        theme.accent
+    } else {
+        theme.fg
+    };
+    let mut counter = motion::counter(value, PAD, baseline, FIGURE, ink);
+    counter.svg.push_str(&format!(
+        "  <text class=\"n\" x=\"{:.1}\" y=\"{baseline:.1}\" fill=\"{}\">{}</text>\n",
+        PAD + counter.width + 10.0,
+        theme.muted,
+        texture::escape_xml(&unit.to_lowercase()),
+    ));
+    counter
 }
 
-/// A rule dividing one band into two columns. It runs between two horizontal
-/// rules, so both of its ends terminate on something real.
-fn rule_v(boundary: f32, y1: f32, y2: f32, ink: &str) -> String {
-    format!(
-        "  <line x1=\"{x:.1}\" y1=\"{:.1}\" x2=\"{x:.1}\" y2=\"{:.1}\" stroke=\"{ink}\" stroke-width=\"{weight}\" />\n",
-        y1,
-        y2,
-        x = boundary.round() - 0.5,
-        weight = texture::W_OBJECT,
-    )
+/// Facts in two columns, each a figure followed by what it counts.
+fn facts(cells: &[(&str, &str)], w: f32, top: f32, theme: &Theme) -> String {
+    let column = (w - 2.0 * PAD) / 2.0;
+    let mut out = String::new();
+    for (index, (value, label)) in cells.iter().enumerate() {
+        let budget = ((column - 12.0) / 7.6) as usize;
+        let value = truncate_chars(value, budget.saturating_sub(4).max(4));
+        let label = truncate_chars(
+            &label.to_lowercase(),
+            budget.saturating_sub(value.chars().count()).max(3),
+        );
+        out.push_str(&format!(
+            "  <text x=\"{x:.1}\" y=\"{y:.1}\"><tspan class=\"f\" fill=\"{ink}\">{value}</tspan><tspan class=\"n\" dx=\"6\" fill=\"{quiet}\">{label}</tspan></text>\n",
+            x = PAD + (index % 2) as f32 * column,
+            y = top + (index / 2) as f32 * FACT_H as f32 + 16.0,
+            ink = theme.fg,
+            quiet = theme.ink_3,
+            value = texture::escape_xml(&value),
+            label = texture::escape_xml(&label),
+        ));
+    }
+    out
 }
 
-/// An uppercase, tracked field label.
-fn label_text(x: f32, baseline: f32, text: &str, ink: &str) -> String {
-    format!(
-        "  <text class=\"k\" x=\"{x:.1}\" y=\"{baseline:.1}\" fill=\"{ink}\">{}</text>\n",
-        texture::escape_xml(text),
-    )
-}
-
-/// One title-block field: the label on the left of its column, the value
-/// tabular and right-aligned, both sitting on the same optical centre. The
-/// value is fitted first, then the label is given whatever is left, so a
-/// long label can never run under its own number.
-fn field_row(
-    left: f32,
-    right: f32,
-    baseline: f32,
-    label: &str,
-    value: &str,
-    label_ink: &str,
-    value_ink: &str,
-) -> String {
-    let span = (right - left).max(0.0);
-    let value_budget = ((span - 24.0) / VALUE_CHAR_W).floor().max(3.0) as usize;
-    let value = truncate_chars(value, value_budget);
-    let value_w = value.chars().count() as f32 * VALUE_CHAR_W;
-    let label_budget = (((span - value_w - FIELD_GAP) / LABEL_CHAR_W).floor() as i64).max(1);
-    let label = truncate_chars(&label.to_uppercase(), label_budget as usize);
-    format!(
-        "{}  <text class=\"v\" x=\"{right:.1}\" y=\"{baseline:.1}\" text-anchor=\"end\" fill=\"{value_ink}\">{}</text>\n",
-        // 13px value against an 8px label: matching baselines would sit the
-        // label low, so it is raised onto the value's cap centre.
-        label_text(left, baseline - 1.8, &label, label_ink),
-        texture::escape_xml(&value),
-    )
+fn fact_rows(facts: usize) -> u32 {
+    facts.div_ceil(2) as u32 * FACT_H
 }
 
 /// A value is measured when it reads as a figure. `warming` is a state, not
 /// a measurement, and a state must never take drafting red.
 fn is_measured(value: &str) -> bool {
     matches!(value.chars().next(), Some(c) if c.is_ascii_digit() || c == '+')
-}
-
-/// Fit the headline figure to its own box.
-///
-/// It shrinks before it collides: the size falls until the value fits the
-/// box, and only if the floor still will not hold it is the value cut.
-/// Returns the value as it will be lettered and the size it will take, both
-/// of which the caller needs to centre the field.
-fn headline_fit(value: &str, box_w: f32) -> (String, f32) {
-    let budget = (box_w / (HEADLINE_MIN * 0.6)).floor().max(2.0) as usize;
-    let value = truncate_chars(value, budget);
-    let chars = value.chars().count().max(1) as f32;
-    let size = (box_w / (chars * 0.6)).clamp(HEADLINE_MIN, HEADLINE_MAX);
-    (value, size)
-}
-
-/// Cap height of lettering at `size`, and the reach of its descenders. Both
-/// are what the field is centred on; guessing them lands the block low.
-const CAP_RATIO: f32 = 0.72;
-const DESCENT_RATIO: f32 = 0.22;
-/// Air between a field label's baseline and the cap line of the figure it
-/// names.
-const HEADLINE_LEAD: f32 = 10.0;
-
-/// The headline field — label over figure — centred inside the box
-/// `(x, top)`/`(box_w, box_h)`. A short field floating at the head of a tall
-/// box is the loudest kind of layout accident, so it is measured and placed,
-/// never pinned to the top and hoped for.
-fn headline_field(
-    at: (f32, f32),
-    size_of_box: (f32, f32),
-    label: &str,
-    value: &str,
-    inks: (&str, &str),
-) -> String {
-    let ((x, top), (box_w, box_h), (label_ink, value_ink)) = (at, size_of_box, inks);
-    let (value, size) = headline_fit(value, box_w);
-    let cap = size * CAP_RATIO;
-    let label_cap = 8.0 * CAP_RATIO;
-    let block = label_cap + HEADLINE_LEAD + cap + size * DESCENT_RATIO;
-    let label_baseline = top + ((box_h - block) / 2.0).max(0.0) + label_cap;
-    let value_baseline = label_baseline + HEADLINE_LEAD + cap;
-    let label_budget = (box_w / LABEL_CHAR_W).floor().max(1.0) as usize;
-    format!(
-        "{}  <text x=\"{x:.1}\" y=\"{value_baseline:.1}\" fill=\"{value_ink}\" font-family=\"{mono}\" font-size=\"{size:.1}\" font-weight=\"600\" font-variant-numeric=\"tabular-nums\">{}</text>\n",
-        label_text(
-            x,
-            label_baseline,
-            &truncate_chars(&label.to_uppercase(), label_budget),
-            label_ink,
-        ),
-        texture::escape_xml(&value),
-        mono = texture::MONO,
-    )
-}
-
-fn anim_group(animate: bool, index: usize) -> (String, &'static str) {
-    if animate {
-        let delay = (index as f32 * 0.04).min(0.08);
-        (
-            format!(
-                "  <g opacity=\"1\"><animate class=\"motion\" attributeName=\"opacity\" from=\"0\" to=\"1\" begin=\"{delay:.2}s\" dur=\"0.2s\" fill=\"freeze\" />\n"
-            ),
-            "  </g>\n",
-        )
-    } else {
-        ("  <g opacity=\"1\">\n".to_string(), "  </g>\n")
-    }
 }
 
 // Rank (retained pure math; the ring it once drove is not part of the
@@ -619,19 +533,13 @@ fn user_rows(data: &UserCardData, opts: &UserCardOptions) -> Vec<UserRow> {
     rows
 }
 
-/// Band heights of the profile sheet: title strip, the body that carries the
-/// headline field beside the field stack, and the footer strip.
-const U_HEADER_H: u32 = 46;
+/// Band heights of the profile sheet: title strip, figure, facts, footer.
+const U_HEADER_H: u32 = 44;
 const U_HEADER_COMPACT_H: u32 = 34;
-const U_HEADLINE_BOX_H: u32 = 80;
-const U_ROW_H: u32 = 24;
-const U_BODY_PAD: u32 = 20;
-const U_FOOTER_H: u32 = 30;
+const U_FOOTER_H: u32 = 46;
 
-/// Height of the profile sheet. The body is the taller of the headline field
-/// and the stack of remaining fields beside it, so neither can be clipped by
-/// the other. The legacy `hide_rank` parameter is layout-neutral now that the
-/// sheet carries no coverage rail.
+/// Height of the profile sheet for `rows` metrics, the first of which is the
+/// display figure. The legacy `hide_rank` parameter changes nothing.
 pub fn user_card_height(rows: usize, hide_title: bool, hide_rank: bool) -> u32 {
     let _ = hide_rank;
     let header = if hide_title {
@@ -639,9 +547,7 @@ pub fn user_card_height(rows: usize, hide_title: bool, hide_rank: bool) -> u32 {
     } else {
         U_HEADER_H
     };
-    let stack = rows.saturating_sub(1) as u32 * U_ROW_H + U_BODY_PAD;
-    let body = std::cmp::max(U_HEADLINE_BOX_H, stack);
-    (header + body + U_FOOTER_H).max(140)
+    header + FIGURE_H + fact_rows(rows.saturating_sub(1)) + U_FOOTER_H
 }
 
 /// A deterministic, playful profile title derived only from the card's
@@ -681,8 +587,6 @@ pub fn render_user_card(
     } else {
         U_HEADER_H
     } as f32;
-    let stack_h = rows.len().saturating_sub(1) as f32 * U_ROW_H as f32;
-    let body_h = h - header - U_FOOTER_H as f32;
     let persona = user_persona(data);
     // The title and the classification share one baseline, so the title's
     // room is what the classification leaves it, never the whole width.
@@ -720,74 +624,39 @@ pub fn render_user_card(
         ));
     }
     body.push_str(&format!(
-        "  <text class=\"k\" x=\"{x:.1}\" y=\"{strip_baseline:.1}\" text-anchor=\"end\" fill=\"{ink}\">{persona}</text>\n",
+        "  <text class=\"m\" x=\"{x:.1}\" y=\"{strip_baseline:.1}\" text-anchor=\"end\" fill=\"{ink}\">{persona}</text>\n",
         x = w - PAD,
         ink = theme.ink_3,
     ));
-    body.push_str(&rule_h(1.0, w - 1.0, header, theme.grid));
+    let figure = figure(&rows[0].value, rows[0].label, header + 40.0, theme);
+    body.push_str(&figure.svg);
+    let cells: Vec<(&str, &str)> = rows[1..]
+        .iter()
+        .map(|row| (row.value.as_str(), row.label))
+        .collect();
+    body.push_str(&facts(&cells, w, header + FIGURE_H as f32, theme));
 
-    // Body: the headline field, then the stack of the rest beside it. With
-    // nothing to stack the sheet is not divided at all — a rule with an empty
-    // box behind it encloses nothing, and the headline takes the whole width.
-    let split = if rows.len() > 1 {
-        (w * 0.40).clamp(150.0, 260.0)
-    } else {
-        w - COL_INSET
-    };
-    if rows.len() > 1 {
-        body.push_str(&rule_v(split, header, header + body_h, theme.grid));
-    }
-
-    let (hero_open, hero_close) = anim_group(opts.animate, 0);
-    body.push_str(&hero_open);
-    body.push_str(&headline_field(
-        (PAD, header),
-        (split - PAD - COL_INSET, body_h),
-        rows[0].label,
-        &rows[0].value,
-        (
-            theme.ink_3,
-            if is_measured(&rows[0].value) {
-                theme.accent
-            } else {
-                theme.fg
-            },
-        ),
-    ));
-    body.push_str(hero_close);
-
-    // The stack is centred in the body box: a short stack floating at the
-    // top of a tall box reads as a layout accident.
-    let stack_top = header + (body_h - stack_h) / 2.0;
-    for (index, row) in rows.iter().skip(1).enumerate() {
-        let (open, close) = anim_group(opts.animate, index + 1);
-        body.push_str(&open);
-        body.push_str(&field_row(
-            split + COL_INSET,
-            w - PAD,
-            stack_top + index as f32 * U_ROW_H as f32 + 16.0,
-            row.label,
-            &row.value,
-            theme.ink_3,
-            theme.fg,
-        ));
-        body.push_str(close);
-    }
-
-    // Footer strip.
-    let footer_top = header + body_h;
-    body.push_str(&rule_h(1.0, w - 1.0, footer_top, theme.grid));
     body.push_str(&format!(
-        "  <a href=\"https://gitdebt.com/{login}\" target=\"_blank\" rel=\"noopener\"><text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">gitdebt.com/{login} ↗</text></a>\n",
-        y = h - 12.0,
+        "  <a href=\"https://gitdebt.com/{login}\" target=\"_blank\" rel=\"noopener\"><text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">gitdebt.com/{login}</text></a>\n",
+        y = h - 16.0,
         ink = theme.muted,
     ));
-    body.push_str(&brand::footer_lockup(w - PAD, h - 12.0, theme));
+    body.push_str(&brand::footer_lockup(w - PAD, h - 16.0, theme));
 
     Ok(format!(
-        "{open}{CARD_STYLE}{body}</svg>",
+        "{open}{CARD_STYLE}{motion}{body}</svg>",
         open = svg_open(w, h, &format!("{login} gitdebt stats")),
+        motion = card_motion(opts.animate, &figure.css),
     ))
+}
+
+/// The motion of a card, when the embed asked for it.
+fn card_motion(animate: bool, css: &str) -> String {
+    if animate {
+        motion::sheet(css)
+    } else {
+        String::new()
+    }
 }
 
 /// Placeholder for a login gitdebt knows nothing about. Static; the API
@@ -1023,23 +892,17 @@ fn repo_cells(data: &RepoCardData, opts: &RepoCardOptions) -> Vec<RepoCell> {
 }
 
 /// Band heights of the repository sheet.
-const R_HEADER_H: u32 = 40;
-const R_HEADLINE_BOX_H: u32 = 74;
-const R_ROW_H: u32 = 20;
-const R_BODY_PAD: u32 = 18;
-const R_TRACE_H: u32 = 64;
-const R_LANG_H: u32 = 38;
-const R_FOOTER_H: u32 = 26;
+const R_HEADER_H: u32 = 44;
+const R_TRACE_H: u32 = 92;
+const R_LANG_H: u32 = 52;
+const R_FOOTER_H: u32 = 40;
 
-/// Repo-sheet height: title strip + the body (headline field beside the
-/// field stack) + the optional trace and language bands + footer strip.
-/// `grid_rows` is the number of fields BESIDE the headline.
-pub fn repo_card_height(grid_rows: usize, has_spark: bool, has_langs: bool) -> u32 {
-    let stack = grid_rows as u32 * R_ROW_H + R_BODY_PAD;
-    let body = std::cmp::max(R_HEADLINE_BOX_H, stack);
+/// Repo-sheet height: title, figure, facts, then the optional trace and
+/// language bands. `facts` is the number of metrics beside the figure.
+pub fn repo_card_height(facts: usize, has_spark: bool, has_langs: bool) -> u32 {
     let trace = if has_spark { R_TRACE_H } else { 0 };
     let langs = if has_langs { R_LANG_H } else { 0 };
-    (R_HEADER_H + body + trace + langs + R_FOOTER_H).max(150)
+    R_HEADER_H + FIGURE_H + fact_rows(facts) + trace + langs + R_FOOTER_H
 }
 
 /// Render the repo stats card. Pure + deterministic. `Err` only when the
@@ -1068,133 +931,62 @@ pub fn render_repo_card(
     );
 
     let header = R_HEADER_H as f32;
-    let footer_top = h - R_FOOTER_H as f32;
-    let lang_top = footer_top - if has_langs { R_LANG_H as f32 } else { 0.0 };
+    let lang_top = h - R_FOOTER_H as f32 - if has_langs { R_LANG_H as f32 } else { 0.0 };
     let trace_top = lang_top - if has_spark { R_TRACE_H as f32 } else { 0.0 };
-    let body_h = trace_top - header;
-    let stack_h = grid_rows as f32 * R_ROW_H as f32;
 
     let mut body = sheet(w, h, theme, opts.hide_border);
-
-    // Title strip: the full slug, linked to GitHub, closed by a rule.
     body.push_str(&format!(
-        "  <a href=\"https://github.com/{slug}\" target=\"_blank\" rel=\"noopener\"><text class=\"t\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">{title}</text></a>\n",
-        y = header - 14.0,
+        "  <a href=\"https://github.com/{slug}\" target=\"_blank\" rel=\"noopener\"><text class=\"t\" x=\"{PAD:.1}\" y=\"32\" fill=\"{ink}\">{title}</text></a>\n",
         ink = theme.fg,
     ));
-    body.push_str(&rule_h(1.0, w - 1.0, header, theme.grid));
-
-    // Body: headline field, then the remaining fields stacked beside it.
-    // With nothing to stack beside it the headline takes the whole width; a
-    // rule with an empty box behind it encloses nothing.
-    let split = if grid_rows > 0 {
-        (w * 0.40).clamp(140.0, 260.0)
-    } else {
-        w - COL_INSET
-    };
-    if grid_rows > 0 {
-        body.push_str(&rule_v(split, header, header + body_h, theme.grid));
-    }
-
+    let mut css = String::new();
     if let Some(hero) = cells.first() {
-        let (open, close) = anim_group(opts.animate, 0);
-        body.push_str(&open);
-        body.push_str(&headline_field(
-            (PAD, header),
-            (split - PAD - COL_INSET, body_h),
-            hero.label,
-            &hero.value,
-            (
-                theme.ink_3,
-                if is_measured(&hero.value) {
-                    theme.accent
-                } else {
-                    theme.fg
-                },
-            ),
-        ));
-        body.push_str(close);
+        let figure = figure(&hero.value, hero.label, header + 40.0, theme);
+        body.push_str(&figure.svg);
+        css.push_str(&figure.css);
     }
+    let rest: Vec<(&str, &str)> = cells
+        .iter()
+        .skip(1)
+        // A year is read after its word: "since 2015".
+        .map(|cell| match cell.label {
+            "since" => ("since", cell.value.as_str()),
+            label => (cell.value.as_str(), label),
+        })
+        .collect();
+    body.push_str(&facts(&rest, w, header + FIGURE_H as f32, theme));
 
-    let stack_top = header + (body_h - stack_h) / 2.0;
-    for (index, cell) in cells.iter().skip(1).enumerate() {
-        let (open, close) = anim_group(opts.animate, index + 1);
-        body.push_str(&open);
-        body.push_str(&field_row(
-            split + COL_INSET,
-            w - PAD,
-            stack_top + index as f32 * R_ROW_H as f32 + 14.0,
-            cell.label,
-            &cell.value,
-            theme.ink_3,
-            theme.fg,
-        ));
-        body.push_str(close);
-    }
-
-    // Trace band: the star history is the live measurement of this sheet,
-    // so it draws in drafting red, and the window it covers is dimensioned
-    // from the trace's own timestamps rather than assumed.
+    // The star history runs the full width of the sheet, frame to frame.
     if has_spark {
-        body.push_str(&rule_h(1.0, w - 1.0, trace_top, theme.grid));
-        body.push_str(&label_text(
-            PAD,
-            trace_top + 15.0,
-            "STAR HISTORY",
-            theme.ink_3,
+        body.push_str(&spark_svg(
+            &data.spark,
+            (1.0, trace_top + 26.0),
+            (w - 2.0, R_TRACE_H as f32 - 32.0),
+            theme,
         ));
-        let (tx, tw) = (PAD, w - 2.0 * PAD);
-        let (ty, th) = (trace_top + 20.0, 22.0);
-        body.push_str(&spark_svg(&data.spark, tx, ty, tw, th, theme.accent));
-        let days = trace_span_days(&data.spark);
-        body.push_str(&texture::extension_tick(
-            tx,
-            ty + th,
-            Side::Down,
-            texture::TICK_LEN,
-            theme.ink_3,
+        body.push_str(&format!(
+            "  <text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">stars, last {days} days</text>\n",
+            y = trace_top + 16.0,
+            ink = theme.ink_3,
+            days = trace_span_days(&data.spark),
         ));
-        body.push_str(&texture::extension_tick(
-            tx + tw,
-            ty + th,
-            Side::Down,
-            texture::TICK_LEN,
-            theme.ink_3,
-        ));
-        body.push_str(&texture::dimension_h(
-            tx,
-            tx + tw,
-            ty + th + 12.0,
-            &Dimension {
-                value: &format!("{days}D"),
-                ink: theme.ink_3,
-                ground: theme.bg,
-                size: 8.0,
-            },
-        ));
-        body.push('\n');
+        css.push_str(&crate::star_sheet::reveal_css(1.0));
     }
-
-    // Language band: one bar of plotter pens, each segment closed by an ink
-    // hairline at its measured edge, and each named in its own pen so hue is
-    // never the only thing telling two of them apart.
     if has_langs {
-        body.push_str(&rule_h(1.0, w - 1.0, lang_top, theme.grid));
         body.push_str(&lang_strip(
             &shares,
             PAD,
-            lang_top + 10.0,
+            lang_top + 12.0,
             w - 2.0 * PAD,
             theme,
         ));
     }
-
-    body.push_str(&rule_h(1.0, w - 1.0, footer_top, theme.grid));
-    body.push_str(&brand::footer_lockup(w - PAD, h - 10.0, theme));
+    body.push_str(&brand::footer_lockup(w - PAD, h - 16.0, theme));
 
     Ok(format!(
-        "{open}{CARD_STYLE}{body}</svg>",
+        "{open}{CARD_STYLE}{motion}{body}</svg>",
         open = svg_open(w, h, &format!("{slug} gitdebt stats")),
+        motion = card_motion(opts.animate, &css),
     ))
 }
 
@@ -1207,9 +999,14 @@ fn trace_span_days(points: &[SparkPoint]) -> i64 {
     }
 }
 
-/// Cumulative-star trace inside the (`x`, `y`, `w`, `h`) box: one line, no
-/// fill, no wash. Requires ≥2 points (callers gate on that).
-fn spark_svg(points: &[SparkPoint], x: f32, y: f32, w: f32, h: f32, ink: &str) -> String {
+/// Cumulative-star trace inside the box at `(x, y)`, `(w, h)`, standing on the
+/// second ground. Requires ≥2 points (callers gate on that).
+fn spark_svg(
+    points: &[SparkPoint],
+    (x, y): (f32, f32),
+    (w, h): (f32, f32),
+    theme: &Theme,
+) -> String {
     let t0 = points.first().map(|p| p.t).unwrap_or(0);
     let t1 = points.last().map(|p| p.t).unwrap_or(0);
     let span = (t1 - t0).max(1) as f64;
@@ -1225,12 +1022,19 @@ fn spark_svg(points: &[SparkPoint], x: f32, y: f32, w: f32, h: f32, ink: &str) -
         } else {
             y + h - ((p.v - vmin) as f64 / vspan) as f32 * h
         };
-        line.push_str(if i == 0 { "M" } else { " L" });
+        line.push_str(if i == 0 { "M" } else { "L" });
         line.push_str(&format!("{} {}", texture::coord(px), texture::coord(py)));
     }
     format!(
-        "  <g class=\"spark\"><path d=\"{line}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"{weight}\" stroke-linejoin=\"round\" stroke-linecap=\"round\" /></g>\n",
-        weight = texture::W_OBJECT,
+        "  <g class=\"spark\"><path d=\"{line}V{foot}H{left}z\" fill=\"{track}\" /><path d=\"{line}\" fill=\"none\" stroke=\"{rule}\" stroke-width=\"1.5\" /><clipPath id=\"plotted\"><rect class=\"plot\" x=\"{left}\" y=\"{top}\" width=\"{width}\" height=\"{height}\" /></clipPath><path clip-path=\"url(#plotted)\" d=\"{line}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"3\" stroke-linejoin=\"round\" /></g>\n",
+        foot = texture::coord(y + h + 6.0),
+        left = texture::coord(x),
+        top = texture::coord(y - 4.0),
+        width = texture::coord(w),
+        height = texture::coord(h + 8.0),
+        track = theme.track,
+        rule = theme.border,
+        ink = theme.accent,
     )
 }
 
@@ -1258,14 +1062,14 @@ fn lang_strip(shares: &[(String, f64)], x: f32, y: f32, w: f32, theme: &Theme) -
         ));
         sx += seg_w;
     }
-    let legend_y = y + 20.0;
+    let legend_y = y + 25.0;
     let mut lx = x;
     for ((name, share), pen) in shares.iter().zip(&pens).take(3) {
         let text = format!("{name} {:.1}%", share * 100.0);
-        // Approximate advance at the 10px caption size. A name that would
+        // Approximate advance at the 12px caption size. A name that would
         // carry the row past the sheet's own margin is dropped rather than
         // lettered into the edge.
-        let advance = text.chars().count() as f32 * 5.4;
+        let advance = text.chars().count() as f32 * 6.6;
         if lx + advance > x + w {
             break;
         }
@@ -1296,18 +1100,14 @@ pub fn render_repo_pending_card(slug: &str, stars: Option<u64>, theme: &Theme) -
     notice_card(slug, &msg, theme)
 }
 
-/// Shared minimal notice sheet (400×108): the same three bands every card
-/// has — title strip, body, footer strip — with one line of running text in
-/// place of the fields. Nothing here was measured, so nothing here is red.
-/// The title is cut to what the 16px face fits between the two margins.
+/// Shared minimal notice sheet (400×108): the title and one line of running
+/// text. Nothing here was measured, so nothing here is red.
 fn notice_card(title: &str, message: &str, theme: &Theme) -> String {
     let (w, h) = (400.0_f32, 108.0_f32);
     format!(
-        "{open}{CARD_STYLE}{sheet}{head}  <text class=\"t\" x=\"{PAD:.1}\" y=\"26\" fill=\"{ink}\">{title}</text>\n  <text class=\"n\" x=\"{PAD:.1}\" y=\"62\" fill=\"{muted}\">{message}</text>\n{foot}{footer}</svg>",
+        "{open}{CARD_STYLE}{sheet}  <text class=\"t\" x=\"{PAD:.1}\" y=\"34\" fill=\"{ink}\">{title}</text>\n  <text class=\"n\" x=\"{PAD:.1}\" y=\"58\" fill=\"{muted}\">{message}</text>\n{footer}</svg>",
         open = svg_open(w, h, "gitdebt"),
         sheet = sheet(w, h, theme, false),
-        head = rule_h(1.0, w - 1.0, 40.0, theme.grid),
-        foot = rule_h(1.0, w - 1.0, 78.0, theme.grid),
         ink = theme.fg,
         muted = theme.muted,
         title = texture::escape_xml(&truncate_chars(
@@ -1315,7 +1115,7 @@ fn notice_card(title: &str, message: &str, theme: &Theme) -> String {
             fit_chars(w - 2.0 * PAD, TITLE_CHAR_W)
         )),
         message = texture::escape_xml(message),
-        footer = brand::footer_lockup(w - PAD, h - 12.0, theme),
+        footer = brand::footer_lockup(w - PAD, h - 16.0, theme),
     )
 }
 
@@ -1532,10 +1332,10 @@ mod tests {
         data.contribs = 0;
         data.repos_analyzed = 0;
         let svg = render_user_card(&data, &UserCardOptions::default(), &LIGHT).unwrap();
-        assert!(svg.contains("COMMITS FOUND"));
-        assert!(svg.contains(">warming</text>"));
+        assert!(svg.contains(">commits found</tspan>"));
+        assert!(svg.contains(">warming</tspan>"));
         assert!(!svg.contains("ANALYSIS COVERAGE"));
-        assert!(!svg.contains(">0</text>"));
+        assert!(!svg.contains(">0</tspan>"));
     }
 
     /// A state is not a measurement, so a headline that reads `warming`
@@ -1559,7 +1359,7 @@ mod tests {
             ..UserCardOptions::default()
         };
         let stateful = render_user_card(&pending, &opts, &LIGHT).expect("card renders");
-        assert!(stateful.contains(">warming</text>"));
+        assert!(stateful.contains(">commits found</text>"));
         assert!(
             !stateful.contains(&format!("fill=\"{}\"", LIGHT.accent)),
             "a state must never spend the signal"
@@ -1592,14 +1392,14 @@ mod tests {
     #[test]
     fn hide_removes_row_from_svg() {
         let all = render_user_card(&sample_user(), &UserCardOptions::default(), &LIGHT).unwrap();
-        assert!(all.contains("TOTAL FORKS"));
+        assert!(all.contains("total forks"));
         let opts = UserCardOptions {
             metrics: select_user_metrics(Some("forks"), None),
             ..UserCardOptions::default()
         };
         let hidden = render_user_card(&sample_user(), &opts, &LIGHT).unwrap();
-        assert!(!hidden.contains("TOTAL FORKS"));
-        assert!(hidden.contains("TOTAL STARS EARNED"));
+        assert!(!hidden.contains("total forks"));
+        assert!(hidden.contains("total stars earned"));
     }
 
     #[test]
@@ -1634,7 +1434,7 @@ mod tests {
         assert!(repo_card_height(1, false, true) > repo_card_height(1, false, false));
         // Header + the headline box + the footer strip, with no fields beside
         // the headline at all.
-        assert_eq!(user_card_height(0, false, false), 156);
+        assert_eq!(user_card_height(0, false, false), 152);
     }
 
     /// Every band the sheet reserves is a band the renderer actually fills,
@@ -1673,26 +1473,12 @@ mod tests {
                 render_repo_card(&sample_repo(), &full_repo_opts(animate), &LIGHT).unwrap(),
             ]
         };
-        for svg in render_all(false) {
-            assert!(!svg.contains("<animate"), "animate=0 must be static: {svg}");
-        }
-        for svg in render_all(true) {
-            assert!(svg.contains("<animate"), "animate=1 must animate");
-            assert!(
-                !svg.contains("<g opacity=\"0\""),
-                "SMIL-stripped cards must retain visible content"
-            );
-            for frag in svg.split("<animate").skip(1) {
-                let end = frag
-                    .find("/>")
-                    .or_else(|| frag.find('>'))
-                    .unwrap_or(frag.len());
-                let tag = &frag[..end];
-                assert!(
-                    tag.contains("fill=\"freeze\"") || tag.contains("repeatCount"),
-                    "animate tag must freeze: {tag}"
-                );
-            }
+        let (still, moving) = (render_all(false), render_all(true));
+        for (still, moving) in still.iter().zip(&moving) {
+            assert!(!still.contains("@keyframes"));
+            assert!(moving.contains("prefers-reduced-motion: no-preference"));
+            // Motion is a layer: without it the two are the same card.
+            assert_eq!(&motion::strip(moving), still);
         }
     }
 
@@ -1706,10 +1492,6 @@ mod tests {
         assert!(svg.contains("OPEN SOURCE BUILDER"));
         assert!(svg.contains("data-gitdebt-logo=\"true\""));
         assert!(!svg.contains("ANALYSIS COVERAGE"));
-        assert!(!svg.contains("stroke-dashoffset"));
-        assert!(svg.contains("dur=\"0.2s\""));
-        assert!(svg.contains("begin=\"0.08s\""));
-        assert!(svg.contains("prefers-reduced-motion: reduce"));
     }
 
     #[test]
@@ -1837,11 +1619,10 @@ mod tests {
         data.stars_30d = None;
         let svg = render_repo_card(&data, &full_repo_opts(false), &LIGHT).unwrap();
         assert!(!svg.contains("class=\"spark\""));
-        assert!(!svg.contains("STARS · 30D"));
-        assert!(!svg.contains("STAR HISTORY"));
+        assert!(!svg.contains("stars, last"));
         let with = render_repo_card(&sample_repo(), &full_repo_opts(false), &LIGHT).unwrap();
         assert!(with.contains("class=\"spark\""));
-        assert!(with.contains("STAR HISTORY"));
+        assert!(with.contains("stars, last 29 days"));
     }
 
     /// The window under the trace is dimensioned from the trace's own
@@ -1853,9 +1634,7 @@ mod tests {
         assert_eq!(trace_span_days(&spark_pts(1)), 1);
         assert_eq!(trace_span_days(&[]), 1);
         let svg = render_repo_card(&sample_repo(), &full_repo_opts(false), &LIGHT).unwrap();
-        assert!(svg.contains(">29D</text>"), "{svg}");
-        // A dimension is a rule between two terminators, cut for its value.
-        assert!(svg.contains("paint-order=\"stroke\""));
+        assert!(svg.contains(">stars, last 29 days</text>"), "{svg}");
     }
 
     #[test]
@@ -1866,9 +1645,9 @@ mod tests {
             ..RepoCardData::default()
         };
         let svg = render_repo_card(&data, &RepoCardOptions::default(), &LIGHT).unwrap();
-        assert!(svg.contains(">STARS<"));
-        assert!(!svg.contains(">FORKS<"));
-        assert!(!svg.contains(">CONTRIBUTORS<"));
+        assert!(svg.contains(">stars<"));
+        assert!(!svg.contains(">forks<"));
+        assert!(!svg.contains(">contributors<"));
     }
 
     #[test]
@@ -1885,8 +1664,8 @@ mod tests {
             ..RepoCardOptions::default()
         };
         let svg = render_repo_card(&data, &options, &LIGHT).unwrap();
-        assert!(svg.contains(">STARS<"));
-        assert!(!svg.contains("30D"));
+        assert!(svg.contains(">stars<"));
+        assert!(!svg.contains("30d"));
         assert_eq!(crate::safe_copy::banned_words(&svg), Vec::<&str>::new());
     }
 
@@ -1990,7 +1769,6 @@ mod tests {
                 "ry=",
                 "<pattern",
                 "Gradient",
-                "url(#",
                 "gd-t",
                 "gd-pixel",
                 "gd-dither",
@@ -2026,7 +1804,7 @@ mod tests {
     #[test]
     fn user_card_raster_text_stays_at_card_scale() {
         // Regression: resvg parses only multiple-of-100 weights inside the
-        // `font:` shorthand; a `font: 650 22px …` class made it read `650`
+        // `font:` shorthand; a `font: 700 22px …` class made it read `650`
         // as the SIZE and blast 650px glyphs across the card. Guard by
         // bounding the lit-pixel share of the dark raster — card-scale
         // text lights a few percent, runaway glyphs light most of it.

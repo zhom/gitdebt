@@ -267,7 +267,7 @@ pub fn encode_media_gif(svg: &str, backdrop: &str) -> Result<EncodedGif> {
 
 /// The scales a plotted sheet is tried at, largest first: 0.5 is a
 /// README-friendly 600×300 for the default chart.
-const SHEET_SCALES: [f32; 3] = [0.5, 0.4, 0.3];
+const SHEET_SCALES: [f32; 3] = [0.75, 0.6, 0.45];
 
 /// Shared deterministic scale-retry ladder + hard byte cap.
 fn encode_bounded(
@@ -648,7 +648,7 @@ mod tests {
         let a = encode_draw(&series(), &cfg(), &LIGHT, &opts()).unwrap();
         let b = encode_draw(&series(), &cfg(), &LIGHT, &opts()).unwrap();
         assert_eq!(a.bytes, b.bytes);
-        assert_eq!((a.width, a.height), (600, 300));
+        assert_eq!((a.width, a.height), (660, 330));
         assert_eq!(a.frame_count, FRAME_COUNT);
         assert!(a.bytes.len() <= TARGET_BYTES, "{} bytes", a.bytes.len());
         assert!(a.bytes.len() < HARD_MAX_BYTES);
@@ -658,7 +658,7 @@ mod tests {
         );
         let frames = decode(&a.bytes);
         assert_eq!(frames.len(), FRAME_COUNT);
-        assert!(frames.iter().all(|f| f.buffer().dimensions() == (600, 300)));
+        assert!(frames.iter().all(|f| f.buffer().dimensions() == (660, 330)));
     }
 
     #[test]
@@ -699,7 +699,7 @@ mod tests {
         let a = encode_wave(&series(), &cfg(), &DARK, &opts(), seed).unwrap();
         let b = encode_wave(&series(), &cfg(), &DARK, &opts(), seed).unwrap();
         assert_eq!(a.bytes, b.bytes, "identical inputs → identical GIF bytes");
-        assert_eq!((a.width, a.height), (600, 300));
+        assert_eq!((a.width, a.height), (660, 330));
         assert_eq!(a.frame_count, WAVE_FRAME_COUNT);
         assert!(
             a.bytes.len() <= WAVE_TARGET_BYTES,
@@ -889,7 +889,11 @@ mod tests {
         assert!(frames.iter().all(|f| f.buffer().dimensions() == (480, 240)));
         // Frame 0 is the still comparison GIF: the same static overlay,
         // rasterized and quantized the same way.
-        let still_svg = crate::chart::render_multi_svg(&race_pair(), &cfg, &LIGHT, &opts());
+        let static_opts = ChartOpts {
+            animate: false,
+            ..opts()
+        };
+        let still_svg = crate::chart::render_multi_svg(&race_pair(), &cfg, &LIGHT, &static_opts);
         let still = encode_media_gif(&still_svg, LIGHT.bg).unwrap();
         assert_eq!(
             frames[0].buffer().as_raw(),

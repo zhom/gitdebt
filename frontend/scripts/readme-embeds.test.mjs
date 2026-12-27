@@ -86,12 +86,22 @@ test("a trailing slash on the site origin never doubles up", () => {
   assert.equal(readmeLink(SITE, SLUG), `${SITE}/${SLUG}?ref=readme`);
 });
 
-test("published snippets are static: animation stays explicit", () => {
+test("a moving snippet carries a still source for reduced motion", () => {
   for (const asset of assets) {
-    assert.ok(
-      !bestEmbed(API, asset, readmeLink(SITE, `/${SLUG}`)).includes("animate="),
-      `${asset.id} published motion nobody asked for`,
+    const snippet = bestEmbed(API, asset, readmeLink(SITE, `/${SLUG}`));
+    const moves = asset.formats.includes("gif") || asset.grid !== undefined;
+    assert.equal(snippet.includes("animate=1"), moves, asset.id);
+    assert.equal(
+      snippet.split("(prefers-reduced-motion: reduce)").length,
+      snippet.split("ground=1").length,
+      asset.id,
     );
+    assert.equal(snippet.includes("(prefers-reduced-motion: reduce)"), moves, asset.id);
+    // GitHub's script pins every source that names the dark scheme, so a still
+    // source that named it would freeze the image on every dark page.
+    for (const [, media] of snippet.matchAll(/media="([^"]*)"/g)) {
+      assert.ok(!(media.includes("motion") && media.includes("scheme")), media);
+    }
   }
 });
 

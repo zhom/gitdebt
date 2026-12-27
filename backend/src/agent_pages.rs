@@ -543,8 +543,9 @@ Goes in the top of a profile README, under the introduction.
 ```html
 <a href="https://gitdebt.com/owner?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/owner/card.svg?theme=dark" />
-    <img alt="owner maintainer statistics" src="https://api.gitdebt.com/api/users/owner/card.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/owner/card.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/owner/card.svg?theme=dark&animate=1" />
+    <img alt="owner maintainer statistics" src="https://api.gitdebt.com/api/users/owner/card.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -558,8 +559,9 @@ Goes in a profile README, below the card.
 ```html
 <a href="https://gitdebt.com/owner?ref=readme">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/owner/chart.svg?theme=dark" />
-    <img alt="Aggregate star history across owner's public repositories" src="https://api.gitdebt.com/api/users/owner/chart.svg?theme=light" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/owner/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/owner/chart.svg?theme=dark&animate=1" />
+    <img alt="Aggregate star history across owner's public repositories" src="https://api.gitdebt.com/api/users/owner/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -588,7 +590,7 @@ Goes in a personal site's `og:image` meta tag.
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -757,7 +759,7 @@ One chart, both series. Append `&rebase=1` to start each series at zero when the
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -860,7 +862,7 @@ One chart, 2 series, rebased so projects of different ages start together.
 
 - No account, token, or API key is involved. Every URL is a plain public image.
 - Themes are baked into each asset because GitHub renders README images against the reader's OS preference, not the page. Publish both variants with an HTML `<picture>` element, or pick one explicitly with `theme=light` / `theme=dark`. There is no `theme=auto`.
-- Published snippets are static: motion nobody asked for is bad manners in somebody else's README, and it keeps the SVG and raster forms of an asset identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL and it plays in a GitHub README. The `.gif` variant is for the surfaces that take raster alone: rasterizers, CSS `background-image`, and README renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an SVG as a single static frame.
+- Published snippets move, and they stay polite. `animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. The bare URL is always the finished, static image, so remove `animate=1` for a still README. The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.
 - Keep the surrounding link and its `?ref=readme` parameter. Attribution lives on the link; the image URL stays plain so CDNs can cache it.
 - Do not add cache-busting query parameters. Media is edge-cached for a few hours by design and refreshes on its own.
 - Alt text is not optional. Say what the image shows, not "chart".
@@ -930,7 +932,7 @@ Public repositories only. Open the canonical HTML page for the interactive timel
     /// Attribution rides the link; an image URL that carries it, or motion
     /// nobody asked for, breaks CDN caching or publishes the wrong asset.
     #[test]
-    fn no_image_url_carries_attribution_or_motion() {
+    fn no_image_url_carries_attribution_or_a_revision() {
         let documents = [
             render_profile(
                 &ProfileView {
@@ -963,7 +965,7 @@ Public repositories only. Open the canonical HTML page for the interactive timel
                 .split(['"', '(', ')', '`', ' ', '\n'])
                 .filter(|part| part.starts_with(API))
             {
-                for forbidden in ["ref=", "animate=", "render=", "v="] {
+                for forbidden in ["ref=", "render=", "v="] {
                     assert!(!image.contains(forbidden), "{image} carries {forbidden}");
                 }
             }

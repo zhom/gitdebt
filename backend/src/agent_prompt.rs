@@ -575,7 +575,7 @@ mod tests {
             .split(&['"', '(', ')', '`', ' ', '\n'][..])
             .filter(|part| part.starts_with(API))
         {
-            for forbidden in ["ref=", "animate=", "render="] {
+            for forbidden in ["ref=", "render="] {
                 assert!(!image.contains(forbidden), "{image} carries {forbidden}");
             }
         }

@@ -26,6 +26,9 @@ export type EmbedFormat = "svg" | "png" | "webp" | "gif";
 /** The surface an asset describes, which decides how it is grouped. */
 export type EmbedGroup = "headline" | "health" | "social";
 
+/** One tab of a panel. */
+export type EmbedTab = { label: string; path: string; alt: string };
+
 /**
  * A grid of rank-addressed images, each in its own link.
  *
@@ -70,6 +73,11 @@ export type EmbedAsset = {
   /** Where the asset earns its place, in the words an agent can act on. */
   placement: string;
   /**
+   * Set when the asset publishes several images behind native tabs. The first
+   * one is the image `path` names.
+   */
+  tabs?: EmbedTab[];
+  /**
    * Set when the asset publishes a grid of rank-addressed images rather than
    * the single image `path` names. `path` is still the first slot, so previews
    * and format swaps keep working.
@@ -78,31 +86,28 @@ export type EmbedAsset = {
 };
 
 /**
- * Slots the published contributor grid carries. The URLs address ranks and
- * never go stale, but the *number* of them is whatever the pasted markup says,
- * so a round dozen: two full rows at most README widths, and short enough that
- * a maintainer reads the block rather than scrolling past it.
+ * People a published crew shows. With the open place at its end that is one
+ * full row of a README, and six lines a maintainer can read before pasting.
  */
-const CONTRIBUTOR_GRID_SLOTS = 12;
-/** Rendered size of one avatar slot, in CSS pixels. */
-const AVATAR_SLOT_PX = 64;
+const CREW_SLOTS = 5;
+/** Rendered width of one tile, in CSS pixels. */
+const TILE_PX = 128;
 
 /**
- * README assets are static by default and animation is opt-in, so no builder
- * here ever emits `animate=1`. Not because GitHub removes it — camo passes an
- * SVG through byte for byte, and an `<img>`-embedded SVG runs in secure
- * animated mode, where SMIL and CSS animation both play — but because motion in
- * somebody else's README should be their decision, and because a static default
- * keeps the SVG and the raster forms of an asset showing the same frame.
+ * What a published snippet does about motion.
+ *
+ * GitHub passes an SVG through its image proxy byte for byte and plays its CSS
+ * animation. It does not pass the reader's reduced-motion setting into the
+ * image, so the snippet answers that setting itself, in its first source. That
+ * source names no color scheme on purpose: GitHub's script rewrites every
+ * source that names the dark one, which would pin the still image for every
+ * reader on a dark theme. It carries `ground=1` so it reads on either page.
  */
-export const STATIC_BY_DEFAULT =
-  "Published snippets are static: motion nobody asked for is bad manners in " +
-  "somebody else's README, and it keeps the SVG and raster forms of an asset " +
-  "identical. Motion is an explicit opt-in — add `animate=1` to an SVG URL " +
-  "and it plays in a GitHub README. The `.gif` variant is for the surfaces " +
-  "that take raster alone: rasterizers, CSS `background-image`, and README " +
-  "renderers outside GitHub such as npm, PyPI, and Docker Hub, which show an " +
-  "SVG as a single static frame.";
+export const MOTION_RULE =
+  "Published snippets move, and they stay polite. " +
+  "`animate=1` plays in a GitHub README and only when the image is on screen; readers who ask for reduced motion get the still source at the top of the `<picture>`. " +
+  "The bare URL is always the finished, static image, so remove `animate=1` for a still README. " +
+  "The `.gif` variant is for surfaces that show an SVG as a single static frame: npm, PyPI, and Docker Hub.";
 
 /** Repository-health charts share a route shape, a caveat, and a placement. */
 const HEALTH_CHARTS: {
@@ -113,26 +118,26 @@ const HEALTH_CHARTS: {
 }[] = [
   {
     id: "heatmap",
-    name: "Commit calendar",
-    purpose: "Daily commit density across the last 52 weeks.",
-    alt: "commit activity calendar",
+    name: "Commit skyline",
+    purpose: "The last 52 weeks as a city: one column for each day, the busiest in red.",
+    alt: "commit skyline",
   },
   {
     id: "commit-trend",
     name: "Commits per month",
-    purpose: "Commits per month across the analyzed history, busiest month marked.",
+    purpose: "Commits per month as solid columns, the busiest in red.",
     alt: "commit trend",
   },
   {
     id: "contributors",
     name: "Contributors",
-    purpose: "Who is actually landing commits, ranked, with avatars inlined.",
+    purpose: "Everyone who landed a commit, on one wall, the most active first.",
     alt: "contributors",
   },
   {
     id: "bus-factor",
     name: "Top contributors",
-    purpose: "The people who write the most commits, each with their share.",
+    purpose: "The people who write the most commits, each standing on their own column.",
     alt: "top contributors",
   },
   {
@@ -244,27 +249,44 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
     },
     {
       id: "contributor-grid",
-      name: "Linked contributor grid",
+      name: "Clickable contributors",
       purpose:
-        "The top twelve contributors as individually linked avatars. Each slot is its own " +
-        "`<a><img>` because an SVG embedded through `<img>` cannot carry a working link " +
-        "inside it, and each URL addresses a rank rather than a person, so the markup never " +
-        "needs regenerating: ranks past the end of the list render nothing, and a repository " +
-        "that grows past twelve keeps showing its top twelve until someone pastes more lines.",
+        "The top contributors as living tiles. Each one links to that person's GitHub " +
+        "profile, names them, and turns by itself to show their commits and their last twelve " +
+        "months. The last tile invites the reader to contribute. Every URL addresses a rank, so " +
+        "the row updates itself when the ranking changes. Add a line for each further rank.",
       // Rank zero: the asset's own path is the first slot, so a preview or a
       // format swap resolves to a real image rather than a template.
-      path: `${base}/contributors/0/avatar.svg`,
+      path: `${base}/contributors/0/tile.svg`,
       alt: `${slug} contributor 1`,
-      themed: false,
+      themed: true,
       formats: ["svg", "png", "webp"],
       group: "headline",
       placement:
         "a Contributors or Thanks section, where a reader is looking for the people rather than the numbers",
       grid: {
         route: `${base}/contributors`,
-        slots: CONTRIBUTOR_GRID_SLOTS,
+        slots: CREW_SLOTS,
         alt: `${slug} contributor`,
       },
+    },
+    {
+      id: "panel",
+      name: "Tabbed panel",
+      purpose:
+        "Stars, commits and people in one place. A click on a name opens that chart and closes " +
+        "the others, right in the README, with no script.",
+      path: `${base}/chart.svg`,
+      alt: `${slug} star history`,
+      themed: true,
+      formats: ["svg", "png", "webp", "gif"],
+      group: "headline",
+      placement: "a Project activity section, in place of separate charts",
+      tabs: [
+        { label: "Stars", path: `${base}/chart.svg`, alt: `${slug} star history` },
+        { label: "Commits", path: `${base}/stats/heatmap.svg`, alt: `${slug} commit skyline` },
+        { label: "People", path: `${base}/stats/bus-factor.svg`, alt: `${slug} top contributors` },
+      ],
     },
     ...HEALTH_CHARTS.map((chart): EmbedAsset => ({
       id: chart.id,
@@ -413,53 +435,121 @@ export function markdownEmbed(
 }
 
 /**
- * The theme-aware form. GitHub renders README images against the reader's OS
- * preference rather than the page, and an SVG cannot answer that itself
- * because its colors are baked, so both variants ship and `<picture>` chooses.
+ * The `<picture>` alone: the still source for reduced motion where the asset
+ * moves, then the dark print, then the light one.
+ *
+ * GitHub renders README images against the reader's theme rather than the page,
+ * and an SVG cannot answer that itself because its colors are baked, so both
+ * prints ship and `<picture>` chooses.
  */
+function pictureLines(
+  apiBase: string,
+  path: string,
+  alt: string,
+  moves: boolean,
+  attributes = "",
+): string[] {
+  const url = (theme: "light" | "dark", extra: string) =>
+    `${apiBase}${withParam(path, "theme", theme)}${extra}`;
+  const motion = moves ? "&animate=1" : "";
+  return [
+    "<picture>",
+    ...(moves
+      ? [
+          `  <source media="(prefers-reduced-motion: reduce)" srcset="${srcsetUrl(url("light", "&ground=1"))}" />`,
+        ]
+      : []),
+    `  <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(url("dark", motion))}" />`,
+    `  <img alt="${alt}" src="${url("light", motion)}"${attributes} />`,
+    "</picture>",
+  ];
+}
+
+/** One linked image that follows the reader's theme. */
+function linkedPicture(
+  apiBase: string,
+  path: string,
+  alt: string,
+  moves: boolean,
+  link: string,
+): string {
+  return [
+    `<a href="${link}">`,
+    ...pictureLines(apiBase, path, alt, moves).map((line) => `  ${line}`),
+    "</a>",
+  ].join("\n");
+}
+
+/** The theme-aware form of one asset. */
 export function pictureEmbed(
   apiBase: string,
   asset: EmbedAsset,
   link: string,
 ): string {
-  return [
-    `<a href="${link}">`,
-    "  <picture>",
-    `    <source media="(prefers-color-scheme: dark)" srcset="${srcsetUrl(assetUrl(apiBase, asset, { theme: "dark" }))}" />`,
-    `    <img alt="${asset.alt}" src="${assetUrl(apiBase, asset, { theme: "light" })}" />`,
-    "  </picture>",
-    "</a>",
-  ].join("\n");
+  const moves = asset.formats.includes("gif");
+  return linkedPicture(apiBase, asset.path, asset.alt, moves, link);
 }
 
 /**
- * One `<a><img></a>` per rank, then the attributed link.
+ * One link per person, then the open place, then the attributed link.
  *
- * Every anchor above belongs to a contributor, so this is the one published
- * snippet with no single wrapper to hang `?ref=readme` on; it goes on a line of
- * its own underneath instead. The image URLs stay plain.
- *
- * The slots carry no `theme`: an avatar is a photograph inside a ring, the ring
- * is the only themed ink on it, and a `<picture>` per slot would triple a block
- * somebody else has to read in their own README.
+ * A link drawn inside an image never fires in a README, so each person is an
+ * image of their own in an `<a>` of the README's. The `title` is what a pointer
+ * reads. It names the rank and not the person, because the same line shows
+ * whoever holds the rank today.
  */
 export function linkedGridEmbed(
   apiBase: string,
   grid: EmbedGrid,
   link: string,
 ): string {
-  const lines = Array.from(
-    { length: grid.slots },
-    (_unused, rank) =>
-      `<a href="${apiBase}${grid.route}/${rank}"><img src="${apiBase}${grid.route}/${rank}/avatar.svg" width="${AVATAR_SLOT_PX}" height="${AVATAR_SLOT_PX}" alt="${grid.alt} ${rank + 1}" /></a>`,
-  );
-  lines.push(`<a href="${link}">Contributor ranking on gitdebt</a>`);
-  return lines.join("\n");
+  const tile = (slot: string, alt: string, title: string) => {
+    const picture = pictureLines(
+      apiBase,
+      `${grid.route}/${slot}/tile.svg`,
+      alt,
+      true,
+      ` width="${TILE_PX}"`,
+    )
+      .map((line) => line.trimStart())
+      .join("");
+    return `  <a href="${apiBase}${grid.route}/${slot}" title="${title}">${picture}</a>`;
+  };
+  return [
+    "<p>",
+    ...Array.from({ length: grid.slots }, (_unused, rank) =>
+      tile(
+        `${rank}`,
+        `${grid.alt} ${rank + 1}`,
+        `Contributor ${rank + 1}: open the GitHub profile`,
+      ),
+    ),
+    tile("you", "You?", "See where to start"),
+    "</p>",
+    `<a href="${link}">Contributors on gitdebt</a>`,
+  ].join("\n");
 }
 
 /**
- * The snippet to publish: a grid where the asset is one, theme-aware where that
- * is meaningful, Markdown otherwise.
+ * Several charts behind native tabs: `<details>` elements that share a `name`
+ * open one at a time.
+ */
+export function tabbedEmbed(
+  apiBase: string,
+  tabs: EmbedTab[],
+  link: string,
+): string {
+  return tabs
+    .map(
+      (tab, index) =>
+        `<details name="gitdebt"${index === 0 ? " open" : ""}>\n<summary><b>${tab.label}</b></summary>\n${linkedPicture(apiBase, tab.path, tab.alt, true, link)}\n</details>`,
+    )
+    .join("\n");
+}
+
+/**
+ * The snippet to publish: a grid or a panel where the asset is one, theme-aware
+ * where that is meaningful, Markdown otherwise.
  */
 export function bestEmbed(
   apiBase: string,
@@ -467,6 +557,7 @@ export function bestEmbed(
   link: string,
 ): string {
   if (asset.grid) return linkedGridEmbed(apiBase, asset.grid, link);
+  if (asset.tabs) return tabbedEmbed(apiBase, asset.tabs, link);
   return asset.themed
     ? pictureEmbed(apiBase, asset, link)
     : markdownEmbed(apiBase, asset, link);
@@ -484,7 +575,7 @@ export const EMBED_RULES: string[] = [
     "against the reader's OS preference, not the page. Publish both variants " +
     "with an HTML `<picture>` element, or pick one explicitly with " +
     "`theme=light` / `theme=dark`. There is no `theme=auto`.",
-  STATIC_BY_DEFAULT,
+  MOTION_RULE,
   "Keep the surrounding link and its `?ref=readme` parameter. Attribution " +
     "lives on the link; the image URL stays plain so CDNs can cache it.",
   "Do not add cache-busting query parameters. Media is edge-cached for a few " +
@@ -510,7 +601,12 @@ export const QUERY_REFERENCE: {
     param: "animate=1",
     applies: "SVG charts, cards, and badges",
     effect:
-      "Opts into motion, which plays in a GitHub README. Off by default; use the `.gif` variant for surfaces that show an SVG as a static frame.",
+      "Plays the motion, in a GitHub README too. The bare URL is static; use the `.gif` variant for surfaces that show an SVG as a static frame.",
+  },
+  {
+    param: "ground=1",
+    applies: "SVG charts",
+    effect: "Paints the sheet's own background, for a page whose theme is unknown.",
   },
   {
     param: "from=YYYY-MM-DD&to=YYYY-MM-DD",

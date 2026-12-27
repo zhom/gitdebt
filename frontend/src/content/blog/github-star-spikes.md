@@ -15,11 +15,12 @@ tags:
   - commit history
   - repository health
 title: How to read GitHub star spikes, explained with commit data
+updatedDate: "2026-12-27"
 ---
 
 **GitHub star spikes explained: a spike is a steep rise on the cumulative star curve, usually after an outside event such as [a launch or release](https://blog.github.com/engineering/architecture-optimization/from-2500-requests-to-24-rebuilding-star-history-without-the-stargazers/). Read it by days since first star, then check the commit history for maintainer activity. A spike alone says nothing about whether the stars are fake.**
 
-A star history chart jumps almost straight up, and someone has to decide what that means. Maintainers with a chart in their README, developers vetting a dependency, and devtool marketers and analysts tracking traction all face that call.
+A [star history chart](https://gitdebt.com/blog/read-star-history-chart) jumps almost straight up, and someone has to decide what that means. Maintainers with a chart in their README, developers vetting a dependency, and devtool marketers and analysts tracking traction all face that call.
 
 After reading, you can say what a spike shows, read it on equal-start axes, and check in the commit history whether the repository stayed alive.
 

@@ -96,35 +96,35 @@ A tile shows whoever holds that rank today. For more people, copy a line and rai
 
 ### Tabbed panel
 
-Click a name to open its chart. The others close.
+Click a name to open its chart. The others close. This panel shows facebook/react.
 
 <details name="gitdebt" open>
 <summary><b>Stars</b></summary>
-<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+<a href="https://gitdebt.com/facebook/react?ref=readme">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=dark&animate=1" />
-    <img alt="zhom/gitdebt star history" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=light&animate=1" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/chart.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/chart.svg?theme=dark&animate=1" />
+    <img alt="facebook/react star history" src="https://api.gitdebt.com/api/repos/facebook/react/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 </details>
 <details name="gitdebt">
 <summary><b>Commits</b></summary>
-<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+<a href="https://gitdebt.com/facebook/react?ref=readme">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=dark&animate=1" />
-    <img alt="zhom/gitdebt commit skyline" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/heatmap.svg?theme=light&animate=1" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=dark&animate=1" />
+    <img alt="facebook/react commit skyline" src="https://api.gitdebt.com/api/repos/facebook/react/stats/heatmap.svg?theme=light&animate=1" />
   </picture>
 </a>
 </details>
 <details name="gitdebt">
 <summary><b>People</b></summary>
-<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+<a href="https://gitdebt.com/facebook/react?ref=readme">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=dark&animate=1" />
-    <img alt="zhom/gitdebt top contributors" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/bus-factor.svg?theme=light&animate=1" />
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/bus-factor.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/stats/bus-factor.svg?theme=dark&animate=1" />
+    <img alt="facebook/react top contributors" src="https://api.gitdebt.com/api/repos/facebook/react/stats/bus-factor.svg?theme=light&animate=1" />
   </picture>
 </a>
 </details>

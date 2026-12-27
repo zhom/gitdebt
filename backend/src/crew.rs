@@ -83,7 +83,10 @@ pub fn render_tile(member: &Member, rank: usize, theme: &Theme) -> String {
     let most = member.months.iter().copied().max().unwrap_or(0).max(1) as f32;
     let step = (FACE - 28.0) / ACTIVITY_MONTHS as f32;
     let mut bars = String::new();
-    for (index, count) in member.months.iter().enumerate() {
+    // A quiet year is left out: an empty row of bars says nothing kind about
+    // somebody whose work is the figure above it.
+    let active = member.months.iter().any(|count| *count > 0);
+    for (index, count) in member.months.iter().enumerate().filter(|_| active) {
         bars.push_str(&format!(
             "M{:.1} 108v{:.1}",
             14.0 + (index as f32 + 0.5) * step,
@@ -301,6 +304,21 @@ mod tests {
         assert!(!still.contains("@keyframes"));
         assert!(rasterize(&svg, RasterFormat::Png, 1.0).is_ok());
         assert_ne!(svg, tile(0, &DARK));
+    }
+
+    #[test]
+    fn a_quiet_year_draws_no_empty_bars() {
+        let quiet = render_tile(
+            &Member {
+                row: person(Some("ada"), "Ada", 1_267),
+                months: [0; ACTIVITY_MONTHS],
+            },
+            0,
+            &LIGHT,
+        );
+        assert!(!quiet.contains("108v"));
+        assert!(quiet.contains(">1,267</text>"));
+        assert!(tile(0, &LIGHT).contains("108v"));
     }
 
     #[test]

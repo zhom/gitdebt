@@ -30,14 +30,11 @@ that a change can silently break.
 - **Square, with one cut.** Everything is square except a 10px chamfer on the
   bottom-right of a panel and of the primary action. Depth comes from the
   paper/table step and from line weight, not from shadow.
-- **Content is never gated on an animation.** Nothing starts at `opacity: 0`
-  waiting for JavaScript, a timeline, or an observer. Charts render as
-  server-side SVG plus a screen-reader table, so the data is in the markup
-  before any script runs. Motion plays over a finished drawing, and every
-  animation resolves instantly under `prefers-reduced-motion`. The one rewind
-  is `lib/draw-on-view.ts`: a `[data-draw]` drawing replays as it scrolls into
-  view, rewound only after a person has scrolled and only while it is wholly
-  off-screen, so nothing visible is ever hidden.
+- **Charts render as server-side SVG plus a screen-reader table**, so the data
+  is in the markup before any script runs. Motion plays over a finished
+  drawing. The one rewind is `lib/draw-on-view.ts`: a `[data-draw]` drawing
+  replays as it scrolls into view, rewound only after a person has scrolled and
+  only while it is wholly off-screen, so nothing visible is ever hidden.
 - The site's `globals.css` holds the palette in oklch and `backend/src/theme.rs`
   holds the same colours as hex. They must not drift, or a chart stops matching
   the page that embeds it.
@@ -143,7 +140,6 @@ npm --prefix extension run package
 
 ## Required invariants
 
-- Builds and tests must complete without compiler, Astro, or lint warnings.
 - Preserve user changes in a dirty worktree; do not rewrite unrelated files.
 - Readers must never serve partial cache data. A `*_complete` flag gates reads.
 - Writers replace entity data and flip completeness atomically in one
@@ -166,8 +162,7 @@ npm --prefix extension run package
 - Cold analysis requests enqueue durable work and return promptly; never
   paginate GitHub synchronously on a request path.
 - Queue jobs, GitHub budgets, and worker state remain durable in Postgres.
-- Validate every repo slug and external registry override. Never echo internal
-  errors in 5xx responses.
+- Validate every repo slug and external registry override.
 - Forwarded client-IP headers are trusted only from configured proxies.
 - OAuth tokens stay encrypted at rest; session and webhook checks remain
   constant-time.

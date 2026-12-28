@@ -7657,6 +7657,11 @@ impl ApiError {
         }
     }
 
+    /// Whether the fault is on this side or upstream, and not in the request.
+    pub(crate) fn is_server_error(&self) -> bool {
+        self.status.is_server_error()
+    }
+
     /// Reconstruct a shareable copy of this error. `moka`'s single-flight
     /// `try_get_with` hands a failed init back to every coalesced waiter as
     /// `Arc<ApiError>` (the inner `anyhow::Error` isn't `Clone`, so we can't

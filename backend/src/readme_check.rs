@@ -343,12 +343,33 @@ static REPORTS: LazyLock<Cache<String, Arc<Report>>> = LazyLock::new(|| {
         .build()
 });
 
-async fn readme(state: &ApiState, slug: &str) -> Result<(GithubReadme, String), ApiError> {
-    let github = &state.analyzer.github;
-    if !github.has_budget().await {
-        return Err(ApiError::unavailable("GitHub budget is spent"));
+/// Where a README is.
+struct Source {
+    path: String,
+    /// GitHub's editor for the file.
+    edit_url: String,
+}
+
+/// The README of a repository. The API gives the file as it is right now, and
+/// it knows every name a README can have. When its hourly budget is spent, or
+/// it does not answer, the file comes from GitHub's raw host, which has no
+/// budget and can be five minutes old.
+async fn readme(state: &ApiState, slug: &str) -> Result<(Source, String), ApiError> {
+    if state.analyzer.github.has_budget().await {
+        match readme_from_api(state, slug).await {
+            Err(error) if error.is_server_error() => {
+                tracing::debug!(%slug, ?error, "README read moves to the raw host");
+            }
+            answer => return answer,
+        }
     }
-    let answer = github
+    readme_from_raw(slug).await
+}
+
+async fn readme_from_api(state: &ApiState, slug: &str) -> Result<(Source, String), ApiError> {
+    let answer = state
+        .analyzer
+        .github
         .send(&format!("https://api.github.com/repos/{slug}/readme"), None)
         .await?;
     match answer.status().as_u16() {
@@ -362,17 +383,96 @@ async fn readme(state: &ApiState, slug: &str) -> Result<(GithubReadme, String), 
     }
     let bytes =
         base64::engine::general_purpose::STANDARD.decode(file.content.replace(['\n', '\r'], ""))?;
+    let source = Source {
+        edit_url: file.html_url.replacen("/blob/", "/edit/", 1),
+        path: file.path,
+    };
+    Ok((source, readme_text(bytes)?))
+}
+
+fn readme_text(bytes: Vec<u8>) -> Result<String, ApiError> {
     if bytes.len() > MAX_README {
         return Err(ApiError::bad_request("the README is too large to check"));
     }
-    let text = String::from_utf8(bytes)
-        .map_err(|_| ApiError::bad_request("the README is not UTF-8 text"))?;
-    Ok((file, text))
+    String::from_utf8(bytes).map_err(|_| ApiError::bad_request("the README is not UTF-8 text"))
+}
+
+/// The usual names, in the order that GitHub prefers them.
+const RAW_NAMES: &[&str] = &[
+    ".github/README.md",
+    "README.md",
+    "readme.md",
+    "Readme.md",
+    "docs/README.md",
+    "README.rst",
+    "README",
+];
+
+async fn readme_from_raw(slug: &str) -> Result<(Source, String), ApiError> {
+    let read = |name: &'static str| async move {
+        let answer = CLIENT
+            .get(format!(
+                "https://raw.githubusercontent.com/{slug}/HEAD/{name}"
+            ))
+            .send()
+            .await?;
+        if answer.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let answer = answer.error_for_status()?;
+        Ok::<_, reqwest::Error>(Some((name, first_bytes(answer, MAX_README + 1).await?)))
+    };
+    let (found, branch) = tokio::join!(
+        futures::future::try_join_all(RAW_NAMES.iter().map(|name| read(name))),
+        default_branch(slug)
+    );
+    let Some((name, bytes)) = found?.into_iter().flatten().next() else {
+        return Err(ApiError::not_found("no public README there"));
+    };
+    let source = Source {
+        path: name.to_string(),
+        edit_url: format!("https://github.com/{slug}/edit/{branch}/{name}"),
+    };
+    Ok((source, readme_text(bytes)?))
+}
+
+/// The start of a body, however long the body is.
+async fn first_bytes(mut answer: reqwest::Response, most: usize) -> reqwest::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    while bytes.len() < most
+        && let Some(chunk) = answer.chunk().await?
+    {
+        bytes.extend_from_slice(&chunk);
+    }
+    bytes.truncate(most);
+    Ok(bytes)
+}
+
+/// The branch that `HEAD` names, from the first line that git itself reads.
+async fn default_branch(slug: &str) -> String {
+    let refs = async {
+        let answer = CLIENT
+            .get(format!(
+                "https://github.com/{slug}/info/refs?service=git-upload-pack"
+            ))
+            .send()
+            .await
+            .ok()?;
+        let start = first_bytes(answer, 4096).await.ok()?;
+        head_branch(&String::from_utf8_lossy(&start))
+    };
+    refs.await.unwrap_or_else(|| "HEAD".to_string())
+}
+
+fn head_branch(refs: &str) -> Option<String> {
+    let (_, name) = refs.split_once("symref=HEAD:refs/heads/")?;
+    let name = name.split([' ', '\n', '\0']).next()?;
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// A README that was read and not checked yet.
 struct Opened {
-    file: GithubReadme,
+    file: Source,
     text: String,
     found: Vec<Found>,
 }
@@ -520,7 +620,7 @@ async fn check_stream(
 fn report(
     owner: &str,
     repo: &str,
-    file: GithubReadme,
+    file: Source,
     before: String,
     found: &[Found],
     answers: &HashMap<String, (Status, String)>,
@@ -555,7 +655,7 @@ fn report(
     Report {
         owner: owner.to_string(),
         repo: repo.to_string(),
-        edit_url: file.html_url.replacen("/blob/", "/edit/", 1),
+        edit_url: file.edit_url,
         path: file.path,
         broken: images
             .iter()
@@ -872,17 +972,23 @@ mod tests {
         report(
             "ada",
             "ada",
-            GithubReadme {
+            Source {
                 path: "README.md".into(),
-                content: String::new(),
-                encoding: "base64".into(),
-                html_url: "https://github.com/ada/ada/blob/main/README.md".into(),
+                edit_url: "https://github.com/ada/ada/edit/main/README.md".into(),
             },
             text.to_string(),
             &found,
             &answers,
             "https://api.gitdebt.com",
         )
+    }
+
+    #[test]
+    fn the_default_branch_comes_from_the_first_line_of_the_refs() {
+        let refs = "001e# service=git-upload-pack\n0000015d1a2b HEAD\0multi_ack symref=HEAD:refs/heads/trunk/next object-format=sha1\n003f3c4d refs/heads/a\n";
+        assert_eq!(head_branch(refs).as_deref(), Some("trunk/next"));
+        assert_eq!(head_branch("001e# service=git-upload-pack\n"), None);
+        assert_eq!(head_branch("symref=HEAD:refs/heads/ x"), None);
     }
 
     #[test]

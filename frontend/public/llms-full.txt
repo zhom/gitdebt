@@ -19,6 +19,7 @@ The site serves HTML and the API serves Markdown. The Markdown for any page is `
 - Category: `https://gitdebt.com/compare/{category}`, Markdown `https://api.gitdebt.com/api/md/compare/{category}`
 - Comparison: `https://gitdebt.com/vs/{owner1}/{repo1}/{owner2}/{repo2}`, Markdown `https://api.gitdebt.com/api/md/vs/{owner1}/{repo1}/{owner2}/{repo2}`
 - Embed catalog: `https://gitdebt.com/badges`, Markdown `https://api.gitdebt.com/api/md/badges`
+- GitHub bot: a comment with `@gitdebt skyline` in an issue or pull request of any public repository gets the chart as a reply. Commands: `https://gitdebt.com/bot`
 - Broken README images: `https://gitdebt.com/fix`, Markdown with the repair command `https://api.gitdebt.com/api/md/fix/{owner}/{repo}` or `/api/md/fix/{login}` for a profile README. `GET https://api.gitdebt.com/api/readme/{owner}/{repo}/fix.patch` is the patch, `/fixed.md` the whole file, `/check.json` the list.
 - Repository Markdown alias: `https://api.gitdebt.com/api/repos/{owner}/{repo}/report.md` renders the same document as `/api/md/{owner}/{repo}`.
 

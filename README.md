@@ -46,6 +46,7 @@
 - README images: clickable contributors, a tabbed panel, charts, cards and badges, each in light and dark.
 - Profiles with the total stars and charts of a user or an organization, the projects a person helped build, the ones they joined early, and the people they build with.
 - A [README repair tool](https://gitdebt.com/fix) that finds images that no longer load and gives back the fixed file.
+- A [GitHub bot](https://gitdebt.com/bot): write `@gitdebt skyline` in an issue of any public repository, and it answers with the chart.
 - A browser extension that shows star history on GitHub itself.
 - Export as CSV and JSON, and a Markdown copy of each page for AI agents.
 

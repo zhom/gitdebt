@@ -26,6 +26,8 @@ gitdebt analyzes public repositories only and never counts private ones. Star hi
 - https://gitdebt.com/leaderboard
 - https://gitdebt.com/compare
 - https://gitdebt.com/badges
+- https://gitdebt.com/fix
+- https://gitdebt.com/bot: the commands of the GitHub bot @gitdebt
 - https://gitdebt.com/about
 
 ## Browser extension

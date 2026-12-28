@@ -270,7 +270,7 @@ function Check({ apiBase, run, again }: { apiBase: string; run: Run; again: () =
             <BrokenPicture
               key={entry.index}
               entry={entry}
-              onReady={(src) =>
+              onImage={(src) =>
                 setLoaded((now) => ({
                   report,
                   images: new Map(now.report === report ? now.images : NONE).set(entry.index, src),
@@ -412,7 +412,7 @@ function More({ target }: { target: ReadmeTarget }) {
   );
 }
 
-function BrokenPicture({ entry, onReady }: { entry: Entry; onReady: (src: string) => void }) {
+function BrokenPicture({ entry, onImage }: { entry: Entry; onImage: (src: string) => void }) {
   const { image, versions } = entry.picture;
   const swap = image.replacement ?? versions.find((one) => one.replacement)?.replacement;
   const reason = versions.find((one) => one.status === "broken")?.reason ?? "broken";
@@ -436,7 +436,7 @@ function BrokenPicture({ entry, onReady }: { entry: Entry; onReady: (src: string
           </p>
         )}
       </div>
-      {swap && <ReplacementPreview url={swap.url} shows={swap.shows} onReady={onReady} />}
+      {swap && <ReplacementPreview url={swap.url} shows={swap.shows} onImage={onImage} />}
     </li>
   );
 }

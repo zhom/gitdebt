@@ -128,8 +128,8 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
                 attempt.follow()
             }
         }))
-        .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(4))
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(3))
         .build()
         .expect("a valid client")
 });
@@ -172,6 +172,9 @@ const SERVICES: &[&str] = &[
     "https://readme-typing-svg.herokuapp.com/?lines=gitdebt",
     "https://readme-typing-svg.demolab.com/?lines=gitdebt",
     "https://github-stats-extended.vercel.app/api?username=gitdebt",
+    "https://github-readme-stats-fast.vercel.app/api?username=gitdebt",
+    "https://github-readme-stats-eight-theta.vercel.app/api?username=gitdebt",
+    "https://github-trophies.vercel.app/?username=gitdebt",
     "https://visitor-badge.laobi.icu/badge?page_id=gitdebt",
 ];
 const SERVICES_EVERY: Duration = Duration::from_secs(300);

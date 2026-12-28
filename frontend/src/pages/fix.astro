@@ -12,10 +12,22 @@ import {
   MEASURE,
   TITLE,
 } from "@/components/style-tokens";
+import { scriptHash } from "@/lib/script-hash";
 import { staticApiBase } from "@/lib/static-api-base";
 
 const apiBase = staticApiBase();
 const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+
+// A link with a name in it asks at once, before the scripts of the page are
+// here. `runCheck` in `lib/readme-check.ts` takes the request over.
+const earlyCheck = `(() => {
+  const asked = new URLSearchParams(location.search).get("repo") || "";
+  const [owner, repo = owner, ...rest] = asked.split("/");
+  if (rest.length || ![owner, repo].every((part) => /^[\\w.-]+$/.test(part))) return;
+  const url = ${JSON.stringify(apiBase)} + "/api/readme/" + owner + "/" + repo + "/check";
+  window.readmeCheck = { url, response: fetch(url).catch(() => null) };
+})()`;
+Astro.csp?.insertScriptHash(await scriptHash(earlyCheck));
 
 const title = "Fix broken images in a GitHub README · gitdebt";
 const description =
@@ -87,18 +99,7 @@ const jsonLd = [
         gitdebt checks every image in your README and gives you the file back
         with the dead ones replaced.
       </p>
-      {
-        /* A link with a name in it asks at once, before the scripts of the
-           page are here. `runCheck` takes the request over. */
-      }
-      <script is:inline define:vars={{ apiBase }}>
-        const asked = new URLSearchParams(window.location.search).get("repo") || "";
-        const [owner, repo = owner, ...rest] = asked.split("/");
-        if (rest.length === 0 && [owner, repo].every((part) => /^[\w.-]+$/.test(part))) {
-          const url = `${apiBase}/api/readme/${owner}/${repo}/check`;
-          window.readmeCheck = { url, response: fetch(url).catch(() => null) };
-        }
-      </script>
+      <script is:inline set:html={earlyCheck} />
       <ReadmeFixer client:load apiBase={apiBase} />
       <noscript>
         <p class:list={["mt-6", BODY, MEASURE]}>

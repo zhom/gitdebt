@@ -1,4 +1,5 @@
 ---
+import { scriptHash } from "@/lib/script-hash";
 import { staticApiBase } from "@/lib/static-api-base";
 
 type JsonLd = Record<string, unknown>;
@@ -129,14 +130,7 @@ function serializeJsonLd(entry: JsonLd): string {
 const serializedJsonLd = jsonLdEntries.map(serializeJsonLd);
 if (Astro.csp) {
   for (const value of serializedJsonLd) {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(value),
-    );
-    const base64 = btoa(
-      String.fromCharCode(...new Uint8Array(digest)),
-    );
-    Astro.csp.insertScriptHash(`sha256-${base64}`);
+    Astro.csp.insertScriptHash(await scriptHash(value));
   }
 }
 ---

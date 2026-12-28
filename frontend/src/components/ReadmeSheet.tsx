@@ -43,7 +43,7 @@ type Props = {
   /** The state of each picture, in the order of `shape.pictures`. */
   states: FrameState[];
   answered: number;
-  /** The finished replacement of a picture, once it is loaded. */
+  /** The replacement of a picture, once it is loaded. */
   replacements: ReadonlyMap<number, string>;
   /** Where a broken picture's entry is on the page. */
   entryId: (picture: number) => string;

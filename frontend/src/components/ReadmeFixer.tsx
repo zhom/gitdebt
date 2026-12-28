@@ -65,7 +65,9 @@ function verdict(report: Report): string {
   return (
     `${count(report.broken, "broken image")} of ${report.images.length}. ` +
     (left === 0
-      ? "Each one has a replacement."
+      ? report.broken === 1
+        ? "It has a replacement."
+        : "Each one has a replacement."
       : `${report.replaced} ${report.replaced === 1 ? "has" : "have"} a replacement. ` +
         (left === 1
           ? "The other one needs a new address, or can go."

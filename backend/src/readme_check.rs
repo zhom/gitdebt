@@ -118,8 +118,8 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
                 attempt.follow()
             }
         }))
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(12))
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(5))
         .build()
         .expect("a valid client")
 });
@@ -179,7 +179,8 @@ async fn probe(address: &str) -> (Status, String) {
                     return last;
                 }
             }
-            Err(error) if error.is_timeout() => last = (Status::Unknown, "no answer".into()),
+            // Slow is not broken, and somebody waits for this page.
+            Err(error) if error.is_timeout() => return last,
             Err(_) => {
                 let host = url.host_str().unwrap_or_default().to_string();
                 // A name that does not exist is gone for every reader.

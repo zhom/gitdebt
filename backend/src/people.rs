@@ -85,8 +85,8 @@ async fn helped(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Member>, ApiErro
     let first = first_month(Utc::now().date_naive());
     let since = NaiveDate::from_ymd_opt(first.div_euclid(12), first.rem_euclid(12) as u32 + 1, 1)
         .expect("a month ordinal is a month");
-    // Both the size of the project and the size of the work count, so neither
-    // one typo fix in a giant nor a private corner takes the first place.
+    // The work counts more than the size of the project, so that one typo fix
+    // in a giant does not stand before a year of commits elsewhere.
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT author.repo, SUM(author.commits)::BIGINT AS commits \
          FROM repo_author_stats author \
@@ -97,7 +97,8 @@ async fn helped(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Member>, ApiErro
            AND public_repo.metadata_fetched_at IS NOT NULL \
          GROUP BY author.repo, public_repo.star_count \
          ORDER BY LN(GREATEST(public_repo.star_count, 0) + 2) \
-                  * LN(SUM(author.commits)::DOUBLE PRECISION + 1) DESC, author.repo ASC \
+                  * POWER(LN(SUM(author.commits)::DOUBLE PRECISION + 1), 2) DESC, \
+                  author.repo ASC \
          LIMIT $2",
     )
     .bind(login)
@@ -150,8 +151,9 @@ async fn helped(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Member>, ApiErro
 }
 
 async fn crew(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Member>, ApiError> {
-    // Two people build together as much as the smaller of their two shares, so
-    // one commit in a giant project does not outrank a daily colleague.
+    // Two people build a project together as much as the smaller of their two
+    // shares of it. In a project of thousands that is almost nothing, so the
+    // colleague from a small team stands before a stranger from a giant one.
     let sql = format!(
         "WITH mine AS ( \
              SELECT author.repo, SUM(author.commits)::BIGINT AS commits \
@@ -171,11 +173,15 @@ async fn crew(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Member>, ApiError>
              SELECT theirs.repo, LOWER(theirs.github_login) AS person, \
                     MAX(theirs.github_login) AS label, SUM(theirs.commits)::BIGINT AS commits \
              FROM theirs GROUP BY 1, 2 \
+         ), totals AS ( \
+             SELECT repo, GREATEST(SUM(commits), 1)::DOUBLE PRECISION AS commits \
+             FROM repo_author_stats WHERE repo IN (SELECT repo FROM mine) GROUP BY repo \
          ) \
          SELECT MAX(pairs.label), COUNT(*)::BIGINT \
-         FROM pairs JOIN mine ON mine.repo = pairs.repo \
+         FROM pairs JOIN mine ON mine.repo = pairs.repo JOIN totals ON totals.repo = pairs.repo \
          GROUP BY pairs.person \
-         ORDER BY SUM(LEAST(mine.commits, pairs.commits)) DESC, COUNT(*) DESC, pairs.person ASC \
+         ORDER BY SUM(LEAST(mine.commits, pairs.commits) / totals.commits) DESC, \
+                  COUNT(*) DESC, pairs.person ASC \
          LIMIT $4",
     );
     let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))

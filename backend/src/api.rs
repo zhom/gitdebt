@@ -3106,17 +3106,18 @@ async fn render_user_stat_svg(
             crate::solids::commit_trend(&label, &days, theme)
         }
         UserStatKind::Languages => {
-            let bars: Vec<crate::repo_charts::LanguageBar> = load_user_language_bars(pool, &scope)
-                .await?
-                .into_iter()
-                .map(|row| crate::repo_charts::LanguageBar {
-                    language: row.language,
-                    files: row.files,
-                    lines_code: row.code,
-                    lines_blank: row.blank,
-                    lines_comment: row.comment,
-                })
-                .collect();
+            let rows = load_user_language_bars(pool, &scope).await?;
+            let bars: Vec<crate::repo_charts::LanguageBar> =
+                written_languages(rows, |row| &row.language)
+                    .into_iter()
+                    .map(|row| crate::repo_charts::LanguageBar {
+                        language: row.language,
+                        files: row.files,
+                        lines_code: row.code,
+                        lines_blank: row.blank,
+                        lines_comment: row.comment,
+                    })
+                    .collect();
             crate::solids::languages(&label, &bars, theme)
         }
         UserStatKind::Repositories => {
@@ -5256,7 +5257,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r26";
+pub(crate) const RENDER_REVISION: &str = "r27";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -6477,7 +6478,7 @@ async fn load_owner_top_langs(
                      ELSE SUM(lines.files) END::BIGINT AS lines \
          FROM repo_lines lines \
          WHERE lines.repo = ANY($1::text[]) \
-         GROUP BY lines.language ORDER BY lines DESC, lines.language LIMIT 5",
+         GROUP BY lines.language ORDER BY lines DESC, lines.language LIMIT 24",
     )
     .bind(repos)
     .fetch_all(&db.pool)
@@ -6499,7 +6500,7 @@ async fn load_repo_top_langs(
          WHERE lines.repo = $1 \
            AND public_repo.missing = FALSE \
            AND public_repo.metadata_fetched_at IS NOT NULL \
-         GROUP BY lines.language ORDER BY lines DESC, lines.language LIMIT 5",
+         GROUP BY lines.language ORDER BY lines DESC, lines.language LIMIT 24",
     )
     .bind(repo)
     .fetch_all(&db.pool)
@@ -6514,7 +6515,38 @@ fn collect_top_langs(rows: Vec<sqlx::postgres::PgRow>) -> Result<Vec<(String, i6
         let lines: i64 = row.try_get("lines")?;
         out.push((language, lines));
     }
+    let mut out = written_languages(out, |(language, _)| language);
+    out.truncate(5);
     Ok(out)
+}
+
+/// Data, configuration and prose. A lock file or a fixture can hold more
+/// lines than the whole program, and says nothing about its author.
+const NOT_WRITTEN_AS_CODE: &[&str] = &[
+    "JSON",
+    "YAML",
+    "TOML",
+    "XML",
+    "SVG",
+    "Markdown",
+    "Plain Text",
+    "Text",
+    "CSV",
+    "INI",
+    "ReStructuredText",
+    "AsciiDoc",
+    "Protocol Buffers",
+];
+
+/// The languages somebody writes code in, or all of them when there is no
+/// code: a book in Markdown is Markdown.
+fn written_languages<T>(rows: Vec<T>, name: impl Fn(&T) -> &String) -> Vec<T> {
+    let is_code = |row: &T| !NOT_WRITTEN_AS_CODE.contains(&name(row).as_str());
+    if rows.iter().any(is_code) {
+        rows.into_iter().filter(is_code).collect()
+    } else {
+        rows
+    }
 }
 
 /// Build the repo-card inputs from Postgres only. `None` cells mean "not
@@ -7649,6 +7681,24 @@ impl IntoResponse for ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_formats_never_lead_a_card_that_has_code() {
+        let rows = |names: &[&str]| -> Vec<(String, i64)> {
+            names.iter().map(|name| (name.to_string(), 1)).collect()
+        };
+        let names = |rows: Vec<(String, i64)>| -> Vec<String> {
+            written_languages(rows, |row| &row.0)
+                .into_iter()
+                .map(|row| row.0)
+                .collect()
+        };
+        assert_eq!(
+            names(rows(&["JSON", "Rust", "Markdown", "TSX"])),
+            ["Rust", "TSX"]
+        );
+        assert_eq!(names(rows(&["Markdown", "YAML"])), ["Markdown", "YAML"]);
+    }
 
     /// Every reserved first segment, named. The site's arbiter is
     /// `frontend/src/lib/static-routing.mjs`; the two lists decide the same

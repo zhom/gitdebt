@@ -19,7 +19,8 @@ const apiBase = staticApiBase();
 const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
 
 // A link with a name in it asks at once, before the scripts of the page are
-// here. `runCheck` in `lib/readme-check.ts` takes the request over.
+// here. `runCheck` in `lib/readme-check.ts` takes the request over. It stands
+// in the head, because an inline script after a style sheet waits for it.
 const earlyCheck = `(() => {
   const asked = new URLSearchParams(location.search).get("repo") || "";
   const [owner, repo = owner, ...rest] = asked.split("/");
@@ -92,6 +93,7 @@ const jsonLd = [
   ogImage={`${apiBase}/api/og.png`}
   jsonLd={jsonLd}
 >
+  <script is:inline slot="head" set:html={earlyCheck} />
   <section class="registered border-b border-rule bg-paper">
     <div class="mx-auto w-full max-w-6xl px-6 pt-14 pb-16">
       <h1 class={TITLE}>Fix broken README images</h1>
@@ -99,7 +101,6 @@ const jsonLd = [
         gitdebt checks every image in your README and gives you the file back
         with the dead ones replaced.
       </p>
-      <script is:inline set:html={earlyCheck} />
       <ReadmeFixer client:load apiBase={apiBase} />
       <noscript>
         <p class:list={["mt-6", BODY, MEASURE]}>

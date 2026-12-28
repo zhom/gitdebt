@@ -202,6 +202,15 @@ and never under reduced motion; it plays again as it enters the viewport and
 printing finishes it. A crawler, a screenshot pass or a reader who never
 scrolls sees every drawing finished.
 
+A README that is checked is drawn as a sheet of its own (`ReadmeSheet.tsx`,
+laid out by `lib/readme-sheet.ts`): a bar for each line, a heavier one for a
+heading, a frame for each picture. The outline of a frame travels until its
+picture answers. A picture that loads fills in, a broken one is crossed out as a
+drawing marks an opening, and gitdebt's real replacement takes the frame. The
+dimension line under the sheet measures the pictures that answered. The sheet is
+the waiting view and stays as the map of the result, so nobody waits for it, and
+it never shows a stranger's image.
+
 The reading index is the one motion not on a timer: on a long page the
 header's frame line carries a tick per section heading and is measured out to a
 terminator at the reader's position as they scroll; a passed section's tick

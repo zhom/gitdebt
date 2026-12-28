@@ -46,6 +46,7 @@ async fn main() -> Result<()> {
     };
     let api_state = ApiState::new(analyzer, services.gh_app, storage, redis)?;
     spawn_invalidation_listener(&api_state);
+    gitdebt::readme_check::spawn_services();
 
     let addr = bootstrap::bind_addr(8787);
     let listener = tokio::net::TcpListener::bind(addr)

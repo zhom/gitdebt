@@ -3062,6 +3062,26 @@ fn parse_user_stat_filename(s: &str) -> Option<(UserStatKind, UserStatFormat)> {
     Some((UserStatKind::parse(name)?, format))
 }
 
+/// A person's repositories as cubes, or `None` when no repository has a star.
+///
+/// It also stands in for a chart of recent commits that has none to show: these
+/// images replace broken ones in READMEs, and an empty sheet replaces nothing.
+async fn user_blocks(
+    pool: &sqlx::PgPool,
+    scope: &[String],
+    label: &str,
+    theme: &crate::theme::Theme,
+) -> Result<Option<String>, ApiError> {
+    let repos: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT repo, star_count::BIGINT FROM repos \
+         WHERE repo = ANY($1::text[]) AND star_count > 0",
+    )
+    .bind(scope)
+    .fetch_all(pool)
+    .await?;
+    Ok((!repos.is_empty()).then(|| crate::solids::repositories(label, &repos, theme)))
+}
+
 async fn render_user_stat_svg(
     state: &ApiState,
     login: &str,
@@ -3075,6 +3095,11 @@ async fn render_user_stat_svg(
         UserStatKind::CommitActivity => {
             let (from, to) = profile_heatmap_window();
             let days = load_user_commit_days(pool, &scope, from, to).await?;
+            if days.is_empty()
+                && let Some(blocks) = user_blocks(pool, &scope, &label, theme).await?
+            {
+                return Ok(blocks);
+            }
             crate::skyline::render(
                 &crate::skyline::Skyline {
                     subject: &label,
@@ -3103,6 +3128,11 @@ async fn render_user_stat_svg(
             // renders; the extra decades were never plotted.
             let (trend_start, trend_end) = profile_heatmap_window();
             let days = load_user_commit_days(pool, &scope, trend_start, trend_end).await?;
+            if days.is_empty()
+                && let Some(blocks) = user_blocks(pool, &scope, &label, theme).await?
+            {
+                return Ok(blocks);
+            }
             crate::solids::commit_trend(&label, &days, theme)
         }
         UserStatKind::Languages => {
@@ -3120,16 +3150,10 @@ async fn render_user_stat_svg(
                     .collect();
             crate::solids::languages(&label, &bars, theme)
         }
-        UserStatKind::Repositories => {
-            let repos: Vec<(String, i64)> = sqlx::query_as(
-                "SELECT repo, GREATEST(star_count, 0)::BIGINT FROM repos \
-                 WHERE repo = ANY($1::text[]) AND star_count > 0",
-            )
-            .bind(&scope)
-            .fetch_all(pool)
-            .await?;
-            crate::solids::repositories(&label, &repos, theme)
-        }
+        UserStatKind::Repositories => match user_blocks(pool, &scope, &label, theme).await? {
+            Some(blocks) => blocks,
+            None => crate::solids::repositories(&label, &[], theme),
+        },
         UserStatKind::Early => crate::people::early_svg(state, login, theme).await?,
         UserStatKind::Contributions => {
             let totals = load_user_contribution_totals(pool, login).await?;

@@ -41,8 +41,10 @@ const button = cva(
         icon: "size-11 px-0",
       },
       variant: {
+        // `cut` clears its corner with space below the content. This label stops
+        // short of the corner, so it takes none and stands in the middle.
         primary:
-          "cut [--cut:10px] [--pad-x:1rem] [--pad-y:0.5rem] bg-signal text-signal-ink hover:bg-[oklch(0.48_0.19_29)]",
+          "cut [--cut:10px] [--pad-x:1rem] pb-0! bg-signal text-signal-ink hover:bg-[oklch(0.48_0.19_29)]",
         quiet:
           "border border-rule-strong bg-transparent text-ink hover:bg-paper hover:border-ink-3",
         link: "min-h-0 px-0 text-ink-2 normal-case tracking-normal font-sans hover:text-signal",

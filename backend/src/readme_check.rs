@@ -1,22 +1,31 @@
 //! `/api/readme/{owner}/{repo}/…`: which images of a README are broken, and
 //! the README with each one replaced where gitdebt has a counterpart.
 //!
+//! `check` streams the same result that `check.json` returns: first the shape
+//! of the README, then each image as it answers, then the whole report.
+//!
 //! The addresses come from a stranger's file, so every one is fetched through
 //! a client that refuses private networks, on the first request and on each
 //! redirect.
 
+use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, RwLock};
 use std::time::Duration;
 
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::{
+        IntoResponse, Response,
+        sse::{Event, Sse},
+    },
     routing::get,
 };
 use base64::Engine;
+use futures::channel::mpsc;
 use futures::stream::{self, StreamExt};
 use moka::future::Cache;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -28,11 +37,12 @@ use crate::readme_fix::{self, Found, Replacement};
 
 /// Images one check asks for. A README past it is checked up to here.
 const MAX_IMAGES: usize = 120;
-const CONCURRENCY: usize = 16;
+const CONCURRENCY: usize = 40;
 const MAX_README: usize = 1024 * 1024;
 
 pub fn router() -> Router<ApiState> {
     Router::new()
+        .route("/api/readme/{owner}/{repo}/check", get(check_stream))
         .route("/api/readme/{owner}/{repo}/check.json", get(check_json))
         .route("/api/readme/{owner}/{repo}/fixed.md", get(fixed_md))
         .route("/api/readme/{owner}/{repo}/fix.patch", get(fix_patch))
@@ -119,7 +129,7 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
             }
         }))
         .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(4))
         .build()
         .expect("a valid client")
 });
@@ -135,16 +145,76 @@ enum Status {
 
 /// What an answer says about the image. Only an answer that every reader gets
 /// counts as broken.
-fn judge(code: u16, kind: &str, vercel_error: bool) -> (Status, String) {
+fn judge(code: u16, kind: &str, switched_off: bool) -> (Status, String) {
     match code {
         200..=299 if kind.starts_with("image/") || kind == "application/octet-stream" => {
             (Status::Ok, String::new())
         }
         200..=299 => (Status::Unknown, format!("answers with {kind}")),
         402 | 404 | 410 => (Status::Broken, format!("answers {code}")),
-        500..=599 if vercel_error => (Status::Broken, format!("answers {code}, switched off")),
+        500..=599 if switched_off => (Status::Broken, format!("answers {code}, switched off")),
         _ => (Status::Unknown, format!("answers {code}")),
     }
+}
+
+/// Services that draw an image from the parameters alone: when one address
+/// answers, each address does. They are the slow part of a check, so their
+/// state is read ahead of it. The path keeps the rest of a host out.
+const SERVICES: &[&str] = &[
+    "https://komarev.com/ghpvc/?username=gitdebt",
+    "https://github-readme-streak-stats.herokuapp.com/?user=gitdebt",
+    "https://streak-stats.demolab.com/?user=gitdebt",
+    "https://skillicons.dev/icons?i=git",
+    "https://github-readme-activity-graph.vercel.app/graph?username=gitdebt",
+    "https://github-profile-summary-cards.vercel.app/api/cards/profile-details?username=gitdebt",
+    "https://capsule-render.vercel.app/api?type=rect",
+    "https://quotes-github-readme.vercel.app/api?type=horizontal",
+    "https://readme-typing-svg.herokuapp.com/?lines=gitdebt",
+    "https://readme-typing-svg.demolab.com/?lines=gitdebt",
+    "https://github-stats-extended.vercel.app/api?username=gitdebt",
+    "https://visitor-badge.laobi.icu/badge?page_id=gitdebt",
+];
+const SERVICES_EVERY: Duration = Duration::from_secs(300);
+
+/// The services that answered in the last pass.
+static ANSWERING: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
+/// Images that loaded a short time ago, so that a second check is quick.
+static LOADED: LazyLock<Cache<String, ()>> = LazyLock::new(|| {
+    Cache::builder()
+        .max_capacity(50_000)
+        .time_to_live(Duration::from_secs(600))
+        .build()
+});
+
+/// The host and path that name a service, for `http` and `https` alike.
+fn service(url: &Url) -> Option<String> {
+    Some(format!(
+        "{}{}",
+        url.host_str()?,
+        url.path().trim_end_matches('/')
+    ))
+}
+
+/// Keep the state of the common services fresh, so that nobody waits for them.
+pub fn spawn_services() {
+    tokio::spawn(async {
+        let mut every = tokio::time::interval(SERVICES_EVERY);
+        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            every.tick().await;
+            let addresses: Vec<Url> = SERVICES
+                .iter()
+                .filter_map(|address| Url::parse(address).ok())
+                .collect();
+            let up: HashSet<String> = stream::iter(addresses)
+                .map(|url| async move { (ask(&url).await.0 == Status::Ok).then(|| service(&url))? })
+                .buffer_unordered(SERVICES.len())
+                .filter_map(|one| async move { one })
+                .collect()
+                .await;
+            *ANSWERING.write().unwrap_or_else(|lock| lock.into_inner()) = up;
+        }
+    });
 }
 
 async fn probe(address: &str) -> (Status, String) {
@@ -154,10 +224,27 @@ async fn probe(address: &str) -> (Status, String) {
     if !may_fetch(&url) {
         return (Status::Unknown, "not a public address".into());
     }
+    let answering = service(&url).is_some_and(|name| {
+        ANSWERING
+            .read()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .contains(&name)
+    });
+    if answering || LOADED.contains_key(address) {
+        return (Status::Ok, String::new());
+    }
+    let answer = ask(&url).await;
+    if answer.0 == Status::Ok {
+        LOADED.insert(address.to_string(), ()).await;
+    }
+    answer
+}
+
+async fn ask(url: &Url) -> (Status, String) {
     let mut last = (Status::Unknown, String::from("no answer"));
     for turn in 0..2 {
         if turn > 0 {
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
         match CLIENT
             .get(url.clone())
@@ -173,7 +260,12 @@ async fn probe(address: &str) -> (Status, String) {
                     .and_then(|kind| kind.split(';').next())
                     .unwrap_or("no content type")
                     .to_ascii_lowercase();
-                let off = answer.headers().contains_key("x-vercel-error");
+                // The host names a deployment that is paused or disabled, for
+                // everybody. Its other errors belong to one request.
+                let off = answer
+                    .headers()
+                    .get("x-vercel-error")
+                    .is_some_and(|error| error.as_bytes().starts_with(b"DEPLOYMENT_"));
                 last = judge(answer.status().as_u16(), &kind, off);
                 if answer.status().as_u16() < 500 || off {
                     return last;
@@ -199,6 +291,7 @@ async fn probe(address: &str) -> (Status, String) {
 struct Checked {
     line: usize,
     url: String,
+    source: bool,
     status: Status,
     #[serde(skip_serializing_if = "String::is_empty")]
     reason: String,
@@ -243,7 +336,7 @@ static REPORTS: LazyLock<Cache<String, Arc<Report>>> = LazyLock::new(|| {
             u32::try_from(key.len() + report.before.len() * 2 + report.images.len() * 300)
                 .unwrap_or(u32::MAX)
         })
-        .time_to_live(Duration::from_secs(600))
+        .time_to_live(Duration::from_secs(60))
         .build()
 });
 
@@ -274,40 +367,151 @@ async fn readme(state: &ApiState, slug: &str) -> Result<(GithubReadme, String), 
     Ok((file, text))
 }
 
+/// A README that was read and not checked yet.
+struct Opened {
+    file: GithubReadme,
+    text: String,
+    found: Vec<Found>,
+}
+
+async fn open(state: &ApiState, slug: &str) -> Result<Opened, ApiError> {
+    let (file, text) = readme(state, slug).await?;
+    let folder = file.path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let base = Url::parse(&format!(
+        "https://raw.githubusercontent.com/{slug}/HEAD/{folder}{}",
+        if folder.is_empty() { "" } else { "/" }
+    ))?;
+    let found = readme_fix::images(&text, &base);
+    Ok(Opened { file, text, found })
+}
+
+/// Ask for every image at once. `tell` hears each answer as it arrives.
+async fn examine(
+    opened: Opened,
+    owner: &str,
+    repo: &str,
+    api: &str,
+    tell: impl Fn(&str, Status),
+) -> Report {
+    let mut addresses: Vec<String> = opened.found.iter().map(|one| one.url.clone()).collect();
+    addresses.sort_unstable();
+    addresses.dedup();
+    addresses.truncate(MAX_IMAGES);
+    let mut asked = stream::iter(addresses)
+        .map(|address| async move {
+            let answer = probe(&address).await;
+            (address, answer)
+        })
+        .buffer_unordered(CONCURRENCY);
+    let mut answers = HashMap::new();
+    while let Some((address, (status, reason))) = asked.next().await {
+        tell(&address, status);
+        answers.insert(address, (status, reason));
+    }
+    report(
+        owner,
+        repo,
+        opened.file,
+        opened.text,
+        &opened.found,
+        &answers,
+        api,
+    )
+}
+
+fn origin(state: &ApiState) -> Result<&str, ApiError> {
+    state
+        .api_origin
+        .as_deref()
+        .ok_or_else(|| ApiError::unavailable("no public API origin"))
+}
+
 async fn check(state: &ApiState, owner: &str, repo: &str) -> Result<Arc<Report>, ApiError> {
     let slug = format!("{owner}/{repo}");
     REPORTS
         .try_get_with(slug.to_ascii_lowercase(), async {
-            let api = state
-                .api_origin
-                .as_deref()
-                .ok_or_else(|| ApiError::unavailable("no public API origin"))?;
-            let (file, text) = readme(state, &slug).await?;
-            let folder = file.path.rsplit_once('/').map_or("", |(folder, _)| folder);
-            let base = Url::parse(&format!(
-                "https://raw.githubusercontent.com/{slug}/HEAD/{folder}{}",
-                if folder.is_empty() { "" } else { "/" }
-            ))?;
-            let found = readme_fix::images(&text, &base);
-            let mut addresses: Vec<String> = found.iter().map(|one| one.url.clone()).collect();
-            addresses.sort_unstable();
-            addresses.dedup();
-            addresses.truncate(MAX_IMAGES);
-            let answers: std::collections::HashMap<String, (Status, String)> =
-                stream::iter(addresses)
-                    .map(|address| async move {
-                        let answer = probe(&address).await;
-                        (address, answer)
-                    })
-                    .buffer_unordered(CONCURRENCY)
-                    .collect()
-                    .await;
-            Ok::<_, ApiError>(Arc::new(report(
-                owner, repo, file, text, &found, &answers, api,
-            )))
+            let api = origin(state)?;
+            let opened = open(state, &slug).await?;
+            Ok::<_, ApiError>(Arc::new(examine(opened, owner, repo, api, |_, _| {}).await))
         })
         .await
         .map_err(|error: Arc<ApiError>| error.clone_shared())
+}
+
+#[derive(Serialize)]
+struct Shape<'a> {
+    path: &'a str,
+    /// See [`readme_fix::outline`].
+    outline: String,
+    images: Vec<Place<'a>>,
+}
+
+#[derive(Serialize)]
+struct Place<'a> {
+    line: usize,
+    url: &'a str,
+    source: bool,
+}
+
+#[derive(Serialize)]
+struct Answer<'a> {
+    url: &'a str,
+    status: Status,
+}
+
+fn event(name: &str, data: &impl Serialize) -> Event {
+    Event::default()
+        .event(name)
+        .json_data(data)
+        .expect("a check event is always JSON")
+}
+
+/// The check while it runs. It always reads the README again, because somebody
+/// who has just saved the file asks here whether it is right now. A README
+/// that cannot be read is an ordinary error status, before the stream starts.
+async fn check_stream(
+    State(state): State<ApiState>,
+    Path((owner, repo)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    checked_slug(&owner, &repo)?;
+    let api = origin(&state)?.to_string();
+    let slug = format!("{owner}/{repo}");
+    let opened = open(&state, &slug).await?;
+    let shape = event(
+        "readme",
+        &Shape {
+            path: &opened.file.path,
+            outline: readme_fix::outline(&opened.text),
+            images: opened
+                .found
+                .iter()
+                .map(|one| Place {
+                    line: one.line,
+                    url: &one.url,
+                    source: one.source,
+                })
+                .collect(),
+        },
+    );
+    let (tell, answers) = mpsc::unbounded();
+    // Part of the response, not a task of its own: a closed page stops it.
+    let work = async move {
+        let report = examine(opened, &owner, &repo, &api, |url, status| {
+            let _ = tell.unbounded_send(event("answer", &Answer { url, status }));
+        })
+        .await;
+        let done = event("report", &report);
+        REPORTS
+            .insert(slug.to_ascii_lowercase(), Arc::new(report))
+            .await;
+        done
+    };
+    let events = stream::once(async { shape })
+        .chain(stream::select(answers, stream::once(work)))
+        .map(Ok::<_, Infallible>);
+    let mut response = Sse::new(events).into_response();
+    crate::progress::set_stream_headers(response.headers_mut());
+    Ok(response)
 }
 
 fn report(
@@ -316,7 +520,7 @@ fn report(
     file: GithubReadme,
     before: String,
     found: &[Found],
-    answers: &std::collections::HashMap<String, (Status, String)>,
+    answers: &HashMap<String, (Status, String)>,
     api: &str,
 ) -> Report {
     let mut images = Vec::with_capacity(found.len());
@@ -332,6 +536,7 @@ fn report(
         images.push(Checked {
             line: one.line,
             url: one.url.clone(),
+            source: one.source,
             status,
             reason,
             replacement: swap.as_ref().map(|swap| Swap {
@@ -368,8 +573,7 @@ fn checked_slug(owner: &str, repo: &str) -> Result<(), ApiError> {
     }
 }
 
-/// Ten minutes in a browser and none at the edge: somebody who has just saved
-/// a README wants the next check to read it.
+/// Short: somebody who has just saved a README wants the next check to read it.
 const CHECK_CACHE: &str = "public, max-age=60, s-maxage=120";
 
 async fn check_json(
@@ -625,6 +829,30 @@ mod tests {
             );
         }
         assert_eq!(judge(200, "text/html", false).0, Status::Unknown);
+    }
+
+    #[test]
+    fn a_service_is_its_host_and_path_and_nothing_else_there() {
+        let name = |text: &str| service(&Url::parse(text).expect("url"));
+        let known: HashSet<_> = SERVICES.iter().filter_map(|one| name(one)).collect();
+        assert_eq!(known.len(), SERVICES.len());
+        for same in [
+            "http://streak-stats.demolab.com?user=ada&theme=dark",
+            "https://komarev.com/ghpvc?username=ada",
+            "https://skillicons.dev/icons?i=rust,go",
+        ] {
+            assert!(known.contains(&name(same).expect("a name")), "{same}");
+        }
+        for other in [
+            "https://komarev.com/logo.png",
+            "https://streak-stats.demolab.com/demo/",
+            "https://img.shields.io/badge/a-b-red",
+        ] {
+            assert!(!known.contains(&name(other).expect("a name")), "{other}");
+        }
+        for address in SERVICES {
+            assert!(may_fetch(&Url::parse(address).expect("url")), "{address}");
+        }
     }
 
     fn sample() -> Report {

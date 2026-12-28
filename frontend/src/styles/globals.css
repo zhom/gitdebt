@@ -576,6 +576,49 @@
   animation-delay: var(--draw-delay, 0ms);
 }
 
+/* The outline of a picture that was asked for and did not answer yet: its
+   dashes travel around it. One turn is one period of the 4-3 dash. */
+@keyframes march {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+
+@utility asks {
+  animation: march 420ms linear infinite;
+}
+
+/* The eye going down a sheet that is being read. */
+@keyframes read-down {
+  from {
+    transform: translateY(24px);
+  }
+  to {
+    transform: translateY(276px);
+  }
+}
+
+@utility reads {
+  animation: read-down var(--duration-draw) var(--ease-draw) infinite alternate;
+}
+
+/* A cross that is rubbed out before its replacement is drawn. */
+@keyframes rub-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility leaves {
+  animation: rub-out var(--duration-measure) var(--ease-draw) forwards;
+  animation-delay: var(--draw-delay, 0ms);
+}
+
+/* A dimension line that follows a count. It retargets from where it is. */
+@utility gauges {
+  transition: transform var(--duration-measure) var(--ease-draw);
+}
+
 @media print {
   .pen {
     display: none;
@@ -596,9 +639,19 @@
   .drops,
   .rises,
   .settles,
+  .leaves,
   .pen {
     /* Important, because a staggered mark carries its offset inline. */
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+  }
+
+  .asks,
+  .reads {
+    animation: none;
+  }
+
+  .gauges {
+    transition: none;
   }
 }

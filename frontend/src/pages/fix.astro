@@ -84,9 +84,21 @@ const jsonLd = [
     <div class="mx-auto w-full max-w-6xl px-6 pt-14 pb-16">
       <h1 class={TITLE}>Fix broken README images</h1>
       <p class:list={["mt-5 mb-8", LEAD, MEASURE]}>
-        gitdebt asks for every image in your README and gives you the file back
+        gitdebt checks every image in your README and gives you the file back
         with the dead ones replaced.
       </p>
+      {
+        /* A link with a name in it asks at once, before the scripts of the
+           page are here. `runCheck` takes the request over. */
+      }
+      <script is:inline define:vars={{ apiBase }}>
+        const asked = new URLSearchParams(window.location.search).get("repo") || "";
+        const [owner, repo = owner, ...rest] = asked.split("/");
+        if (rest.length === 0 && [owner, repo].every((part) => /^[\w.-]+$/.test(part))) {
+          const url = `${apiBase}/api/readme/${owner}/${repo}/check`;
+          window.readmeCheck = { url, response: fetch(url).catch(() => null) };
+        }
+      </script>
       <ReadmeFixer client:load apiBase={apiBase} />
       <noscript>
         <p class:list={["mt-6", BODY, MEASURE]}>

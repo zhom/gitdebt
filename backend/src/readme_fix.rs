@@ -19,6 +19,8 @@ pub struct Found {
     pub url: String,
     pub line: usize,
     pub range: Range<usize>,
+    /// A `<source>`: one version of the picture whose `<img>` comes next.
+    pub source: bool,
 }
 
 /// What stands in for a broken image.
@@ -46,8 +48,8 @@ pub fn images(readme: &str, base: &Url) -> Vec<Found> {
     let literal: Vec<Range<usize>> = LITERAL.find_iter(readme).map(|m| m.range()).collect();
     let mut found = Vec::new();
     for capture in IMAGES.captures_iter(readme) {
-        let whole = capture.get(0).expect("a match").start();
-        if literal.iter().any(|range| range.contains(&whole)) {
+        let whole = capture.get(0).expect("a match");
+        if literal.iter().any(|range| range.contains(&whole.start())) {
             continue;
         }
         let Some(address) = (1..=3).find_map(|group| capture.get(group)) else {
@@ -73,9 +75,52 @@ pub fn images(readme: &str, base: &Url) -> Vec<Found> {
             url: url.to_string(),
             line: readme[..address.start()].matches('\n').count() + 1,
             range: address.start()..address.start() + raw.len(),
+            source: whole
+                .as_str()
+                .get(..7)
+                .is_some_and(|tag| tag.eq_ignore_ascii_case("<source")),
         });
     }
     found
+}
+
+static UNSEEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("a valid pattern"));
+/// Markup inside a line: a tag, an image, the target of a link, a table rule.
+static MARKUP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<[^>]*>|!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)|&nbsp;|[\[\]*_`|#>:-]")
+        .expect("a valid pattern")
+});
+/// Lines that an outline goes up to.
+const OUTLINE_LINES: usize = 4000;
+
+/// The shape of a README, one character for each line: `0` shows no text, `9`
+/// fills the page, and `h` is a heading. The site draws the sheet from it.
+pub fn outline(readme: &str) -> String {
+    let seen = UNSEEN.replace_all(readme, |hidden: &regex::Captures<'_>| {
+        "\n".repeat(hidden[0].matches('\n').count())
+    });
+    seen.lines()
+        .take(OUTLINE_LINES)
+        .map(|line| {
+            let line = line.trim();
+            let text = MARKUP.replace_all(line, "");
+            let length = text.trim().chars().count();
+            if length == 0 {
+                return '0';
+            }
+            let tag = line.as_bytes();
+            let heading = line.starts_with('#')
+                || (tag.len() > 2
+                    && tag[0] == b'<'
+                    && tag[1] | 32 == b'h'
+                    && tag[2].is_ascii_digit());
+            if heading {
+                return 'h';
+            }
+            char::from(b'0' + length.div_ceil(10).min(9) as u8)
+        })
+        .collect()
 }
 
 /// Theme names of the common card services that have a light ground. Every
@@ -283,6 +328,15 @@ mod tests {
 
     fn base() -> Url {
         Url::parse("https://raw.githubusercontent.com/ada/ada/HEAD/").expect("url")
+    }
+
+    #[test]
+    fn an_outline_has_one_mark_for_each_line_and_counts_only_what_shows() {
+        let text = "# Ada\n\n<p align=\"center\">\n<img src=\"https://x.dev/a.svg\">\n</p>\nA short line\n<!-- one\ntwo -->\n[![a](https://x.dev/b.svg)](https://x.dev)\n<h2 align=\"center\">Tools</h2>\n";
+        assert_eq!(outline(text), "h00002000h");
+        assert_eq!(outline(&"x".repeat(500)), "9");
+        assert_eq!(outline(""), "");
+        assert_eq!(outline(&"a\n".repeat(9000)).len(), OUTLINE_LINES);
     }
 
     fn swap(address: &str) -> Option<String> {

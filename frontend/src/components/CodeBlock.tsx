@@ -146,6 +146,8 @@ export type CodeBlockProps = {
   className?: string;
   /** Tailwind max-height utility applied to the scroll region. */
   maxHeightClass?: string;
+  /** For a sentence, which reads better on two lines than cut off on one. */
+  wrap?: boolean;
 };
 
 export function CodeBlock({
@@ -156,6 +158,7 @@ export function CodeBlock({
   copyAriaLabel,
   className,
   maxHeightClass = "max-h-56",
+  wrap = false,
 }: CodeBlockProps) {
   const tokens = useMemo(() => tokenize(code, language), [code, language]);
 
@@ -180,6 +183,7 @@ export function CodeBlock({
       <pre
         className={cn(
           "overflow-auto px-3 py-3 font-mono text-[0.75rem] leading-[1.7] text-ink",
+          wrap && "break-words whitespace-pre-wrap",
           maxHeightClass,
         )}
       >

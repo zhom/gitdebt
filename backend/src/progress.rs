@@ -1005,7 +1005,7 @@ pub async fn repo_progress_snapshot(
     Ok(response)
 }
 
-fn set_stream_headers(headers: &mut HeaderMap) {
+pub(crate) fn set_stream_headers(headers: &mut HeaderMap) {
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-transform"),

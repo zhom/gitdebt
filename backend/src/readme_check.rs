@@ -1,0 +1,714 @@
+//! `/api/readme/{owner}/{repo}/…`: which images of a README are broken, and
+//! the README with each one replaced where gitdebt has a counterpart.
+//!
+//! The addresses come from a stranger's file, so every one is fetched through
+//! a client that refuses private networks, on the first request and on each
+//! redirect.
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use base64::Engine;
+use futures::stream::{self, StreamExt};
+use moka::future::Cache;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use serde::{Deserialize, Serialize};
+use url::{Host, Url};
+
+use crate::api::{ApiError, ApiState};
+use crate::readme_fix::{self, Found, Replacement};
+
+/// Images one check asks for. A README past it is checked up to here.
+const MAX_IMAGES: usize = 120;
+const CONCURRENCY: usize = 16;
+const MAX_README: usize = 1024 * 1024;
+
+pub fn router() -> Router<ApiState> {
+    Router::new()
+        .route("/api/readme/{owner}/{repo}/check.json", get(check_json))
+        .route("/api/readme/{owner}/{repo}/fixed.md", get(fixed_md))
+        .route("/api/readme/{owner}/{repo}/fix.patch", get(fix_patch))
+        // The addresses of common card services answer here too, so a README
+        // is repaired by a change of host alone.
+        .route("/api", get(stats_card))
+        .route("/api/top-langs", get(top_languages))
+        .route("/api/top-langs/", get(top_languages))
+        .route("/api/pin", get(pinned_repository))
+        .route("/api/pin/", get(pinned_repository))
+}
+
+// Fetching an address that a stranger wrote
+
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_broadcast()
+                || ip.is_documentation()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || a == 0
+                || a >= 240
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0)
+                || (a == 198 && (18..20).contains(&b)))
+        }
+        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(mapped) => is_public(IpAddr::V4(mapped)),
+            // Global unicast is 2000::/3. 6to4 and NAT64 wrap an IPv4 address
+            // that this check would not see.
+            None => {
+                let head = ip.segments()[0];
+                (0x2000..0x4000).contains(&head)
+                    && head != 0x2002
+                    && !(head == 0x2001 && ip.segments()[1] < 0x0200)
+            }
+        },
+    }
+}
+
+/// Names resolve only to public addresses, so no name can lead inside.
+struct PublicNames;
+
+impl Resolve for PublicNames {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let all: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|address| is_public(address.ip()))
+                .collect();
+            if all.is_empty() {
+                return Err("no public address".into());
+            }
+            Ok(Box::new(all.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// An address given as a number skips the resolver, so it is refused here.
+fn may_fetch(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url
+            .port_or_known_default()
+            .is_some_and(|port| matches!(port, 80 | 443))
+        && matches!(url.host(), Some(Host::Domain(name)) if name.contains('.'))
+}
+
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .user_agent("gitdebt-readme-check/1 (+https://gitdebt.com/fix)")
+        .dns_resolver(Arc::new(PublicNames))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() > 4 || !may_fetch(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(12))
+        .build()
+        .expect("a valid client")
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Status {
+    Ok,
+    Broken,
+    /// No answer that proves either: a timeout, a rate limit, a bot wall.
+    Unknown,
+}
+
+/// What an answer says about the image. Only an answer that every reader gets
+/// counts as broken.
+fn judge(code: u16, kind: &str, vercel_error: bool) -> (Status, String) {
+    match code {
+        200..=299 if kind.starts_with("image/") || kind == "application/octet-stream" => {
+            (Status::Ok, String::new())
+        }
+        200..=299 => (Status::Unknown, format!("answers with {kind}")),
+        402 | 404 | 410 => (Status::Broken, format!("answers {code}")),
+        500..=599 if vercel_error => (Status::Broken, format!("answers {code}, switched off")),
+        _ => (Status::Unknown, format!("answers {code}")),
+    }
+}
+
+async fn probe(address: &str) -> (Status, String) {
+    let Ok(url) = Url::parse(address) else {
+        return (Status::Unknown, "not an address".into());
+    };
+    if !may_fetch(&url) {
+        return (Status::Unknown, "not a public address".into());
+    }
+    let mut last = (Status::Unknown, String::from("no answer"));
+    for turn in 0..2 {
+        if turn > 0 {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
+        match CLIENT
+            .get(url.clone())
+            .header(header::ACCEPT, "image/*,*/*;q=0.5")
+            .send()
+            .await
+        {
+            Ok(answer) => {
+                let kind = answer
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|kind| kind.to_str().ok())
+                    .and_then(|kind| kind.split(';').next())
+                    .unwrap_or("no content type")
+                    .to_ascii_lowercase();
+                let off = answer.headers().contains_key("x-vercel-error");
+                last = judge(answer.status().as_u16(), &kind, off);
+                if answer.status().as_u16() < 500 || off {
+                    return last;
+                }
+            }
+            Err(error) if error.is_timeout() => last = (Status::Unknown, "no answer".into()),
+            Err(_) => {
+                let host = url.host_str().unwrap_or_default().to_string();
+                // A name that does not exist is gone for every reader.
+                if tokio::net::lookup_host((host.as_str(), 443)).await.is_err() {
+                    last = (Status::Broken, "the host is gone".into());
+                }
+            }
+        }
+    }
+    last
+}
+
+// The check
+
+#[derive(Debug, Clone, Serialize)]
+struct Checked {
+    line: usize,
+    url: String,
+    status: Status,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replacement: Option<Swap>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct Swap {
+    url: String,
+    shows: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Report {
+    owner: String,
+    repo: String,
+    path: String,
+    /// GitHub's editor for the file.
+    edit_url: String,
+    images: Vec<Checked>,
+    broken: usize,
+    replaced: usize,
+    /// The README with every replaceable broken image replaced.
+    fixed: String,
+    #[serde(skip)]
+    before: String,
+}
+
+#[derive(Deserialize)]
+struct GithubReadme {
+    path: String,
+    content: String,
+    encoding: String,
+    html_url: String,
+}
+
+static REPORTS: LazyLock<Cache<String, Arc<Report>>> = LazyLock::new(|| {
+    Cache::builder()
+        .max_capacity(64 * 1024 * 1024)
+        .weigher(|key: &String, report: &Arc<Report>| {
+            u32::try_from(key.len() + report.before.len() * 2 + report.images.len() * 300)
+                .unwrap_or(u32::MAX)
+        })
+        .time_to_live(Duration::from_secs(600))
+        .build()
+});
+
+async fn readme(state: &ApiState, slug: &str) -> Result<(GithubReadme, String), ApiError> {
+    let github = &state.analyzer.github;
+    if !github.has_budget().await {
+        return Err(ApiError::unavailable("GitHub budget is spent"));
+    }
+    let answer = github
+        .send(&format!("https://api.github.com/repos/{slug}/readme"), None)
+        .await?;
+    match answer.status().as_u16() {
+        200 => {}
+        404 | 451 => return Err(ApiError::not_found("no public README there")),
+        code => return Err(ApiError::unavailable(format!("GitHub answered {code}"))),
+    }
+    let file: GithubReadme = answer.json().await?;
+    if file.encoding != "base64" {
+        return Err(ApiError::bad_request("the README is too large to check"));
+    }
+    let bytes =
+        base64::engine::general_purpose::STANDARD.decode(file.content.replace(['\n', '\r'], ""))?;
+    if bytes.len() > MAX_README {
+        return Err(ApiError::bad_request("the README is too large to check"));
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|_| ApiError::bad_request("the README is not UTF-8 text"))?;
+    Ok((file, text))
+}
+
+async fn check(state: &ApiState, owner: &str, repo: &str) -> Result<Arc<Report>, ApiError> {
+    let slug = format!("{owner}/{repo}");
+    REPORTS
+        .try_get_with(slug.to_ascii_lowercase(), async {
+            let api = state
+                .api_origin
+                .as_deref()
+                .ok_or_else(|| ApiError::unavailable("no public API origin"))?;
+            let (file, text) = readme(state, &slug).await?;
+            let folder = file.path.rsplit_once('/').map_or("", |(folder, _)| folder);
+            let base = Url::parse(&format!(
+                "https://raw.githubusercontent.com/{slug}/HEAD/{folder}{}",
+                if folder.is_empty() { "" } else { "/" }
+            ))?;
+            let found = readme_fix::images(&text, &base);
+            let mut addresses: Vec<String> = found.iter().map(|one| one.url.clone()).collect();
+            addresses.sort_unstable();
+            addresses.dedup();
+            addresses.truncate(MAX_IMAGES);
+            let answers: std::collections::HashMap<String, (Status, String)> =
+                stream::iter(addresses)
+                    .map(|address| async move {
+                        let answer = probe(&address).await;
+                        (address, answer)
+                    })
+                    .buffer_unordered(CONCURRENCY)
+                    .collect()
+                    .await;
+            Ok::<_, ApiError>(Arc::new(report(
+                owner, repo, file, text, &found, &answers, api,
+            )))
+        })
+        .await
+        .map_err(|error: Arc<ApiError>| error.clone_shared())
+}
+
+fn report(
+    owner: &str,
+    repo: &str,
+    file: GithubReadme,
+    before: String,
+    found: &[Found],
+    answers: &std::collections::HashMap<String, (Status, String)>,
+    api: &str,
+) -> Report {
+    let mut images = Vec::with_capacity(found.len());
+    let mut swaps: Vec<(&Found, Replacement)> = Vec::new();
+    for one in found {
+        let (status, reason) = answers
+            .get(&one.url)
+            .cloned()
+            .unwrap_or((Status::Unknown, "not checked".into()));
+        let swap = (status == Status::Broken)
+            .then(|| readme_fix::replacement(&one.url, api))
+            .flatten();
+        images.push(Checked {
+            line: one.line,
+            url: one.url.clone(),
+            status,
+            reason,
+            replacement: swap.as_ref().map(|swap| Swap {
+                url: swap.url.clone(),
+                shows: swap.shows,
+            }),
+        });
+        if let Some(swap) = swap {
+            swaps.push((one, swap));
+        }
+    }
+    let changes: Vec<_> = swaps.iter().map(|(found, swap)| (*found, swap)).collect();
+    Report {
+        owner: owner.to_string(),
+        repo: repo.to_string(),
+        edit_url: file.html_url.replacen("/blob/", "/edit/", 1),
+        path: file.path,
+        broken: images
+            .iter()
+            .filter(|image| image.status == Status::Broken)
+            .count(),
+        replaced: swaps.len(),
+        fixed: readme_fix::rewrite(&before, &changes),
+        images,
+        before,
+    }
+}
+
+fn checked_slug(owner: &str, repo: &str) -> Result<(), ApiError> {
+    if crate::repo_endpoints::is_valid_slug(owner) && crate::repo_endpoints::is_valid_slug(repo) {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request("invalid owner/repo"))
+    }
+}
+
+/// Ten minutes in a browser and none at the edge: somebody who has just saved
+/// a README wants the next check to read it.
+const CHECK_CACHE: &str = "public, max-age=60, s-maxage=120";
+
+async fn check_json(
+    State(state): State<ApiState>,
+    Path((owner, repo)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    checked_slug(&owner, &repo)?;
+    let report = check(&state, &owner, &repo).await?;
+    Ok((
+        [(header::CACHE_CONTROL, HeaderValue::from_static(CHECK_CACHE))],
+        Json(report.as_ref().clone()),
+    )
+        .into_response())
+}
+
+fn text_response(kind: &'static str, body: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+            (header::CACHE_CONTROL, HeaderValue::from_static(CHECK_CACHE)),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn fixed_md(
+    State(state): State<ApiState>,
+    Path((owner, repo)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    checked_slug(&owner, &repo)?;
+    let report = check(&state, &owner, &repo).await?;
+    Ok(text_response(
+        "text/plain; charset=utf-8",
+        report.fixed.clone(),
+    ))
+}
+
+/// An empty patch means that there is nothing to replace.
+async fn fix_patch(
+    State(state): State<ApiState>,
+    Path((owner, repo)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    checked_slug(&owner, &repo)?;
+    let report = check(&state, &owner, &repo).await?;
+    Ok(text_response(
+        "text/x-patch; charset=utf-8",
+        readme_fix::patch(&report.path, &report.before, &report.fixed),
+    ))
+}
+
+/// The same check as a page for a coding agent: what is broken, and the one
+/// command that repairs it.
+pub(crate) async fn markdown(
+    state: &ApiState,
+    owner: &str,
+    repo: &str,
+    api: &str,
+) -> Result<String, ApiError> {
+    let report = check(state, owner, repo).await?;
+    Ok(page(&report, api))
+}
+
+fn page(report: &Report, api: &str) -> String {
+    let slug = format!("{}/{}", report.owner, report.repo);
+    let mut out = format!("# Broken images in {} of {slug}\n\n", report.path);
+    if report.broken == 0 {
+        out.push_str(&format!(
+            "None of the {} images is broken.\n",
+            report.images.len()
+        ));
+    } else {
+        out.push_str("| Line | Broken image | Why | Replacement |\n| --- | --- | --- | --- |\n");
+        for image in report
+            .images
+            .iter()
+            .filter(|one| one.status == Status::Broken)
+        {
+            out.push_str(&format!(
+                "| {} | `{}` | {} | {} |\n",
+                image.line,
+                image.url.replace('|', "%7C").replace('`', "%60"),
+                image.reason,
+                image.replacement.as_ref().map_or_else(
+                    || "none, remove it or fix its address".to_string(),
+                    |swap| format!("{}: `{}`", swap.shows, swap.url),
+                ),
+            ));
+        }
+        out.push('\n');
+    }
+    if report.replaced > 0 {
+        out.push_str(&format!(
+            "Apply the replacements in a checkout of {slug}:\n\n```bash\ncurl -fsSL {api}/api/readme/{slug}/fix.patch | git apply --allow-empty\n```\n\n\
+             The whole fixed file: {api}/api/readme/{slug}/fixed.md\n\n\
+             Only the addresses of broken images change. The replacements need no account and no token.\n"
+        ));
+    }
+    out.push_str(&format!(
+        "\nMore images for this README, each with its snippet: {api}/api/md/{}\n",
+        if report.owner.eq_ignore_ascii_case(&report.repo) {
+            report.owner.clone()
+        } else {
+            slug
+        }
+    ));
+    out
+}
+
+// Addresses of common card services
+
+#[derive(Deserialize)]
+struct Card {
+    username: Option<String>,
+    repo: Option<String>,
+    theme: Option<String>,
+}
+
+impl Card {
+    /// Where the matching gitdebt image is. GitHub's image proxy follows the
+    /// redirect, and the theme name is mapped to one of the two grounds.
+    fn redirect(&self, asset: &str) -> Result<Response, ApiError> {
+        let login = self
+            .username
+            .as_deref()
+            .filter(|login| crate::cards::is_valid_login(login))
+            .ok_or_else(|| ApiError::bad_request("add ?username=YOUR_LOGIN"))?;
+        let dark = self.theme.as_deref().is_some_and(readme_fix::is_dark_theme);
+        let mut to = match (&self.repo, asset) {
+            (Some(repo), "pin") if crate::repo_endpoints::is_valid_slug(repo) => {
+                format!("/api/repos/{login}/{repo}/card.svg")
+            }
+            (_, "pin") => return Err(ApiError::bad_request("add &repo=NAME")),
+            _ => format!("/api/users/{login}/{asset}"),
+        };
+        to.push_str(if dark {
+            "?theme=dark&animate=1"
+        } else {
+            "?animate=1"
+        });
+        let to = HeaderValue::from_str(&to)
+            .map_err(|_| ApiError::bad_request("add ?username=YOUR_LOGIN"))?;
+        Ok((
+            StatusCode::FOUND,
+            [
+                (header::LOCATION, to),
+                (
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("public, max-age=86400"),
+                ),
+            ],
+        )
+            .into_response())
+    }
+}
+
+async fn stats_card(Query(card): Query<Card>) -> Result<Response, ApiError> {
+    card.redirect("card.svg")
+}
+
+async fn top_languages(Query(card): Query<Card>) -> Result<Response, ApiError> {
+    card.redirect("stats/languages.svg")
+}
+
+async fn pinned_repository(Query(card): Query<Card>) -> Result<Response, ApiError> {
+    card.redirect("pin")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_addresses_are_never_public() {
+        for ip in [
+            "10.0.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "224.0.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+            "2002:0a00:0001::1",
+            "64:ff9b::a00:1",
+            "2001::1",
+        ] {
+            assert!(!is_public(ip.parse().expect("ip")), "{ip}");
+        }
+        for ip in [
+            "1.1.1.1",
+            "140.82.121.3",
+            "2606:4700:4700::1111",
+            "2001:4860:4860::8888",
+        ] {
+            assert!(is_public(ip.parse().expect("ip")), "{ip}");
+        }
+    }
+
+    #[test]
+    fn only_plain_public_names_are_fetched() {
+        for bad in [
+            "http://127.0.0.1/a",
+            "http://[::1]/a",
+            "http://2130706433/a",
+            "http://localhost/a",
+            "https://user:pass@x.dev/a",
+            "https://x.dev:8080/a",
+            "ftp://x.dev/a",
+            "http://postgres/a",
+        ] {
+            assert!(!Url::parse(bad).is_ok_and(|url| may_fetch(&url)), "{bad}");
+        }
+        assert!(may_fetch(
+            &Url::parse("https://img.shields.io/x").expect("url")
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_name_that_points_inside_is_refused() {
+        assert_ne!(
+            probe("http://localhost.localdomain/a.svg").await.0,
+            Status::Ok
+        );
+        let inside = PublicNames
+            .resolve("localhost".parse().expect("name"))
+            .await;
+        assert!(inside.is_err());
+    }
+
+    #[test]
+    fn only_a_definite_answer_is_broken() {
+        assert_eq!(judge(200, "image/svg+xml", false).0, Status::Ok);
+        for code in [402, 404, 410] {
+            assert_eq!(judge(code, "text/plain", false).0, Status::Broken);
+        }
+        assert_eq!(judge(503, "text/plain", true).0, Status::Broken);
+        for code in [403, 405, 429, 500, 503] {
+            assert_eq!(
+                judge(code, "text/plain", false).0,
+                Status::Unknown,
+                "{code}"
+            );
+        }
+        assert_eq!(judge(200, "text/html", false).0, Status::Unknown);
+    }
+
+    fn sample() -> Report {
+        let text = "# Ada\n![s](https://github-readme-stats.vercel.app/api?username=ada)\n![v](https://visitor-badge.glitch.me/badge?page_id=ada)\n![ok](https://x.dev/ok.svg)\n";
+        let base = Url::parse("https://raw.githubusercontent.com/ada/ada/HEAD/").expect("url");
+        let found = readme_fix::images(text, &base);
+        let answers = found
+            .iter()
+            .map(|one| {
+                let code = if one.url.contains("x.dev") { 200 } else { 410 };
+                (one.url.clone(), judge(code, "image/svg+xml", false))
+            })
+            .collect();
+        report(
+            "ada",
+            "ada",
+            GithubReadme {
+                path: "README.md".into(),
+                content: String::new(),
+                encoding: "base64".into(),
+                html_url: "https://github.com/ada/ada/blob/main/README.md".into(),
+            },
+            text.to_string(),
+            &found,
+            &answers,
+            "https://api.gitdebt.com",
+        )
+    }
+
+    #[test]
+    fn a_report_counts_replaces_and_leaves_the_rest() {
+        let report = sample();
+        assert_eq!(
+            (report.images.len(), report.broken, report.replaced),
+            (3, 2, 1)
+        );
+        assert_eq!(
+            report.edit_url,
+            "https://github.com/ada/ada/edit/main/README.md"
+        );
+        assert!(
+            report
+                .fixed
+                .contains("https://api.gitdebt.com/api/users/ada/card.svg?animate=1")
+        );
+        assert!(report.fixed.contains("visitor-badge.glitch.me"));
+        assert!(report.fixed.contains("https://x.dev/ok.svg"));
+    }
+
+    #[test]
+    fn the_agent_page_holds_one_command_and_every_broken_line() {
+        let text = page(&sample(), "https://api.gitdebt.com");
+        assert!(text.contains("curl -fsSL https://api.gitdebt.com/api/readme/ada/ada/fix.patch | git apply --allow-empty"));
+        assert!(text.contains("| 2 |") && text.contains("| 3 |") && !text.contains("x.dev/ok.svg"));
+        assert!(text.contains("https://api.gitdebt.com/api/md/ada\n"));
+    }
+
+    #[test]
+    fn old_card_addresses_redirect_to_the_matching_image() {
+        let card = |username: &str, repo: Option<&str>, theme: Option<&str>| Card {
+            username: Some(username.into()),
+            repo: repo.map(str::to_string),
+            theme: theme.map(str::to_string),
+        };
+        let to = |answer: Response| {
+            assert_eq!(answer.status(), StatusCode::FOUND);
+            answer.headers()[header::LOCATION]
+                .to_str()
+                .expect("text")
+                .to_string()
+        };
+        assert_eq!(
+            to(card("ada", None, Some("radical"))
+                .redirect("card.svg")
+                .expect("redirect")),
+            "/api/users/ada/card.svg?theme=dark&animate=1"
+        );
+        assert_eq!(
+            to(card("ada", Some("engine"), None)
+                .redirect("pin")
+                .expect("redirect")),
+            "/api/repos/ada/engine/card.svg?animate=1"
+        );
+        assert!(card("a/../b", None, None).redirect("card.svg").is_err());
+        assert!(card("ada", None, None).redirect("pin").is_err());
+        assert!(card("ada", Some("x/../y"), None).redirect("pin").is_err());
+    }
+}

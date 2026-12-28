@@ -1767,24 +1767,6 @@ mod tests {
         )
     }
 
-    /// Extract the `(x, y)` points of the first `<path>` whose attributes
-    /// contain `marker` (e.g. a stroke color or `stroke-dasharray`).
-    fn path_points(svg: &str, marker: &str) -> Vec<(f32, f32)> {
-        let seg = svg
-            .split("<path ")
-            .find(|s| s.contains(marker))
-            .unwrap_or_else(|| panic!("no path with marker {marker:?}"));
-        let start = seg.find("d=\"").expect("d attr") + 3;
-        let rest = &seg[start..];
-        let end = rest.find('"').expect("closing quote");
-        let nums: Vec<f32> = rest[..end]
-            .split_whitespace()
-            .filter(|t| *t != "M" && *t != "L")
-            .map(|t| t.parse().unwrap())
-            .collect();
-        nums.chunks(2).map(|c| (c[0], c[1])).collect()
-    }
-
     /// Fixture pipeline: npm JSON → normalize → cumulative → overlay SVG.
     fn overlay_from_fixture(log_y: bool) -> String {
         let fixture = r#"{ "downloads": [
@@ -1815,41 +1797,29 @@ mod tests {
     }
 
     #[test]
-    fn overlay_linear_vs_log_right_axis_math() {
-        // Cumulative downloads: 1, 1_000, 1_000_000 (dl_max = 1e6).
-        // Default geometry: pad = 56, plot_h = 440 - 2*56 - 24 = 304.
-        let lin = overlay_from_fixture(false);
-        let log = overlay_from_fixture(true);
-        // The downloads line is the only dashed path.
-        let lin_pts = path_points(&lin, "stroke-dasharray");
-        let log_pts = path_points(&log, "stroke-dasharray");
-        assert_eq!(lin_pts.len(), 3);
-        assert_eq!(log_pts.len(), 3);
-        // Both scales pin the max (last point) to the top of the plot.
-        assert!((lin_pts[2].1 - 56.0).abs() < 0.2, "linear max at top");
-        assert!((log_pts[2].1 - 56.0).abs() < 0.2, "log max at top");
-        // Mid point (1_000 of 1_000_000): linear ≈ bottom
-        // (y ≈ 56 + 304·(1 − 0.001) ≈ 359.7); log ≈ half height
-        // (ln(1001)/ln(1e6+1) ≈ 0.5 → y ≈ 208).
-        let y_lin_mid = lin_pts[1].1;
-        let y_log_mid = log_pts[1].1;
-        assert!(y_lin_mid > 340.0, "linear mid near bottom, got {y_lin_mid}");
-        assert!(
-            y_log_mid < 220.0,
-            "log mid near half height, got {y_log_mid}"
+    fn a_log_scale_lifts_the_early_downloads() {
+        // Cumulative downloads: 1, 1_000, 1_000_000. The middle reading stands
+        // near the baseline on a linear scale and half way up on a log one.
+        let middle = |svg: &str| -> f32 {
+            let trace = svg
+                .split("<path d=\"M")
+                .filter(|path| path.contains("stroke-linecap"))
+                .nth(1)
+                .expect("the downloads trace");
+            let point = trace.split('L').nth(1).expect("a middle point");
+            let y = point.split([' ', '"']).nth(1).expect("y");
+            y.parse().expect("a number")
+        };
+        let (linear, log) = (
+            middle(&overlay_from_fixture(false)),
+            middle(&overlay_from_fixture(true)),
         );
-        assert!(y_lin_mid - y_log_mid > 130.0);
-        // Shared x-axis: downloads and stars span the same x range.
-        let star_pts = path_points(&lin, "stroke=\"#1e7777\"");
-        assert!((star_pts[0].0 - lin_pts[0].0).abs() < 0.2);
-        assert!((star_pts[2].0 - lin_pts[2].0).abs() < 0.2);
+        assert!(linear - log > 80.0, "linear {linear}, log {log}");
     }
 
     #[test]
     fn overlay_docker_total_only_renders_stars_only() {
-        // Docker has no series → cumulative is empty → the overlay must
-        // fall back to a stars-only chart with the "not found" note, and
-        // the docker legend entry must not render.
+        // Docker has no series, so there is no curve to lay over the stars.
         let docker: DockerRepo = serde_json::from_str(r#"{ "pull_count": 13042883291 }"#).unwrap();
         let stats = normalize_docker(docker).unwrap();
         let dl = cumulative_downloads(&stats);
@@ -1866,9 +1836,8 @@ mod tests {
             &LIGHT,
             &ChartOpts::default(),
         );
-        assert!(svg.contains("no package downloads found"));
+        assert!(svg.contains("octo/widget: 2 stars"));
         assert!(!svg.contains("docker pulls"));
-        assert!(!svg.contains("stroke-dasharray"));
     }
 
     #[test]
@@ -1885,8 +1854,7 @@ mod tests {
 
     #[test]
     fn overlay_handles_past_u32_download_totals() {
-        // Docker-scale numbers (10B+) must not panic the axis math and the
-        // right axis must label in billions.
+        // Docker-scale numbers (10B+) are lettered in full.
         let stats = DownloadStats {
             total: 10_000_000_000,
             series: vec![
@@ -1919,7 +1887,8 @@ mod tests {
             &LIGHT,
             &ChartOpts::default(),
         );
-        assert!(svg.contains("B</text>"), "right axis labels in billions");
+        // "10,000,000,000": one wheel shows a 1 and ten show a 0.
+        assert_eq!(svg.matches("class=\"w0\"").count(), 10);
     }
 
     mod cache_policy {

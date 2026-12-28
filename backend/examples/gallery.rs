@@ -1,9 +1,9 @@
 //! Draw the README assets from recorded data, to look at them.
 //!
-//!     cargo run -p backend --example gallery -- DATA_DIR OUT_DIR
+//!     cargo run -p backend --example gallery -- DATA_DIR OUT_DIR [DATA_DIR...]
 //!
 //! `DATA_DIR` holds `stars.json` and `stats.json`, saved from
-//! `/api/repos/{owner}/{repo}/`.
+//! `/api/repos/{owner}/{repo}/`. Each further directory joins the comparison.
 
 use std::{fs, path::Path};
 
@@ -12,7 +12,10 @@ use gitdebt::cards::{
     RepoCardData, RepoCardOptions, UserCardData, UserCardOptions, render_repo_card,
     render_user_card, spark_window,
 };
-use gitdebt::chart::{ChartConfig, ChartOpts, Point, render_multi_svg};
+use gitdebt::chart::{
+    ChartConfig, ChartOpts, DownloadCumPoint, OverlayConfig, Point, TimeAxis, render_multi_svg,
+    render_overlay_svg,
+};
 use gitdebt::og;
 use gitdebt::repo_charts::{AuthorShare, ContributorRow, DayCount, FileRow, LanguageBar};
 use gitdebt::{crew, motion, raster, skyline, solids, star_sheet, theme};
@@ -23,16 +26,8 @@ fn day(value: &Value) -> NaiveDate {
     NaiveDate::parse_from_str(&text[..10], "%Y-%m-%d").expect("date")
 }
 
-fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
-    let (data, out) = (Path::new(&args[1]), Path::new(&args[2]));
-    fs::create_dir_all(out)?;
-    let read = |name: &str| -> anyhow::Result<Value> {
-        Ok(serde_json::from_slice(&fs::read(data.join(name))?)?)
-    };
-    let (stars, stats) = (read("stars.json")?, read("stats.json")?);
-    let repo = stars["repo"].as_str().expect("repo").to_string();
-    let series: Vec<Point> = stars["series"]
+fn history(stars: &Value) -> Vec<Point> {
+    stars["series"]
         .as_array()
         .expect("series")
         .iter()
@@ -46,7 +41,19 @@ fn main() -> anyhow::Result<()> {
                 .and_then(Value::as_u64)
                 .expect("stars") as u32,
         })
-        .collect();
+        .collect()
+}
+
+fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let (data, out) = (Path::new(&args[1]), Path::new(&args[2]));
+    fs::create_dir_all(out)?;
+    let read = |name: &str| -> anyhow::Result<Value> {
+        Ok(serde_json::from_slice(&fs::read(data.join(name))?)?)
+    };
+    let (stars, stats) = (read("stars.json")?, read("stats.json")?);
+    let repo = stars["repo"].as_str().expect("repo").to_string();
+    let series = history(&stars);
     let days: Vec<DayCount> = stats["commit_days"]
         .as_array()
         .expect("days")
@@ -101,27 +108,31 @@ fn main() -> anyhow::Result<()> {
             commits,
         })
         .collect();
-    // Three copies of one history, scaled and shifted, to look at a race.
-    let race: Vec<(String, Vec<Point>)> = [
-        ("ada/one", 1.0, 0),
-        ("bob/two", 0.8, 120),
-        ("cy/three", 0.55, 260),
-    ]
-    .into_iter()
-    .map(|(name, scale, skip)| {
-        let run = &series[skip..];
-        let base = run[0].stars as f32;
-        (
-            name.to_string(),
-            run.iter()
-                .map(|p| Point {
-                    at: p.at,
-                    stars: ((p.stars as f32 - base) * scale) as u32 + 1,
-                })
-                .collect(),
-        )
-    })
-    .collect();
+    let mut race = vec![(repo.clone(), series.clone())];
+    for other in &args[3..] {
+        let stars: Value = serde_json::from_slice(&fs::read(Path::new(other).join("stars.json"))?)?;
+        race.push((
+            stars["repo"].as_str().expect("repo").to_string(),
+            history(&stars),
+        ));
+    }
+    let aged = ChartOpts {
+        axis: TimeAxis::Timeline,
+        ..ChartOpts::default()
+    };
+    let logged = ChartOpts {
+        log_y: true,
+        ..ChartOpts::default()
+    };
+    let downloads: Vec<DownloadCumPoint> = series
+        .iter()
+        .skip(series.len() / 3)
+        .enumerate()
+        .map(|(index, point)| DownloadCumPoint {
+            at: point.at,
+            total: (index as u64 + 1).pow(2) * 9_731,
+        })
+        .collect();
     let card = RepoCardData {
         slug: repo.clone(),
         stars: Some(u64::from(series.last().expect("series").stars)),
@@ -149,6 +160,9 @@ fn main() -> anyhow::Result<()> {
         repos_tracked: 67,
         repos_analyzed: 60,
         forks: 571,
+        langs: card.langs.clone(),
+        avatar: people.first().and_then(|row| row.avatar_url.clone()),
+        spark: gitdebt::cards::spark(&series),
         ..UserCardData::default()
     };
     let profile_opts = UserCardOptions {
@@ -210,8 +224,30 @@ fn main() -> anyhow::Result<()> {
                 solids::podium(&repo, &podium, 1_000, theme),
             ),
             (
-                "race".to_string(),
+                "compare".to_string(),
                 render_multi_svg(&race, &cfg, theme, &opts),
+            ),
+            (
+                "compare-age".to_string(),
+                render_multi_svg(&race, &cfg, theme, &aged),
+            ),
+            (
+                "compare-log".to_string(),
+                render_multi_svg(&race, &cfg, theme, &logged),
+            ),
+            (
+                "usage".to_string(),
+                render_overlay_svg(
+                    &series,
+                    &downloads,
+                    &cfg,
+                    &OverlayConfig {
+                        repo: repo.clone(),
+                        downloads_label: Some("npm downloads".into()),
+                    },
+                    theme,
+                    &opts,
+                ),
             ),
             (
                 "repo-card".to_string(),
@@ -221,6 +257,31 @@ fn main() -> anyhow::Result<()> {
                 "user-card".to_string(),
                 render_user_card(&profile, &profile_opts, theme).expect("card"),
             ),
+            (
+                "early".to_string(),
+                star_sheet::render_early(
+                    &series,
+                    &repo,
+                    &star_sheet::Moment {
+                        who: "@ada",
+                        at: series[series.len() / 12].at,
+                        stars: series[series.len() / 12].stars,
+                    },
+                    theme,
+                ),
+            ),
+            (
+                "repositories".to_string(),
+                solids::repositories(
+                    "@ada",
+                    &[5138, 214, 98, 41, 12, 7, 2, 1]
+                        .iter()
+                        .enumerate()
+                        .map(|(index, stars)| (format!("ada/project-{index}"), *stars))
+                        .collect::<Vec<_>>(),
+                    theme,
+                ),
+            ),
             ("og".to_string(), og::render_repo_card(&social, theme)),
             ("open".to_string(), crew::render_open_tile(theme)),
         ];
@@ -228,6 +289,8 @@ fn main() -> anyhow::Result<()> {
             let member = crew::Member {
                 row: row.clone(),
                 months: std::array::from_fn(|month| ((month * 7 + rank * 3) % 11) as i64),
+                unit: "commit",
+                project: None,
             };
             sheets.push((
                 format!("tile-{rank}"),

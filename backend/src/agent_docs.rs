@@ -59,6 +59,11 @@ const STATIC_PAGES: &[StaticPage] = &[
         description: "Compare star history and growth for public GitHub repositories.",
     },
     StaticPage {
+        path: "fix",
+        title: "Fix broken README images",
+        description: "Find the images of a public README that no longer load, and replace them.",
+    },
+    StaticPage {
         path: "leaderboard",
         title: "GitHub repository leaderboard",
         description: "Public repositories ranked by stars and recent growth.",
@@ -637,9 +642,9 @@ Goes in a docs-site `og:image` meta tag, not the README.
 
 ## Profile assets
 
-### Maintainer card
+### Profile card
 
-Public-repository totals for the account in one panel.
+Photo, stars, commits, languages, and the star history of all public repositories in one panel.
 
 Goes in the top of a profile README, under the introduction.
 
@@ -648,7 +653,75 @@ Goes in the top of a profile README, under the introduction.
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&ground=1" />
     <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark&animate=1" />
-    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
+    <img alt="LOGIN on GitHub" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+### Projects you helped build
+
+Other people's projects with your commits in them, as tiles. Each tile opens the repository and turns by itself to show your commits and your last twelve months. Each URL addresses a rank, so the row changes with your work.
+
+Goes in a profile README, under a `## Projects I helped build` heading.
+
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/0" title="Project 1: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 1" src="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/1" title="Project 2: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 2" src="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/2" title="Project 3: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 3" src="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/3" title="Project 4: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 4" src="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/4" title="Project 5: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 5" src="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/5" title="Project 6: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 6" src="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/LOGIN?ref=readme">LOGIN on gitdebt</a>
+```
+
+### There early
+
+The star curve of a project that grew after your first commit in it, with that commit flagged at the star count of its day.
+
+Goes in a profile README, below the card.
+
+```html
+<a href="https://gitdebt.com/LOGIN?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=dark&animate=1" />
+    <img alt="A project LOGIN joined early" src="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+### People you build with
+
+The people with commits in the same projects, as tiles. Each tile opens that person's gitdebt page. Each URL addresses a rank.
+
+Goes in a profile README, under a `## People I build with` heading.
+
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/0" title="Person 1: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 1" src="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/1" title="Person 2: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 2" src="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/2" title="Person 3: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 3" src="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/3" title="Person 4: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 4" src="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/4" title="Person 5: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 5" src="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/5" title="Person 6: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 6" src="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/LOGIN?ref=readme">LOGIN on gitdebt</a>
+```
+
+### Repositories as blocks
+
+Your most starred repositories as cubes. The volume of a cube is its stars.
+
+Goes in a profile README, in place of a trophy widget.
+
+```html
+<a href="https://gitdebt.com/LOGIN?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=dark&animate=1" />
+    <img alt="LOGIN repositories by stars" src="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
@@ -786,7 +859,8 @@ The `/badges` page and every repository report carry an *Ask an agent* button th
             .1;
         // The prompt's three `<picture>` snippets keep their own fences intact.
         assert_eq!(prompt.matches("```html\n<a href=").count(), 3);
-        assert_eq!(prompt.matches("\n```\n").count(), 3);
+        // Those three and the repair command.
+        assert_eq!(prompt.matches("\n```\n").count(), 4);
     }
 
     /// Every asset the catalog is the catalog *of* has to appear in it: a

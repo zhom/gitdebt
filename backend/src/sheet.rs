@@ -9,7 +9,7 @@
 
 use crate::brand;
 use crate::motion;
-use crate::texture::{SANS, coord, escape_xml};
+use crate::texture::{SANS, coord, escape_xml, fit};
 use crate::theme::Theme;
 
 pub const WIDTH: f32 = 880.0;
@@ -79,7 +79,7 @@ impl Sheet<'_> {
             w = self.width.round(),
             h = self.height.round(),
             aria = escape_xml(self.aria),
-            subject = escape_xml(self.subject),
+            subject = escape_xml(&fit(self.subject, 17.0, self.width - MARGIN * 2.0)),
             fg = theme.fg,
             muted = theme.muted,
             ink3 = theme.ink_3,

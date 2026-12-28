@@ -70,7 +70,9 @@ function validOutput(directory, redirects = null) {
     "about",
     "badges",
     "blog",
+    "bot",
     "compare",
+    "fix",
     "guides",
     "leaderboard",
     "privacy",
@@ -118,6 +120,8 @@ function validOutput(directory, redirects = null) {
       `/about/ /about 301
 /badges/ /badges 301
 /blog/ /blog 301
+/bot/ /bot 301
+/fix/ /fix 301
 /compare/ /compare 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
@@ -245,7 +249,9 @@ test("reserved first segments are never published or resolved as profiles", () =
     "about",
     "badges",
     "blog",
+    "bot",
     "compare",
+    "fix",
     "guides",
     "in-tweet",
     "leaderboard",

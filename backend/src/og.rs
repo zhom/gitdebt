@@ -122,10 +122,9 @@ const UNIT_SIZE: f32 = 26.0;
 /// Gap between the value and the unit label riding on its baseline.
 const UNIT_GAP: f32 = 26.0;
 
-/// A profile's persona: its own line, well clear above the value, because it
-/// classifies the account and is not a unit of the number under it.
-const PERSONA_SIZE: f32 = 30.0;
-const PERSONA_BASELINE: f32 = 310.0;
+/// A profile's photo, top right, clear of the handle beside it.
+const PHOTO: f32 = 190.0;
+const PHOTO_TOP: f32 = 64.0;
 
 /// The signature lockup, bottom-left: the mark and the domain.
 const SIG_MARK_X: f32 = 60.0;
@@ -406,21 +405,33 @@ pub fn render_default_card(theme: &Theme) -> String {
         theme,
         &ink,
         "",
-        "gitdebt — GitHub star history + repo-debt insights",
+        "gitdebt: GitHub star history and repository health",
     )
 }
 
 // User profile card
 
 /// Render the user-profile social card SVG (1200×630): the handle lettered
-/// large, a mono footprint line, the persona on its own line, and the star
-/// total as the headline value.
+/// large beside the photo, a footprint line, and the star total as the
+/// headline value.
 ///
 /// A profile has no time series, so this sheet has no object line and nothing
 /// on it is dimensioned — which is exactly why it carries no drafting red.
 /// Deterministic; only Postgres-derived [`UserCardData`] goes in.
 pub fn render_user_og(data: &UserCardData, theme: &Theme) -> String {
     let mut ink = String::new();
+    let right = match &data.avatar {
+        Some(photo) => {
+            ink.push_str(&format!(
+                "<g transform=\"translate({x} {PHOTO_TOP})\"><clipPath id=\"photo\"><path d=\"{cut}\" /></clipPath><image href=\"{href}\" width=\"{PHOTO}\" height=\"{PHOTO}\" clip-path=\"url(#photo)\" preserveAspectRatio=\"xMidYMid slice\" /></g>",
+                x = CONTENT_RIGHT - PHOTO,
+                cut = crate::texture::chamfered_rect_path(0.0, 0.0, PHOTO, PHOTO),
+                href = escape_xml(photo),
+            ));
+            CONTENT_RIGHT - PHOTO - 40.0
+        }
+        None => CONTENT_RIGHT,
+    };
     ink.push_str(&display(
         DISPLAY_X,
         SUBJECT_BASELINE,
@@ -429,7 +440,7 @@ pub fn render_user_og(data: &UserCardData, theme: &Theme) -> String {
         &escape_xml(&fit(
             &format!("@{}", data.login),
             SUBJECT_SIZE,
-            CONTENT_RIGHT - DISPLAY_X,
+            right - DISPLAY_X,
         )),
     ));
 
@@ -439,21 +450,10 @@ pub fn render_user_og(data: &UserCardData, theme: &Theme) -> String {
         parts.push(format!("{} commits", fmt_count(data.commits)));
     }
     if data.contribs > 0 {
-        parts.push(format!("{} contributed", fmt_count(data.contribs)));
+        parts.push(format!("{} projects", fmt_count(data.contribs)));
     }
-    parts.push(format!("{} repos tracked", fmt_count(data.repos_tracked)));
+    parts.push(format!("{} repositories", fmt_count(data.repos_tracked)));
     ink.push_str(&mono_line(&parts.join("  ·  "), theme.muted));
-    ink.push_str(&field_label(
-        CONTENT_X,
-        PERSONA_BASELINE,
-        PERSONA_SIZE,
-        theme.muted,
-        &fit_label(
-            crate::cards::user_persona(data),
-            PERSONA_SIZE,
-            CONTENT_RIGHT - CONTENT_X,
-        ),
-    ));
     ink.push_str(&value_block(&fmt_count(data.stars), "TOTAL STARS", theme));
 
     ink.push_str(&signature(theme));
@@ -903,10 +903,6 @@ fn fit(text: &str, size: f32, budget: f32) -> String {
     fit_with(text, budget, |run| display_width(run, size))
 }
 
-fn fit_label(text: &str, size: f32, budget: f32) -> String {
-    fit_with(text, budget, |run| label_width(run, size))
-}
-
 fn fit_mono(text: &str, size: f32, budget: f32) -> String {
     fit_with(text, budget, |run| mono_width(run, size))
 }
@@ -963,6 +959,8 @@ mod tests {
             forks: 456,
             since_year: Some(2015),
             langs: vec![("Rust".into(), 120_000)],
+            avatar: None,
+            spark: Vec::new(),
         }
     }
 
@@ -1350,7 +1348,6 @@ mod tests {
         assert!(!svg.contains('…'));
         assert!(svg.contains("repo-00 vs repo-01"));
         assert_eq!(fit("vue vs react", SUBJECT_SIZE, 1000.0), "vue vs react");
-        assert_eq!(fit_label("TOTAL STARS", UNIT_SIZE, 400.0), "TOTAL STARS");
         assert_eq!(
             fit_mono("987 commits", SECONDARY_SIZE, 400.0),
             "987 commits"
@@ -1488,17 +1485,7 @@ mod tests {
         assert!(svg.contains("width=\"1200\"") && svg.contains("height=\"630\""));
         assert!(svg.contains("@octocat"));
         assert!(svg.contains(">12.3k</text>") && svg.contains(">TOTAL STARS<"));
-        assert!(svg.contains("987 commits") && svg.contains("8 repos tracked"));
-        // The persona is a classification of the account, so it sits on its
-        // own line and never gets crushed against the number.
-        assert!(svg.contains(">OPEN SOURCE BUILDER<"));
-        assert_eq!(
-            text_elements(&svg)
-                .into_iter()
-                .filter(|(_, y, _)| (*y - PERSONA_BASELINE).abs() < 0.01)
-                .count(),
-            1
-        );
+        assert!(svg.contains("987 commits") && svg.contains("8 repositories"));
         // A profile measures nothing against a datum, so it spends no red and
         // draws no notation but the frame.
         assert!(!svg.contains(DARK.accent));

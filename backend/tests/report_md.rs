@@ -348,7 +348,7 @@ async fn a_poll_never_resurrects_a_terminally_parked_analysis() {
     let response = get(state, &format!("/api/repos/{repo}/report.md")).await;
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let body = body_text(response).await;
-    assert!(body.contains("unavailable — repeated attempts failed"));
+    assert!(body.contains("unavailable: repeated attempts failed"));
 
     let (status, attempts, error): (String, i32, Option<String>) = sqlx::query_as(
         "SELECT status, attempts, last_error FROM repo_analysis_queue WHERE repo = $1",
@@ -567,7 +567,7 @@ async fn a_profile_reports_only_repositories_with_a_complete_history() {
         "public, s-maxage=300, max-age=60"
     );
     let body = body_text(response).await;
-    assert!(body.starts_with(&format!("# {owner} —")));
+    assert!(body.starts_with(&format!("# {owner}:")));
     // Only the complete history is summed, and the incomplete repository's
     // GitHub-reported total is nowhere in the document.
     assert!(!body.contains("4,210"));

@@ -53,7 +53,9 @@ function pagesRedirects(apiBase) {
   return `/about/ /about 301
 /badges/ /badges 301
 /blog/ /blog 301
+/bot/ /bot 301
 /compare/ /compare 301
+/fix/ /fix 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301

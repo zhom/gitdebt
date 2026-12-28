@@ -431,8 +431,8 @@ Format, deliberately trivial to reproduce in any language:
 
 ## card
 
-- name: Maintainer card
-- purpose: Public-repository totals for the account in one panel.
+- name: Profile card
+- purpose: Photo, stars, commits, languages, and the star history of all public repositories in one panel.
 - placement: the top of a profile README, under the introduction
 - group: headline
 - themed: true
@@ -447,7 +447,101 @@ Format, deliberately trivial to reproduce in any language:
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&ground=1" />
     <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=dark&animate=1" />
-    <img alt="LOGIN maintainer statistics" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
+    <img alt="LOGIN on GitHub" src="https://api.gitdebt.com/api/users/LOGIN/card.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+## helped
+
+- name: Projects you helped build
+- purpose: Other people's projects with your commits in them, as tiles. Each tile opens the repository and turns by itself to show your commits and your last twelve months. Each URL addresses a rank, so the row changes with your work.
+- placement: a profile README, under a `## Projects I helped build` heading
+- group: headline
+- themed: true
+- formats: svg, png, webp
+- url(svg): https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg
+- url(png): https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.png
+- url(webp): https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.webp
+
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/0" title="Project 1: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 1" src="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/1" title="Project 2: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 2" src="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/2" title="Project 3: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 3" src="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/3" title="Project 4: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 4" src="https://api.gitdebt.com/api/users/LOGIN/helped/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/4" title="Project 5: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 5" src="https://api.gitdebt.com/api/users/LOGIN/helped/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/5" title="Project 6: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 6" src="https://api.gitdebt.com/api/users/LOGIN/helped/5/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/LOGIN?ref=readme">LOGIN on gitdebt</a>
+```
+
+## early
+
+- name: There early
+- purpose: The star curve of a project that grew after your first commit in it, with that commit flagged at the star count of its day.
+- placement: a profile README, below the card
+- group: headline
+- themed: true
+- formats: svg, png, webp, gif
+- url(svg): https://api.gitdebt.com/api/users/LOGIN/stats/early.svg
+- url(png): https://api.gitdebt.com/api/users/LOGIN/stats/early.png
+- url(webp): https://api.gitdebt.com/api/users/LOGIN/stats/early.webp
+- url(gif): https://api.gitdebt.com/api/users/LOGIN/stats/early.gif
+
+```html
+<a href="https://gitdebt.com/LOGIN?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=dark&animate=1" />
+    <img alt="A project LOGIN joined early" src="https://api.gitdebt.com/api/users/LOGIN/stats/early.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+## crew
+
+- name: People you build with
+- purpose: The people with commits in the same projects, as tiles. Each tile opens that person's gitdebt page. Each URL addresses a rank.
+- placement: a profile README, under a `## People I build with` heading
+- group: headline
+- themed: true
+- formats: svg, png, webp
+- url(svg): https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg
+- url(png): https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.png
+- url(webp): https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.webp
+
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/0" title="Person 1: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 1" src="https://api.gitdebt.com/api/users/LOGIN/crew/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/1" title="Person 2: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 2" src="https://api.gitdebt.com/api/users/LOGIN/crew/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/2" title="Person 3: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 3" src="https://api.gitdebt.com/api/users/LOGIN/crew/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/3" title="Person 4: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 4" src="https://api.gitdebt.com/api/users/LOGIN/crew/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/4" title="Person 5: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 5" src="https://api.gitdebt.com/api/users/LOGIN/crew/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/crew/5" title="Person 6: open their gitdebt page"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=dark&animate=1" /><img alt="LOGIN builds with 6" src="https://api.gitdebt.com/api/users/LOGIN/crew/5/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/LOGIN?ref=readme">LOGIN on gitdebt</a>
+```
+
+## repositories
+
+- name: Repositories as blocks
+- purpose: Your most starred repositories as cubes. The volume of a cube is its stars.
+- placement: a profile README, in place of a trophy widget
+- group: headline
+- themed: true
+- formats: svg, png, webp, gif
+- url(svg): https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg
+- url(png): https://api.gitdebt.com/api/users/LOGIN/stats/repositories.png
+- url(webp): https://api.gitdebt.com/api/users/LOGIN/stats/repositories.webp
+- url(gif): https://api.gitdebt.com/api/users/LOGIN/stats/repositories.gif
+
+```html
+<a href="https://gitdebt.com/LOGIN?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=dark&animate=1" />
+    <img alt="LOGIN repositories by stars" src="https://api.gitdebt.com/api/users/LOGIN/stats/repositories.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```

@@ -44,7 +44,8 @@
 - Repository health from the git history: commit skyline, commits per month, contributors, language activity, file change frequency, fix-labelled changes and TODO/FIXME movement.
 - Stars against package downloads from npm, crates.io, PyPI and Docker Hub.
 - README images: clickable contributors, a tabbed panel, charts, cards and badges, each in light and dark.
-- Profiles with the total stars and charts of a user or an organization.
+- Profiles with the total stars and charts of a user or an organization, the projects a person helped build, the ones they joined early, and the people they build with.
+- A [README repair tool](https://gitdebt.com/fix) that finds images that no longer load and gives back the fixed file.
 - A browser extension that shows star history on GitHub itself.
 - Export as CSV and JSON, and a Markdown copy of each page for AI agents.
 
@@ -61,6 +62,16 @@ Each statement about a repository is neutral or positive, so a maintainer can li
   <br>
   <sub>The commit skyline of facebook/react. Each column is one day, and the busiest day is red.</sub>
 </p>
+
+## Fix a README with broken images
+
+Many README images come from free services that stopped. Open [gitdebt.com/fix](https://gitdebt.com/fix) and enter your login or `OWNER/REPO`, or run this in a checkout:
+
+```bash
+curl -fsSL https://api.gitdebt.com/api/readme/OWNER/REPO/fix.patch | git apply --allow-empty
+```
+
+Only the addresses of images that do not load change. The addresses of the common stats, top languages and pin cards also work on `api.gitdebt.com` with the same parameters.
 
 ## Put a chart in your README
 
@@ -198,6 +209,30 @@ Replace `chart.svg` with another image:
 - `from=YYYY-MM-DD&to=YYYY-MM-DD`, `rebase=1`, `log=1` and `type=timeline` set the window and the scale of a star chart.
 - Do not add cache-busting parameters. Images refresh on their own within a few hours.
 - A signal badge shows the stars and forks badge until the repository holds the signal. The signals are `active`, `community`, `momentum` and `contributor-ready`.
+
+### Profile README
+
+These go in the README of the repository named after your account. Replace `LOGIN`.
+
+| Image | Path after `https://api.gitdebt.com` |
+| --- | --- |
+| Profile card | `/api/users/LOGIN/card.svg` |
+| Star history of all repositories | `/api/users/LOGIN/chart.svg` |
+| Repositories as blocks | `/api/users/LOGIN/stats/repositories.svg` |
+| There early | `/api/users/LOGIN/stats/early.svg` |
+| Languages | `/api/users/LOGIN/stats/languages.svg` |
+| Commit skyline | `/api/users/LOGIN/stats/commit-activity.svg` |
+
+The projects you helped build are tiles that open each repository. For the people you build with, write `crew` in place of `helped`.
+
+```html
+<p>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/0" title="Project 1: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 1" src="https://api.gitdebt.com/api/users/LOGIN/helped/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/1" title="Project 2: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 2" src="https://api.gitdebt.com/api/users/LOGIN/helped/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+  <a href="https://api.gitdebt.com/api/users/LOGIN/helped/2" title="Project 3: open the repository"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=dark&animate=1" /><img alt="LOGIN project 3" src="https://api.gitdebt.com/api/users/LOGIN/helped/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
+</p>
+<a href="https://gitdebt.com/LOGIN?ref=readme">LOGIN on gitdebt</a>
+```
 
 [gitdebt.com/badges](https://gitdebt.com/badges) has every image, all parameters and a preview for your repository.
 

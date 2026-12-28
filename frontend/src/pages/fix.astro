@@ -1,0 +1,130 @@
+---
+export const prerender = true;
+
+import Sheet from "@/layouts/Sheet.astro";
+import { ReadmeFixer } from "@/components/ReadmeFixer";
+import {
+  BODY,
+  CAPTION,
+  FIELD,
+  HEADING,
+  LEAD,
+  MEASURE,
+  TITLE,
+} from "@/components/style-tokens";
+import { staticApiBase } from "@/lib/static-api-base";
+
+const apiBase = staticApiBase();
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+
+const title = "Fix broken images in a GitHub README · gitdebt";
+const description =
+  "Enter a GitHub login or repository. gitdebt finds the README images that no longer load and gives you the fixed file, a patch, or a line for your coding agent.";
+
+/** What each dead widget becomes. The rules live in `readme_fix.rs`. */
+const swaps = [
+  { from: "Stats card", to: "Profile card with photo, star history and languages" },
+  { from: "Top languages", to: "Lines of code by language" },
+  { from: "Pinned repository", to: "Repository card" },
+  { from: "Trophies", to: "Your repositories as cubes, by stars" },
+  { from: "Streak", to: "The last 52 weeks of commits as a skyline" },
+  { from: "Activity graph", to: "Commits per month" },
+  { from: "Star history", to: "Star history with milestones and the best day" },
+  { from: "Contributor grid", to: "Contributors" },
+];
+
+const faq = [
+  {
+    q: "Why do README images break?",
+    a: "Most of them come from free services. When the service stops, or its free plan ends, every README that uses it shows a broken picture.",
+  },
+  {
+    q: "What does the fix change?",
+    a: "Only the address of an image that does not load. Your text, layout, sizes and working images stay as they are.",
+  },
+  {
+    q: "Can I keep my old image address and change the host?",
+    a: "Yes. The addresses of the common stats, top languages and pin cards also work on api.gitdebt.com, with the same username, repo and theme parameters.",
+  },
+];
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "@id": `${site}/fix#app`,
+    name: "README image fixer",
+    url: `${site}/fix`,
+    description,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Web",
+    isAccessibleForFree: true,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map((entry) => ({
+      "@type": "Question",
+      name: entry.q,
+      acceptedAnswer: { "@type": "Answer", text: entry.a },
+    })),
+  },
+];
+---
+
+<Sheet
+  title={title}
+  description={description}
+  canonicalPath="/fix"
+  ogImage={`${apiBase}/api/og.png`}
+  jsonLd={jsonLd}
+>
+  <section class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-14 pb-16">
+      <h1 class={TITLE}>Fix broken README images</h1>
+      <p class:list={["mt-5 mb-8", LEAD, MEASURE]}>
+        gitdebt asks for every image in your README and gives you the file back
+        with the dead ones replaced.
+      </p>
+      <ReadmeFixer client:load apiBase={apiBase} />
+      <noscript>
+        <p class:list={["mt-6", BODY, MEASURE]}>
+          Without JavaScript, open
+          <span class="font-mono text-[0.8125rem] text-ink"
+            >{apiBase}/api/md/fix/owner/repo</span
+          >
+          with your own owner and repository.
+        </p>
+      </noscript>
+    </div>
+  </section>
+
+  <section class="bg-table">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <h2 class={HEADING}>What replaces what</h2>
+      <dl class="mt-6 grid grid-cols-1 gap-px border border-rule-strong bg-rule sm:grid-cols-2 lg:grid-cols-4">
+        {
+          swaps.map((swap) => (
+            <div class="bg-paper p-5">
+              <dt class={FIELD}>{swap.from}</dt>
+              <dd class:list={["mt-2.5", CAPTION]}>{swap.to}</dd>
+            </div>
+          ))
+        }
+      </dl>
+
+      <h2 class:list={["mt-16", HEADING]}>Questions</h2>
+      <div class="mt-6 grid gap-8 lg:grid-cols-3">
+        {
+          faq.map((entry) => (
+            <div>
+              <h3 class="font-sans text-[0.9375rem] font-semibold text-ink">{entry.q}</h3>
+              <p class:list={["mt-2", BODY]}>{entry.a}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</Sheet>

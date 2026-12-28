@@ -13,7 +13,7 @@ use crate::repo_charts::{
     bucket_months, language_color,
 };
 use crate::sheet::{self, FOOTER_H, HEADER_H, MARGIN, Sheet, WIDTH, count_of};
-use crate::texture::{coord, escape_xml};
+use crate::texture::{coord, escape_xml, fit};
 use crate::theme::{Theme, pens_for};
 
 /// How far a solid recedes, up and to the right, for one unit of depth.
@@ -574,7 +574,7 @@ pub fn podium(repo: &str, authors: &[AuthorShare], total_commits: i64, theme: &T
         let body = format!(
             "<title>{label}: {count}, {share:.1}%</title><g class=\"c\">{shape}</g><g class=\"stand\"><g transform=\"translate({fx} {fy})\">{face}<path class=\"edge\" d=\"M0 0h{FACE}v{FACE}h-{FACE}z\"/></g></g><text class=\"v\" x=\"{x}\" y=\"{ny}\">{name}</text><text class=\"q\" x=\"{x}\" y=\"{cy}\">{count}</text>",
             label = escape_xml(&person.label),
-            name = escape_xml(&sheet::head(&person.label, 15)),
+            name = escape_xml(&fit(&person.label, 14.0, pitch - 12.0)),
             count = count_of(person.commits, "commit"),
             shape = solid(
                 x,
@@ -624,6 +624,80 @@ pub fn podium(repo: &str, authors: &[AuthorShare], total_commits: i64, theme: &T
     .draw(&drawing, theme)
 }
 
+/// Blocks on the sheet of a person's repositories.
+const BLOCKS: usize = 7;
+
+/// A person's repositories as blocks on one ground. A block is a cube and its
+/// volume is the stars, so a project with a thousand times the stars is ten
+/// times as wide, and the small ones stay in sight.
+pub fn repositories(subject: &str, repos: &[(String, i64)], theme: &Theme) -> String {
+    let mut named: Vec<&(String, i64)> = repos.iter().filter(|(_, stars)| *stars > 0).collect();
+    named.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let total: i64 = named.iter().map(|(_, stars)| stars).sum();
+    let count = named.len();
+    named.truncate(BLOCKS);
+    if named.is_empty() {
+        return sheet::empty(subject, "no starred repositories yet", theme);
+    }
+    const GAP: f32 = 22.0;
+    const SLOT: f32 = 74.0;
+    const TALLEST: f32 = 170.0;
+    let base = 386.0;
+    let span = WIDTH - MARGIN * 2.0;
+    let side = |stars: i64, unit: f32| (stars as f32).cbrt() * unit;
+    // A block is as wide as its cube, and at least as wide as its lettering.
+    // The top face leans over the next slot by the depth it recedes.
+    let slot = |stars: i64, unit: f32| (side(stars, unit) * (1.0 + 0.5 * RECEDE.0)).max(SLOT) + GAP;
+    let room = |unit: f32| {
+        named
+            .iter()
+            .map(|(_, stars)| slot(*stars, unit))
+            .sum::<f32>()
+    };
+    let mut unit = TALLEST / (named[0].1 as f32).cbrt();
+    while room(unit) > span + GAP && unit > 0.01 {
+        unit *= 0.96;
+    }
+    let (lead, plain) = (faces(theme.accent, theme), faces(theme.ink_3, theme));
+    let mut drawing = String::new();
+    let mut x = MARGIN;
+    for (index, (repo, stars)) in named.iter().enumerate() {
+        let edge = side(*stars, unit).max(3.0);
+        let width = slot(*stars, unit) - GAP;
+        let name = repo.rsplit('/').next().unwrap_or(repo);
+        drawing.push_str(&format!(
+            "  <a href=\"https://gitdebt.com/{slug}\" target=\"_blank\" rel=\"noopener\"><title>{slug}: {reading}</title><g class=\"c\" style=\"--i:{index}\">{block}</g><text class=\"v\" x=\"{x}\" y=\"{ny}\">{name}</text><text class=\"q\" x=\"{x}\" y=\"{sy}\">{reading}</text></a>\n",
+            slug = escape_xml(repo),
+            reading = count_of(*stars, "star"),
+            block = solid(x, base, edge, edge, edge * 0.5, if index == 0 { &lead } else { &plain }),
+            name = escape_xml(&fit(name, 14.0, width + GAP - 8.0)),
+            x = coord(x),
+            ny = coord(base + 22.0),
+            sy = coord(base + 40.0),
+        ));
+        x += width + GAP;
+    }
+    Sheet {
+        width: WIDTH,
+        height: base + 40.0 + FOOTER_H,
+        aria: &format!("Repositories of {subject}: {}", count_of(total, "star")),
+        subject,
+        figure: &motion::grouped(total),
+        measure: &format!(
+            "stars in {count} {}",
+            if count == 1 {
+                "repository"
+            } else {
+                "repositories"
+            }
+        ),
+        detail: "The volume of a block is its stars",
+        css: "",
+        motion: &rise_css(named.len()),
+    }
+    .draw(&drawing, theme)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,6 +717,39 @@ mod tests {
                 commits,
             })
             .collect()
+    }
+
+    #[test]
+    fn blocks_fit_the_sheet_and_hold_their_volume() {
+        let repos = |stars: &[i64]| -> Vec<(String, i64)> {
+            stars
+                .iter()
+                .enumerate()
+                .map(|(index, stars)| (format!("ada/a-long-repository-name-{index}"), *stars))
+                .collect()
+        };
+        for stars in [
+            &[5136, 7, 4, 2, 1, 1, 1, 1][..],
+            &[9000; 8][..],
+            &[1][..],
+            &[250_000, 90_000, 80_000, 70_000, 60_000, 50_000, 40_000][..],
+        ] {
+            let svg = repositories("@ada", &repos(stars), &LIGHT);
+            assert_eq!(
+                svg.matches("<a href").count(),
+                stars.len().min(BLOCKS) + 1,
+                "{stars:?}"
+            );
+            for x in svg.split("class=\"v\" x=\"").skip(1) {
+                let x: f32 = x.split('"').next().unwrap_or("").parse().expect("x");
+                assert!(
+                    (MARGIN..WIDTH - MARGIN - 40.0).contains(&x),
+                    "{stars:?}: {x}"
+                );
+            }
+        }
+        assert!(repositories("@ada", &repos(&[0]), &LIGHT).contains("no starred"));
+        assert!(repositories("@ada", &repos(&[3, 2]), &LIGHT).contains("stars in 2 repositories"));
     }
 
     fn author(label: &str, commits: i64) -> AuthorShare {

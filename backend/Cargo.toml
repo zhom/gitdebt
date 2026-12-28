@@ -51,6 +51,7 @@ md-5.workspace = true
 aes-gcm.workspace = true
 base64.workspace = true
 redis.workspace = true
+regex.workspace = true
 resvg.workspace = true
 image.workspace = true
 gif.workspace = true

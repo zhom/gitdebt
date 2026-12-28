@@ -1,0 +1,23 @@
+[
+  { "group": "This repository", "name": "chart", "args": "", "does": "Star history, with the best day and the milestones." },
+  { "group": "This repository", "name": "skyline", "args": "", "does": "The last 52 weeks of commits as a city, one column for each day." },
+  { "group": "This repository", "name": "crew", "args": "", "does": "The top contributors as tiles. Each one opens their GitHub profile." },
+  { "group": "This repository", "name": "podium", "args": "", "does": "The people with the most commits, each on their own column." },
+  { "group": "This repository", "name": "months", "args": "", "does": "Commits per month." },
+  { "group": "This repository", "name": "languages", "args": "", "does": "Lines of code by language." },
+  { "group": "This repository", "name": "card", "args": "", "does": "Stars, forks, contributors, languages and the last 90 days in one card." },
+  { "group": "This repository", "name": "rank", "args": "", "does": "The GitHub star rank as a badge." },
+  { "group": "This repository", "name": "panel", "args": "", "does": "Stars, commits and people behind tabs." },
+  { "group": "This repository", "name": "fix", "args": "", "does": "Broken images in the README, and a patch that replaces them." },
+  { "group": "Other repositories", "name": "compare", "args": "owner/repo", "does": "This repository's stars against up to four others." },
+  { "group": "Other repositories", "name": "race", "args": "owner/repo", "does": "The same comparison, each one from its first star." },
+  { "group": "Other repositories", "name": "chart", "args": "owner/repo", "does": "Star history of any public repository. The commands above take a repository too." },
+  { "group": "You", "name": "me", "args": "", "does": "Your profile card." },
+  { "group": "You", "name": "helped", "args": "", "does": "The projects you helped build, as tiles." },
+  { "group": "You", "name": "early", "args": "", "does": "A project that grew after your first commit in it." },
+  { "group": "You", "name": "team", "args": "", "does": "The people you build with. Each one opens their page." },
+  { "group": "You", "name": "blocks", "args": "", "does": "Your repositories as cubes, by stars." },
+  { "group": "Use it", "name": "embed", "args": "command", "does": "The snippet of an image, to paste into a README. Example: embed skyline." },
+  { "group": "Use it", "name": "help", "args": "", "does": "This list." },
+  { "group": "Use it", "name": "stop", "args": "", "does": "Maintainers only: the bot stays quiet in this repository. The command start turns it on again." }
+]

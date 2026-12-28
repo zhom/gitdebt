@@ -141,6 +141,15 @@ async fn main() -> Result<()> {
     // growth moments. Spends no GitHub budget.
     gitdebt::moments::spawn(db.clone())?;
     tracing::info!(star_workers = STAR_WORKERS, "star-history pool started");
+    // The mention bot speaks as its own GitHub account, so it needs that
+    // account's token and is off without one.
+    match std::env::var("GITHUB_BOT_TOKEN") {
+        Ok(token) if !token.trim().is_empty() => {
+            gitdebt::bot::spawn(database_url.clone(), db.clone(), token.trim())?;
+            tracing::info!("mention bot started");
+        }
+        _ => tracing::info!("mention bot is off: GITHUB_BOT_TOKEN is not set"),
+    }
 
     // Minimal health server for orchestrator probes. Serving it with
     // graceful shutdown also gives the process its SIGTERM handling: when

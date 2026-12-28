@@ -384,12 +384,17 @@ async fn readonly_cold_repo_is_pending_without_enqueuing() {
     cleanup(&db, prefix).await;
 }
 
+/// The startup revival touches every parked job in the shared database, so the
+/// tests that park a job or run it take turns.
+static PARKED_JOBS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn repo_analysis_enqueue_is_freshness_bounded_and_old_dead_jobs_revive() {
     let Some(db) = test_db().await else {
         eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
         return;
     };
+    let _turn = PARKED_JOBS.lock().await;
     let prefix = "gitdebt-test-analysis-queue/";
     cleanup(&db, prefix).await;
 
@@ -1318,6 +1323,7 @@ async fn permanently_failing_analyses_are_parked_and_stay_parked() {
         eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
         return;
     };
+    let _turn = PARKED_JOBS.lock().await;
     let prefix = "gitdebt-test-analysis-terminal/";
     cleanup(&db, prefix).await;
     let repo = format!("{prefix}hopeless");

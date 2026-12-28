@@ -85,22 +85,31 @@ impl Plot {
     }
 }
 
-/// Points along the curve, at most one for each half unit of width: the shape
-/// at full precision, without a path command for each of a million stars.
+/// The curve with at most one point for each half unit of width: the shape at
+/// full precision, without a path command for each day of a long history.
 fn outline(series: &[Point], plot: &Plot) -> Vec<(f32, f32)> {
+    thin(
+        series
+            .iter()
+            .map(|point| (plot.x(point.at), plot.y(point.stars))),
+    )
+}
+
+/// Drop points that stand less than half a unit after the last kept one. The
+/// newest point of each step is kept, so the ends stay exact.
+pub(crate) fn thin(all: impl Iterator<Item = (f32, f32)>) -> Vec<(f32, f32)> {
     let mut points: Vec<(f32, f32)> = Vec::new();
-    for point in series {
-        let next = (plot.x(point.at), plot.y(point.stars));
-        let settled = points.len() > 1;
+    for next in all {
+        let kept = points.len().checked_sub(2).map(|index| points[index].0);
         match points.last_mut() {
-            Some(last) if settled && next.0 - last.0 < 0.5 => *last = next,
+            Some(last) if kept.is_some_and(|kept| next.0 - kept < 0.5) => *last = next,
             _ => points.push(next),
         }
     }
     points
 }
 
-fn path(points: &[(f32, f32)]) -> String {
+pub(crate) fn path(points: &[(f32, f32)]) -> String {
     let mut d = String::with_capacity(points.len() * 12);
     for (index, (x, y)) in points.iter().enumerate() {
         d.push_str(if index == 0 { "M" } else { "L" });
@@ -119,11 +128,16 @@ fn y_on(points: &[(f32, f32)], x: f32) -> f32 {
     }
 }
 
-/// Year, month or day marks, whichever gives three to eight of them.
-fn time_marks(plot: &Plot, axis: TimeAxis) -> Vec<(f32, String)> {
-    let seconds = plot.span;
+/// Year, month or day marks, whichever gives three to eight of them. `sides`
+/// are the plot's left and right edges.
+pub(crate) fn time_marks(
+    start: i64,
+    seconds: f64,
+    sides: (f32, f32),
+    axis: TimeAxis,
+) -> Vec<(f32, String)> {
     let days = seconds / 86_400.0;
-    let width = plot.right - plot.left;
+    let (left, width) = (sides.0, sides.1 - sides.0);
     if axis == TimeAxis::Timeline {
         let step = [7.0, 30.0, 90.0, 180.0, 365.0, 730.0, 1_825.0]
             .into_iter()
@@ -133,7 +147,7 @@ fn time_marks(plot: &Plot, axis: TimeAxis) -> Vec<(f32, String)> {
             .map(|index| index as f64 * step)
             .take_while(|day| *day < days)
             .map(|day| {
-                let x = plot.left + (day / days) as f32 * width;
+                let x = left + (day / days) as f32 * width;
                 let label = if step >= 365.0 {
                     let years = (day / 365.0).round() as i64;
                     format!("{years} year{}", if years == 1 { "" } else { "s" })
@@ -149,7 +163,7 @@ fn time_marks(plot: &Plot, axis: TimeAxis) -> Vec<(f32, String)> {
         .into_iter()
         .find(|step| months / step <= 7)
         .unwrap_or(120);
-    let Some(first) = DateTime::<Utc>::from_timestamp(plot.start, 0) else {
+    let Some(first) = DateTime::<Utc>::from_timestamp(start, 0) else {
         return Vec::new();
     };
     use chrono::Datelike;
@@ -162,7 +176,8 @@ fn time_marks(plot: &Plot, axis: TimeAxis) -> Vec<(f32, String)> {
             break;
         };
         let at = day.and_time(chrono::NaiveTime::MIN).and_utc();
-        if (at.timestamp() - plot.start) as f64 >= seconds {
+        let passed = (at.timestamp() - start) as f64;
+        if passed >= seconds {
             break;
         }
         let label = if month == 1 {
@@ -170,7 +185,7 @@ fn time_marks(plot: &Plot, axis: TimeAxis) -> Vec<(f32, String)> {
         } else {
             day.format("%b").to_string()
         };
-        marks.push((plot.x(at), label));
+        marks.push((left + (passed / seconds) as f32 * width, label));
         index += step;
     }
     marks
@@ -215,6 +230,17 @@ pub(crate) fn pen_css(name: &str, points: &[(f32, f32)], left: f32, right: f32) 
     css
 }
 
+/// The day a person made their first commit, on the curve of the repository.
+pub struct Moment<'a> {
+    /// `@login`.
+    pub who: &'a str,
+    pub at: DateTime<Utc>,
+    pub stars: u32,
+}
+
+/// Width kept clear for the lettering at the top of a moment's flag.
+const FLAG_W: f32 = 250.0;
+
 /// Draw the sheet. `progress` cuts the trace for one frame of a GIF: 1 is the
 /// finished drawing, and only the trace and its pen depend on it.
 pub fn render(
@@ -223,6 +249,34 @@ pub fn render(
     theme: &Theme,
     opts: &ChartOpts,
     progress: f32,
+) -> String {
+    draw(series, cfg, theme, opts, progress, None)
+}
+
+/// The same curve with one person's first commit flagged on it: what the
+/// repository was when they arrived, and what it is now.
+pub fn render_early(series: &[Point], repo: &str, moment: &Moment<'_>, theme: &Theme) -> String {
+    let cfg = ChartConfig {
+        repo: repo.to_string(),
+        ..ChartConfig::default()
+    };
+    let opts = ChartOpts {
+        animate: true,
+        ..ChartOpts::default()
+    };
+    if series.is_empty() {
+        return crate::sheet::empty(moment.who, "No star history yet", theme);
+    }
+    draw(series, &cfg, theme, &opts, 1.0, Some(moment))
+}
+
+fn draw(
+    series: &[Point],
+    cfg: &ChartConfig,
+    theme: &Theme,
+    opts: &ChartOpts,
+    progress: f32,
+    moment: Option<&Moment<'_>>,
 ) -> String {
     let (w, h) = (cfg.width as f32, cfg.height as f32);
     let (first, last) = (&series[0], &series[series.len() - 1]);
@@ -267,6 +321,13 @@ pub fn render(
         ));
     }
 
+    let flag = moment.map(|moment| {
+        let x = plot.x(moment.at);
+        // The lettering stands on the side that has the room.
+        let ahead = x + FLAG_W < plot.right;
+        (moment, x, ahead)
+    });
+
     // Milestones, highest first: the newest is the one a reader came for.
     let mut marks = String::new();
     let mut taken: Vec<f32> = vec![end.0];
@@ -277,7 +338,18 @@ pub fn render(
             continue;
         };
         let (x, y) = (plot.x(point.at), plot.y(*milestone));
-        if x < plot.left + MILESTONE_GAP
+        let under_flag = flag.as_ref().is_some_and(|(_, at, ahead)| {
+            let (from, to) = if *ahead {
+                (*at, at + FLAG_W)
+            } else {
+                (at - FLAG_W, *at)
+            };
+            (x > from - 8.0 && x - MILESTONE_GAP < to && y < plot.top + 76.0)
+                || (x - at).abs() < 14.0
+                || (*at < x && x - at < MILESTONE_GAP)
+        });
+        if under_flag
+            || x < plot.left + MILESTONE_GAP
             || taken.iter().any(|other| (other - x).abs() < MILESTONE_GAP)
         {
             continue;
@@ -310,8 +382,40 @@ pub fn render(
         ));
     }
 
+    if let Some((moment, x, ahead)) = &flag {
+        let top = plot.top + 6.0;
+        let (text, anchor) = if *ahead {
+            (x + 12.0, "start")
+        } else {
+            (x - 12.0, "end")
+        };
+        marks.push_str(&format!(
+            "  <g class=\"flag\"><path d=\"M{x} {base}V{top}\" stroke=\"{ink}\" stroke-width=\"1.5\" /><circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"{bg}\" stroke=\"{ink}\" stroke-width=\"2.5\" /><text x=\"{text}\" y=\"{name_y}\" text-anchor=\"{anchor}\" fill=\"{ink}\" font-family=\"{SANS}\" font-size=\"17\" font-weight=\"700\">{who}</text><text class=\"m\" x=\"{text}\" y=\"{note_y}\" text-anchor=\"{anchor}\">first commit at {stars}</text><text class=\"q\" x=\"{text}\" y=\"{when_y}\" text-anchor=\"{anchor}\">{when}</text></g>\n",
+            x = coord(*x),
+            y = coord(plot.y(moment.stars)),
+            base = coord(plot.base),
+            top = coord(top),
+            ink = theme.fg,
+            bg = theme.bg,
+            text = coord(text),
+            name_y = coord(top + 13.0),
+            note_y = coord(top + 34.0),
+            when_y = coord(top + 53.0),
+            who = crate::texture::escape_xml(&crate::texture::fit(moment.who, 17.0, FLAG_W - 20.0)),
+            stars = crate::sheet::count_of(i64::from(moment.stars), "star"),
+            when = moment.at.format("%-d %b %Y"),
+        ));
+        mark_css.push_str(&format!(
+            "@keyframes flag {{ 0%, {a:.1}% {{ transform: scaleY(0); }} {b:.1}%, 100% {{ transform: scaleY(1); }} }}\n\
+.flag {{ transform-origin: 0 {base}px; animation: flag {CYCLE_S}s cubic-bezier(0.3, 1.3, 0.5, 1) infinite; }}\n",
+            a = (x - plot.left) / width * DRAW_SHARE * 100.0,
+            b = (x - plot.left) / width * DRAW_SHARE * 100.0 + 3.0,
+            base = coord(plot.base),
+        ));
+    }
+
     let mut axis = String::new();
-    for (x, label) in time_marks(&plot, opts.axis) {
+    for (x, label) in time_marks(plot.start, span, (plot.left, plot.right), opts.axis) {
         if x > plot.right - 24.0 || x < plot.left + 12.0 {
             continue;
         }
@@ -441,6 +545,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_first_commit_is_flagged_on_the_curve_with_its_star_count() {
+        let points = series(&launch());
+        for (day, anchor) in [(10, "start"), (115, "end")] {
+            let svg = render_early(
+                &points,
+                "foo/bar",
+                &Moment {
+                    who: "@ada",
+                    at: points[day].at,
+                    stars: points[day].stars,
+                },
+                &LIGHT,
+            );
+            assert!(svg.contains(&format!("text-anchor=\"{anchor}\" fill=\"{}\"", LIGHT.fg)));
+            assert!(svg.contains(&format!(
+                "first commit at {}",
+                crate::sheet::count_of(i64::from(points[day].stars), "star")
+            )));
+            assert!(svg.contains("@keyframes flag"));
+            assert!(!motion::strip(&svg).contains("@keyframes"));
+        }
+        assert!(
+            render_early(
+                &[],
+                "foo/bar",
+                &Moment {
+                    who: "@ada",
+                    at: points[0].at,
+                    stars: 0
+                },
+                &DARK
+            )
+            .contains("@ada")
+        );
+    }
+
     fn launch() -> Vec<u32> {
         (0..120)
             .map(|day| if day == 80 { 900 } else { 3 })
@@ -455,6 +596,35 @@ mod tests {
         assert!(svg.contains(">1K</text>"));
         assert!(svg.contains(">last 30 days</text>"));
         assert!(!svg.contains("@keyframes"));
+    }
+
+    #[test]
+    fn a_long_dense_history_keeps_its_shape() {
+        // Fifteen years of days, all of the growth in the last one.
+        let mut gains = vec![1; 5_000];
+        gains.extend([40; 365]);
+        let points = series(&gains);
+        let svg = draw(&gains, &ChartOpts::default(), &LIGHT);
+        let trace = svg
+            .split("class=\"trace\" d=\"")
+            .nth(1)
+            .and_then(|d| d.split('"').next())
+            .expect("trace");
+        let ys: Vec<f32> = trace[1..]
+            .split('L')
+            .map(|at| {
+                at.split(' ')
+                    .nth(1)
+                    .and_then(|y| y.parse().ok())
+                    .expect("y")
+            })
+            .collect();
+        assert!((800..2_000).contains(&ys.len()), "{} points", ys.len());
+        // Half way through time the curve is still near the baseline.
+        let (base, top) = (ys[0], ys[ys.len() - 1]);
+        assert!(base - ys[ys.len() / 2] < (base - top) * 0.2);
+        assert!(svg.contains("Best day +40"));
+        assert_eq!(points.len(), 5_365);
     }
 
     #[test]

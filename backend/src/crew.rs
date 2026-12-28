@@ -10,8 +10,8 @@
 
 use crate::motion::{self, CYCLE_S};
 use crate::repo_charts::ContributorRow;
-use crate::sheet::{FOOTER_H, MARGIN, Sheet, WIDTH, count_of, head};
-use crate::texture::{SANS, coord, escape_xml};
+use crate::sheet::{FOOTER_H, MARGIN, Sheet, WIDTH, count_of};
+use crate::texture::{SANS, coord, escape_xml, fit};
 use crate::theme::Theme;
 
 /// Sheet size of one tile, in its own units.
@@ -30,6 +30,11 @@ pub struct Member {
     pub row: ContributorRow,
     /// Commits per month, oldest first, ending with the current month.
     pub months: [i64; ACTIVITY_MONTHS],
+    /// What `row.commits` counts, in the singular: "commit" for a person or a
+    /// project, "shared project" for somebody you build with.
+    pub unit: &'static str,
+    /// `owner/repo` when the tile is a project and not a person.
+    pub project: Option<String>,
 }
 
 fn label(row: &ContributorRow) -> &str {
@@ -104,7 +109,7 @@ pub fn render_tile(member: &Member, rank: usize, theme: &Theme) -> String {
     );
     let name = label(row);
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {TILE_W:.0} {TILE_H:.0}" width="{TILE_W:.0}" height="{TILE_H:.0}" role="img" aria-label="{full}, {commits}">
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {TILE_W:.0} {TILE_H:.0}" width="{TILE_W:.0}" height="{TILE_H:.0}" role="img" aria-label="{full}, {reading}">
 {motion}  <clipPath id="cut"><path d="{outline}" /></clipPath>
   <g transform="translate({INSET} {INSET})">
     <g class="back" transform="scale(0 1)">
@@ -117,11 +122,11 @@ pub fn render_tile(member: &Member, rank: usize, theme: &Theme) -> String {
     <path d="{outline}" fill="none" stroke="{border}" />
   </g>
   <text x="{INSET}" y="148" fill="{fg}" font-family="{SANS}" font-size="14" font-weight="600">{name}</text>
-  <text x="{INSET}" y="166" fill="{ink3}" font-family="{SANS}" font-size="13">{commits}</text>
+  <text x="{INSET}" y="166" fill="{ink3}" font-family="{SANS}" font-size="13">{reading}</text>
 </svg>"##,
         full = escape_xml(name),
-        name = escape_xml(&head(name, 16)),
-        commits = commits(row.commits),
+        name = escape_xml(&fit(name, 14.0, FACE)),
+        reading = count_of(row.commits, member.unit),
         motion = motion::sheet(&css),
         outline = cut_square(FACE, CUT),
         track = theme.track,
@@ -131,9 +136,9 @@ pub fn render_tile(member: &Member, rank: usize, theme: &Theme) -> String {
         border = theme.border,
         count = motion::grouped(row.commits),
         unit = if row.commits == 1 {
-            "commit"
+            member.unit.to_string()
         } else {
-            "commits"
+            format!("{}s", member.unit)
         },
         bar = coord(step * 0.66),
         photo = face(row, FACE, "cut", theme),
@@ -194,7 +199,7 @@ pub fn render_wall(repo: &str, members: &[ContributorRow], theme: &Theme) -> Str
             format!(
                 "<text class=\"v\" y=\"{}\">{}</text><text class=\"q\" y=\"{}\">{}</text>",
                 coord(LEAD + 20.0),
-                escape_xml(&head(name, 13)),
+                escape_xml(&fit(name, 14.0, lead_step - 8.0)),
                 coord(LEAD + 38.0),
                 commits(row.commits),
             )
@@ -287,6 +292,8 @@ mod tests {
             &Member {
                 row: person(Some("ada"), "Ada", 1_749),
                 months: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                unit: "commit",
+                project: None,
             },
             rank,
             theme,
@@ -307,11 +314,29 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_letters_its_own_unit_and_fits_a_long_name() {
+        let shared = render_tile(
+            &Member {
+                row: person(Some("a-login-of-thirty-nine-characters-long1"), "x", 3),
+                months: [0; ACTIVITY_MONTHS],
+                unit: "shared project",
+                project: None,
+            },
+            0,
+            &LIGHT,
+        );
+        assert!(shared.contains(">3 shared projects</text>"));
+        assert!(shared.contains("…</text>"));
+    }
+
+    #[test]
     fn a_quiet_year_draws_no_empty_bars() {
         let quiet = render_tile(
             &Member {
                 row: person(Some("ada"), "Ada", 1_267),
                 months: [0; ACTIVITY_MONTHS],
+                unit: "commit",
+                project: None,
             },
             0,
             &LIGHT,

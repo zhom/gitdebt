@@ -13,6 +13,7 @@ gitdebt analyzes public repositories only and never counts private ones. Star hi
 - A repository report has the measured star and health figures and README snippets. It works for any public repository. If nobody has analyzed the repository yet, it answers 202 and queues the analysis. Add `?enqueue=0` to read without queueing.
 - The same report under the repository's own API prefix: `https://api.gitdebt.com/api/repos/{owner}/{repo}/report.md`
 - Every README image, snippet and query parameter, and a prompt that adds them to a README: `https://api.gitdebt.com/api/md/badges`
+- Broken images in a README, with the command that replaces them: `https://api.gitdebt.com/api/md/fix/{owner}/{repo}`, or `/api/md/fix/{login}` for a profile README. The patch alone: `https://api.gitdebt.com/api/readme/{owner}/{repo}/fix.patch`
 - Repository star history: `https://api.gitdebt.com/api/repos/{owner}/{repo}/stars.json`
 - Repository health: `https://api.gitdebt.com/api/repos/{owner}/{repo}/stats.json`
 - Repository health summary: `https://api.gitdebt.com/api/repos/{owner}/{repo}/health.json`

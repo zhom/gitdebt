@@ -78,6 +78,13 @@ pub struct EmbedGrid {
     pub slots: usize,
     /// Per-slot alt text, suffixed with the slot's 1-based rank.
     pub alt: String,
+    /// What one slot is, and what a click on it opens.
+    pub kind: &'static str,
+    pub opens: &'static str,
+    /// Whether the grid ends with an open place that invites the reader.
+    pub invite: bool,
+    /// The text of the attributed link under the grid.
+    pub caption: String,
 }
 
 /// Routes that rasterize but do not animate.
@@ -275,6 +282,10 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
                 route: format!("{base}/contributors"),
                 slots: CREW_SLOTS,
                 alt: format!("{slug} contributor"),
+                kind: "Contributor",
+                opens: "the GitHub profile",
+                invite: true,
+                caption: "Contributors on gitdebt".to_string(),
             }),
         },
         EmbedAsset {
@@ -343,14 +354,87 @@ pub fn profile_embed_assets(login: &str) -> Vec<EmbedAsset> {
     vec![
         EmbedAsset {
             id: "card",
-            name: "Maintainer card",
-            purpose: "Public-repository totals for the account in one panel.",
+            name: "Profile card",
+            purpose: "Photo, stars, commits, languages, and the star history of all public repositories in one panel.",
             path: format!("{base}/card.svg"),
-            alt: format!("{login} maintainer statistics"),
+            alt: format!("{login} on GitHub"),
             themed: true,
             formats: MOTION_FORMATS,
             group: EmbedGroup::Headline,
             placement: "the top of a profile README, under the introduction",
+            tabs: None,
+            grid: None,
+        },
+        EmbedAsset {
+            id: "helped",
+            name: "Projects you helped build",
+            purpose: "Other people's projects with your commits in them, as tiles. Each tile \
+                      opens the repository and turns by itself to show your commits and your \
+                      last twelve months. Each URL addresses a rank, so the row changes with \
+                      your work.",
+            path: format!("{base}/helped/0/tile.svg"),
+            alt: format!("{login} project 1"),
+            themed: true,
+            formats: STILL_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "a profile README, under a `## Projects I helped build` heading",
+            tabs: None,
+            grid: Some(EmbedGrid {
+                route: format!("{base}/helped"),
+                slots: CREW_SLOTS + 1,
+                alt: format!("{login} project"),
+                kind: "Project",
+                opens: "the repository",
+                invite: false,
+                caption: format!("{login} on gitdebt"),
+            }),
+        },
+        EmbedAsset {
+            id: "early",
+            name: "There early",
+            purpose: "The star curve of a project that grew after your first commit in it, \
+                      with that commit flagged at the star count of its day.",
+            path: format!("{base}/stats/early.svg"),
+            alt: format!("A project {login} joined early"),
+            themed: true,
+            formats: MOTION_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "a profile README, below the card",
+            tabs: None,
+            grid: None,
+        },
+        EmbedAsset {
+            id: "crew",
+            name: "People you build with",
+            purpose: "The people with commits in the same projects, as tiles. Each tile \
+                      opens that person's gitdebt page. Each URL addresses a rank.",
+            path: format!("{base}/crew/0/tile.svg"),
+            alt: format!("{login} builds with 1"),
+            themed: true,
+            formats: STILL_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "a profile README, under a `## People I build with` heading",
+            tabs: None,
+            grid: Some(EmbedGrid {
+                route: format!("{base}/crew"),
+                slots: CREW_SLOTS + 1,
+                alt: format!("{login} builds with"),
+                kind: "Person",
+                opens: "their gitdebt page",
+                invite: false,
+                caption: format!("{login} on gitdebt"),
+            }),
+        },
+        EmbedAsset {
+            id: "repositories",
+            name: "Repositories as blocks",
+            purpose: "Your most starred repositories as cubes. The volume of a cube is its stars.",
+            path: format!("{base}/stats/repositories.svg"),
+            alt: format!("{login} repositories by stars"),
+            themed: true,
+            formats: MOTION_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "a profile README, in place of a trophy widget",
             tabs: None,
             grid: None,
         },
@@ -569,12 +653,14 @@ pub fn linked_grid_embed(api: &str, grid: &EmbedGrid, link: &str) -> String {
         tile(
             &rank.to_string(),
             &format!("{} {position}", grid.alt),
-            &format!("Contributor {position}: open the GitHub profile"),
+            &format!("{} {position}: open {}", grid.kind, grid.opens),
         )
     }));
-    lines.push(tile("you", "You?", "See where to start"));
+    if grid.invite {
+        lines.push(tile("you", "You?", "See where to start"));
+    }
     lines.push("</p>".to_string());
-    lines.push(format!("<a href=\"{link}\">Contributors on gitdebt</a>"));
+    lines.push(format!("<a href=\"{link}\">{}</a>", grid.caption));
     lines.join("\n")
 }
 

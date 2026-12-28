@@ -335,6 +335,10 @@ const FULL_WIDTH = new Set([
   "og",
   "heatmap",
   "commit-activity",
+  "helped",
+  "crew",
+  "early",
+  "repositories",
 ]);
 
 /**
@@ -362,7 +366,7 @@ function inlineCode(text: string): ReactNode[] {
  * revision keeps the site off stale edge objects; it must never reach a copied
  * snippet.
  */
-function LivePicture({
+export function LivePicture({
   apiBase,
   path,
   alt,
@@ -416,11 +420,12 @@ function AssetPreview({ apiBase, asset }: { apiBase: string; asset: EmbedAsset }
   if (grid) {
     const slots = [...Array(grid.slots).keys()].map((rank) => ({
       slot: `${rank}`,
-      title: `Contributor ${rank + 1}: open the GitHub profile`,
+      title: `${grid.kind} ${rank + 1}: open ${grid.opens}`,
     }));
+    if (grid.invite) slots.push({ slot: "you", title: "See where to start" });
     return (
       <div className="flex flex-wrap justify-center gap-1">
-        {[...slots, { slot: "you", title: "See where to start" }].map(({ slot, title }) => (
+        {slots.map(({ slot, title }) => (
           <a key={slot} href={`${apiBase}${grid.route}/${slot}`} title={title}>
             <LivePicture
               apiBase={apiBase}
@@ -461,7 +466,7 @@ function AssetPreview({ apiBase, asset }: { apiBase: string; asset: EmbedAsset }
  * it. The three regions sit on one gutter and the snippet is anchored to the
  * bottom, so a row of figures lines up whatever length their descriptions run.
  */
-function AssetFigure({
+export function AssetFigure({
   apiBase,
   asset,
   link,

@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AgentReadmePrompt } from "@/components/AgentReadmePrompt";
 import { ButtonLink } from "@/components/ButtonLink";
 import { ChartViewer } from "@/components/ChartViewer";
-import { EmbedSnippet } from "@/components/EmbedSnippet";
-import { ProfileCardPreview } from "@/components/ProfileCardPreview";
+import { AssetFigure } from "@/components/BadgeStudio";
+import { ProfilePeople } from "@/components/ProfilePeople";
 import { StatCard } from "@/components/StatCard";
 import {
   BODY,
@@ -22,6 +22,7 @@ import {
 } from "@/components/style-tokens";
 import { publishLiveSubject } from "@/lib/live-subject";
 import { restoreServedTitle } from "@/lib/live-title";
+import { profileEmbedAssets, readmeLink } from "@/lib/readme-embeds";
 import { fetchSessionUser } from "@/lib/session";
 import {
   firstStarYear,
@@ -162,7 +163,7 @@ const PROFILE_CHARTS = [
   {
     name: "commit-activity",
     label: "Commit activity",
-    blurb: "Every commit landed in the last 52 weeks, summed across owned repos.",
+    blurb: "Every commit of the last 52 weeks, summed across owned repositories.",
   },
 ] as const;
 
@@ -529,7 +530,7 @@ export function LiveUserProfile({
   if (!login) {
     return (
       <section>
-        <h1 className={TITLE}>No maintainer named</h1>
+        <h1 className={TITLE}>Enter a GitHub login</h1>
         <p className={cn(LEAD, MEASURE, "mt-4")}>
           Open any maintainer at gitdebt.com followed by their GitHub login, or
           sign in from the header to open your own.
@@ -730,7 +731,7 @@ export function LiveUserProfile({
             {(data?.repos_analyzing ?? 0) > 0
               ? `Reading code history for ${data!.repos_analyzing} repositories. `
               : "Discovering public repositories. "}
-            This sheet fills in as each job finishes; nothing here waits on you.
+            This page fills in as each job finishes.
           </p>
         )}
 
@@ -803,9 +804,8 @@ export function LiveUserProfile({
           />
           {cappedAccount && (
             <p className={cn(BODY, MEASURE, "mt-3")}>
-              These are the strongest repositories inside gitdebt's bounded top-
-              {reposCap} slice. It is not the {accountNoun}'s full repository
-              list, and the aggregate above does not claim to be account-wide.
+              These come from the top {reposCap} repositories by stars. The
+              total above covers only those.
             </p>
           )}
           <ul
@@ -851,9 +851,43 @@ export function LiveUserProfile({
             })}
           </ul>
           <p className={cn(CAPTION, MEASURE, "mt-3")}>
-            Each trace uses complete cumulative history only. A repository still
-            being read shows its current GitHub totals without one.
+            A repository still being read shows its GitHub totals without a
+            curve.
           </p>
+          <div className="mt-8">
+            <StatCard
+              src={`${apiBase}/api/users/${login}/stats/repositories.svg`}
+              alt={`Repositories of ${login} by stars`}
+              caption="Repositories as blocks"
+              apiBase={apiBase}
+              embedLink={canonical}
+            />
+          </div>
+        </section>
+      )}
+
+      {data && <ProfilePeople apiBase={apiBase} login={login} />}
+
+      {visionaryRepos.length > 0 && (
+        <section
+          className="mt-16 scroll-mt-24"
+          id="there-early"
+          aria-labelledby="there-early-title"
+        >
+          <SectionHead id="there-early-title" title="There early" />
+          <p className={cn(BODY, MEASURE, "mt-3")}>
+            A project that grew after {login}'s first commit in it, with that
+            commit on its star curve.
+          </p>
+          <div className="mt-6">
+            <StatCard
+              src={`${apiBase}/api/users/${login}/stats/early.svg`}
+              alt={`A project ${login} joined early`}
+              caption="There early"
+              apiBase={apiBase}
+              embedLink={canonical}
+            />
+          </div>
         </section>
       )}
 
@@ -865,8 +899,7 @@ export function LiveUserProfile({
         >
           <SectionHead
             id="contribution-footprint-title"
-            title="Contribution story"
-            note="Attributed public commits"
+            title="Commits here and elsewhere"
           />
           <p className={cn(BODY, MEASURE, "mt-3")}>{contributionStory}</p>
 
@@ -888,9 +921,9 @@ export function LiveUserProfile({
                 note="of attributed commit volume"
               />
               <Reading
-                label="Visionary"
+                label="Joined early"
                 value={num(visionaryRepos.length)}
-                note="breakout projects spotted early"
+                note="projects with five times the stars since then"
               />
             </ReadingGrid>
           </div>
@@ -916,7 +949,6 @@ export function LiveUserProfile({
           <SectionHead
             id="achievements-title"
             title="Earned achievements"
-            note="Proven by cached history"
           />
           <ul
             role="list"
@@ -957,7 +989,7 @@ export function LiveUserProfile({
                   >
                     <span className="min-w-0">
                       <span className={cn(FIELD, "block")}>
-                        Visionary · early signal
+                        There early
                       </span>
                       <span
                         className={cn(DATUM, "mt-2.5 block truncate text-ink")}
@@ -975,10 +1007,9 @@ export function LiveUserProfile({
             })}
           </ul>
           <p className={cn(CAPTION, MEASURE, "mt-3")}>
-            Streaks count consecutive calendar days authored by this resolved
-            GitHub login across analyzed public repositories. Visionary uses
-            complete star history to prove a contribution landed before a project
-            grew past five times that star count and crossed 512 stars.
+            Streaks count consecutive days with a commit in an analyzed public
+            repository. There early means a first commit before the project grew
+            to five times its stars and past 512.
           </p>
         </section>
       )}
@@ -1192,13 +1223,15 @@ export function LiveUserProfile({
             note="svg · gif · png · webp"
           />
           <p className={cn(BODY, MEASURE, "mt-3")}>
-            Every asset defaults to a static frame; motion is yours to turn on,
-            and it plays inside a GitHub README. Each snippet carries a light and
-            a dark drawing behind one{" "}
-            <code className="font-mono text-[0.8125rem] text-ink">
-              &lt;picture&gt;
-            </code>{" "}
-            element, so it follows the reader's own GitHub theme.
+            Each snippet has a light and a dark version and moves in a GitHub
+            README. Is an image in your README broken?{" "}
+            <a
+              href={`/fix?repo=${login}`}
+              className="text-ink underline decoration-rule-strong underline-offset-4 hover:text-signal hover:decoration-signal"
+            >
+              Fix it here
+            </a>
+            .
           </p>
 
           <div className="mt-6">
@@ -1214,47 +1247,13 @@ export function LiveUserProfile({
             />
           </div>
 
-          <div className="mt-10 grid gap-10">
-            {/* The card is generated live rather than fetched as an image, so
-                it gets the same frame written out here. */}
-            <figure className="border border-rule-strong bg-paper">
-              <figcaption className="flex min-h-11 items-center justify-between gap-3 border-b border-rule px-4 py-2">
-                <span className={FIELD}>Profile card</span>
-                <EmbedSnippet
-                  apiBase={apiBase}
-                  chartPath={`/api/users/${login}/card.svg`}
-                  linkHref={canonical}
-                  label="Profile card"
-                  altText={`gitdebt profile statistics for ${login}`}
-                  variant="menu"
-                />
-              </figcaption>
-              <div className="flex justify-center p-4">
-                <ProfileCardPreview
-                  apiBase={apiBase}
-                  login={login}
-                  initialRevision={revision}
-                  warm={false}
-                />
-              </div>
-            </figure>
-
-            <StatCard
-              src={`${apiBase}/api/users/${login}/chart.svg`}
-              alt={`Aggregate star history across ${login}'s public repos`}
-              caption="Aggregate star history"
-              apiBase={apiBase}
-              embedLink={canonical}
-            />
-
-            {PROFILE_CHARTS.map((chart) => (
-              <StatCard
-                key={chart.name}
-                src={`${apiBase}/api/users/${login}/stats/${chart.name}.svg`}
-                alt={`${chart.label} for ${login}`}
-                caption={chart.label}
+          <div className="mt-10 grid gap-6 sm:grid-cols-2">
+            {profileEmbedAssets(login).map((asset) => (
+              <AssetFigure
+                key={asset.id}
                 apiBase={apiBase}
-                embedLink={canonical}
+                asset={asset}
+                link={readmeLink(siteOrigin, `/${login}`)}
               />
             ))}
           </div>
@@ -1287,9 +1286,7 @@ export function LiveUserProfile({
             ))}
           </ul>
           <p className={cn(CAPTION, MEASURE, "mt-3")}>
-            Each repository sheet carries the full star trace plus its
-            code-health readings — change frequency, fix-labelled changes, top
-            contributors and more.
+            Each report has the star history and the charts of its commits.
           </p>
         </section>
       )}
@@ -1297,12 +1294,11 @@ export function LiveUserProfile({
       <section className="mt-16 scroll-mt-24 border-t border-rule pt-10">
         <h2 className={HEADING}>How this sheet is drawn</h2>
         <p className={cn(BODY, MEASURE, "mt-3")}>
-          gitdebt sums the cumulative star history of {login}'s top public
-          repositories (up to 50, by stars) from cached public star timestamps,
-          and derives the code readings from cached git history — commits, commit
-          days, language line counts and author concentration. Everything here is
-          read from gitdebt's own database; nothing on this page queries GitHub
-          while you wait. Repositories without cached history are read in the
+          gitdebt sums the star history of {login}'s top public repositories (up
+          to 50, by stars), and derives the code readings from their git
+          history: commits, commit days, lines by language and authors.
+          Everything here is read from gitdebt's own database. A repository
+          without stored history is read in the
           background and join the totals as they complete. Explore further on the{" "}
           <a
             href="/leaderboard"

@@ -66,6 +66,48 @@ pub const LABEL_TRACKING: &str = "0.09em";
 /// wide and not narrower.
 pub const CUT_STROKE: f32 = 0.95;
 
+/// Estimated advance of one character in the sans stack at a weight of 600,
+/// in ems. A little wide on purpose: the stack is a different font on each
+/// system, and lettering that is set too small never touches its neighbor.
+fn advance(ch: char) -> f32 {
+    match ch {
+        'i' | 'j' | 'l' | 'I' | '.' | ',' | ':' | ';' | '\'' | '|' | '!' => 0.32,
+        'f' | 'r' | 't' | '-' | '/' | '(' | ')' | ' ' => 0.42,
+        'm' | 'w' | 'M' | 'W' | '%' | '@' | '…' => 0.95,
+        c if c.is_ascii_uppercase() => 0.72,
+        c if c.is_ascii() => 0.62,
+        _ => 1.05,
+    }
+}
+
+/// Estimated width of `text` lettered at `size`.
+pub fn text_width(text: &str, size: f32) -> f32 {
+    text.chars().map(advance).sum::<f32>() * size
+}
+
+/// `text`, cut so that it fits `width` at `size`. A repository gives up its
+/// owner before its name, because the name says which repository it is.
+pub fn fit(text: &str, size: f32, width: f32) -> String {
+    if text_width(text, size) <= width {
+        return text.to_string();
+    }
+    if let Some((_, name)) = text.split_once('/')
+        && !name.contains('/')
+    {
+        return fit(name, size, width);
+    }
+    let mut kept = String::new();
+    let mut used = text_width("…", size);
+    for ch in text.chars() {
+        used += advance(ch) * size;
+        if used > width {
+            break;
+        }
+        kept.push(ch);
+    }
+    format!("{kept}…")
+}
+
 /// Which way a piece of notation faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {

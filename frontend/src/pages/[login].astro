@@ -43,7 +43,7 @@ const ownedRepos = data ? await catalogReposFor(login) : [];
 const hasData = data !== null && data.repos_included > 0 && data.history.length > 0;
 const firstYear = stats?.since_year ?? (data ? firstStarYear(data.history) : null);
 
-const title = `${login} — GitHub star history and repo health · gitdebt`;
+const title = `${login}: GitHub star history and repo health · gitdebt`;
 
 /**
  * A login can be 39 characters, so the enumeration is the part that gives way
@@ -78,7 +78,7 @@ const jsonLd: Record<string, unknown>[] = [
   {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: `${login} — star history and repo health`,
+    name: `${login}: star history and repo health`,
     url: canonical,
     description,
     about: {

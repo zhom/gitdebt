@@ -136,29 +136,17 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
 
 /// Resolve the display title: a non-empty `custom_title`, or the entity
 /// default, cut to whatever the sheet actually has room for and never past
-/// the 64 chars GRS conventionally allows.
+/// 64 characters.
 ///
 /// The default is fitted too, not just the custom one. A repository slug can
 /// be 140 characters, and lettering it unfitted ran it straight off the right
 /// edge of the sheet.
-fn display_title(custom: Option<&str>, default: &str, max_chars: usize) -> String {
+fn display_title(custom: Option<&str>, default: &str, width: f32) -> String {
     let raw = custom
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(default);
-    texture::escape_xml(&truncate_chars(raw, max_chars.min(64)))
-}
-
-/// How many characters of a face with `char_w` advance fit in `span`.
-fn fit_chars(span: f32, char_w: f32) -> usize {
-    ((span / char_w).floor() as i64).max(4) as usize
-}
-
-/// Characters of the profile sheet's title that fit beside its persona.
-fn user_title_budget(w: f32, persona: &str) -> usize {
-    let span =
-        (w - 2.0 * PAD - persona.chars().count() as f32 * LABEL_CHAR_W - FIELD_GAP).max(48.0);
-    fit_chars(span, TITLE_CHAR_W)
+    texture::escape_xml(&texture::fit(&truncate_chars(raw, 64), TITLE, width))
 }
 
 // Sheet geometry
@@ -166,17 +154,8 @@ fn user_title_budget(w: f32, persona: &str) -> usize {
 /// Margin from the frame to any lettering. Nothing on the sheet arrives at
 /// an edge with less than this.
 const PAD: f32 = 24.0;
-/// Rendered advance of one uppercase character in the field-label style
-/// (8px sans plus 0.09em tracking), deliberately rounded UP: an
-/// over-estimate truncates a hair early, an under-estimate collides with
-/// the value.
-const LABEL_CHAR_W: f32 = 6.0;
-/// Rendered advance of one character of the 16px sheet title, and of the
-/// 10px caption the compact header letters a login in. Both rounded up.
-const TITLE_CHAR_W: f32 = 8.0;
-const CAPTION_CHAR_W: f32 = 5.8;
-/// Clearance held between a field label and the value it names.
-const FIELD_GAP: f32 = 12.0;
+/// Lettering size of a card's title.
+const TITLE: f32 = 16.0;
 
 /// One shared `<style>` block. Five classes, one for each role a card has:
 /// sheet title, field label, field value, running note, caption. Colors are
@@ -239,11 +218,11 @@ fn facts(cells: &[(&str, &str)], w: f32, top: f32, theme: &Theme) -> String {
     let column = (w - 2.0 * PAD) / 2.0;
     let mut out = String::new();
     for (index, (value, label)) in cells.iter().enumerate() {
-        let budget = ((column - 12.0) / 7.6) as usize;
-        let value = truncate_chars(value, budget.saturating_sub(4).max(4));
-        let label = truncate_chars(
+        let value = texture::fit(value, 15.0, column - 12.0);
+        let label = texture::fit(
             &label.to_lowercase(),
-            budget.saturating_sub(value.chars().count()).max(3),
+            13.0,
+            (column - 18.0 - texture::text_width(&value, 15.0)).max(13.0),
         );
         out.push_str(&format!(
             "  <text x=\"{x:.1}\" y=\"{y:.1}\"><tspan class=\"f\" fill=\"{ink}\">{value}</tspan><tspan class=\"n\" dx=\"6\" fill=\"{quiet}\">{label}</tspan></text>\n",
@@ -410,6 +389,10 @@ pub struct UserCardData {
     pub since_year: Option<i32>,
     /// Top languages by `lines_code` across owned tracked repos.
     pub langs: Vec<(String, i64)>,
+    /// The person's photo as a `data:` URI.
+    pub avatar: Option<String>,
+    /// Stars of all owned repositories over time.
+    pub spark: Vec<SparkPoint>,
 }
 
 impl UserCardData {
@@ -482,29 +465,29 @@ fn user_rows(data: &UserCardData, opts: &UserCardOptions) -> Vec<UserRow> {
     for m in &opts.metrics {
         match m {
             UserMetric::Stars => rows.push(UserRow {
-                label: "Total Stars Earned",
+                label: "stars earned",
                 value: fmt(data.stars),
             }),
             UserMetric::Commits => rows.push(UserRow {
-                label: "Commits Found",
+                label: "commits",
                 value: lower_bound(data.commits),
             }),
             UserMetric::Contribs => rows.push(UserRow {
-                label: "Contributed To",
+                label: "projects contributed to",
                 value: lower_bound(data.contribs),
             }),
             UserMetric::Repos => rows.push(UserRow {
-                label: "Repos Tracked",
+                label: "repositories",
                 value: fmt(data.repos_tracked),
             }),
             UserMetric::Forks => rows.push(UserRow {
-                label: "Total Forks",
+                label: "forks",
                 value: fmt(data.forks),
             }),
             UserMetric::Since => {
                 if let Some(year) = data.since_year {
                     rows.push(UserRow {
-                        label: "Contributing Since",
+                        label: "since",
                         value: year.to_string(),
                     });
                 }
@@ -518,7 +501,7 @@ fn user_rows(data: &UserCardData, opts: &UserCardOptions) -> Vec<UserRow> {
                     .collect();
                 if !names.is_empty() {
                     rows.push(UserRow {
-                        label: "Top Languages",
+                        label: "top languages",
                         value: names
                             .iter()
                             .take(3)
@@ -536,37 +519,24 @@ fn user_rows(data: &UserCardData, opts: &UserCardOptions) -> Vec<UserRow> {
 /// Band heights of the profile sheet: title strip, figure, facts, footer.
 const U_HEADER_H: u32 = 44;
 const U_HEADER_COMPACT_H: u32 = 34;
-const U_FOOTER_H: u32 = 46;
+const U_FOOTER_H: u32 = 40;
+/// Side of the photo.
+const FACE: f32 = 72.0;
 
-/// Height of the profile sheet for `rows` metrics, the first of which is the
-/// display figure. The legacy `hide_rank` parameter changes nothing.
-pub fn user_card_height(rows: usize, hide_title: bool, hide_rank: bool) -> u32 {
-    let _ = hide_rank;
+/// Height of the profile card for `rows` metrics, the first of which is the
+/// display figure.
+pub fn user_card_height(rows: usize, hide_title: bool, has_spark: bool, has_langs: bool) -> u32 {
     let header = if hide_title {
         U_HEADER_COMPACT_H
     } else {
         U_HEADER_H
     };
-    header + FIGURE_H + fact_rows(rows.saturating_sub(1)) + U_FOOTER_H
-}
-
-/// A deterministic, playful profile title derived only from the card's
-/// visible activity totals. It is a classification field, not a
-/// measurement, so it letters in the field-label style and never in red.
-pub fn user_persona(data: &UserCardData) -> &'static str {
-    if data.stars >= 100_000 {
-        "OSS WIZARD"
-    } else if data.commits >= 1_000 && data.stars < 500 {
-        "PRODUCTIVE PROCRASTINATOR"
-    } else if data.forks >= 10_000 {
-        "ECOSYSTEM ARCHITECT"
-    } else if data.repos_tracked >= 10 && data.commits >= 300 {
-        "REPO GARDENER"
-    } else if data.contribs >= 20 {
-        "CODE NOMAD"
-    } else {
-        "OPEN SOURCE BUILDER"
-    }
+    header
+        + FIGURE_H
+        + fact_rows(rows.saturating_sub(1))
+        + if has_spark { R_TRACE_H } else { 0 }
+        + if has_langs { R_LANG_H } else { 0 }
+        + U_FOOTER_H
 }
 
 /// Render the user profile card. Pure + deterministic. `Err` when the
@@ -580,73 +550,82 @@ pub fn render_user_card(
     if rows.is_empty() {
         return Err("at least one profile metric is required");
     }
+    let has_spark = data.spark.len() >= 2;
+    let shares = lang_shares(&data.langs);
+    let has_langs = !shares.is_empty();
     let w = opts.width as f32;
-    let h = user_card_height(rows.len(), opts.hide_title, opts.hide_rank) as f32;
+    let h = user_card_height(rows.len(), opts.hide_title, has_spark, has_langs) as f32;
     let header = if opts.hide_title {
         U_HEADER_COMPACT_H
     } else {
         U_HEADER_H
     } as f32;
-    let persona = user_persona(data);
-    // The title and the classification share one baseline, so the title's
-    // room is what the classification leaves it, never the whole width.
-    let title_span =
-        (w - 2.0 * PAD - persona.chars().count() as f32 * LABEL_CHAR_W - FIELD_GAP).max(48.0);
+    let login = texture::escape_xml(&data.login);
     let title = display_title(
         opts.custom_title.as_deref(),
         &format!("@{}", data.login),
-        user_title_budget(w, persona),
+        w - 3.0 * PAD - FACE,
     );
-    let login = texture::escape_xml(&truncate_chars(
-        &data.login,
-        fit_chars(title_span - CAPTION_CHAR_W, CAPTION_CHAR_W),
-    ));
 
     let mut body = sheet(w, h, theme, opts.hide_border);
-
-    // Title strip: the entity on the left, its classification on the right,
-    // both on one baseline, closed by a rule that lands on the frame.
-    let title_baseline = header - 17.0;
-    let strip_baseline = if opts.hide_title {
-        header - 12.0
-    } else {
-        title_baseline
-    };
-    if opts.hide_title {
+    if !opts.hide_title {
         body.push_str(&format!(
-            "  <text class=\"m\" x=\"{PAD:.1}\" y=\"{strip_baseline:.1}\" fill=\"{ink}\">@{login}</text>\n",
-            ink = theme.muted,
-        ));
-    } else {
-        body.push_str(&format!(
-            "  <text class=\"t\" x=\"{PAD:.1}\" y=\"{title_baseline:.1}\" fill=\"{ink}\">{title}</text>\n",
+            "  <text class=\"t\" x=\"{PAD:.1}\" y=\"32\" fill=\"{ink}\">{title}</text>\n",
             ink = theme.fg,
         ));
     }
-    body.push_str(&format!(
-        "  <text class=\"m\" x=\"{x:.1}\" y=\"{strip_baseline:.1}\" text-anchor=\"end\" fill=\"{ink}\">{persona}</text>\n",
-        x = w - PAD,
-        ink = theme.ink_3,
-    ));
+    if let Some(photo) = &data.avatar {
+        body.push_str(&format!(
+            "  <g transform=\"translate({x:.1} {PAD:.1})\"><clipPath id=\"photo\"><path d=\"{cut}\" /></clipPath><image href=\"{href}\" width=\"{FACE}\" height=\"{FACE}\" clip-path=\"url(#photo)\" preserveAspectRatio=\"xMidYMid slice\" /></g>\n",
+            x = w - PAD - FACE,
+            cut = texture::chamfered_rect_path(0.0, 0.0, FACE, FACE),
+            href = texture::escape_xml(photo),
+        ));
+    }
     let figure = figure(&rows[0].value, rows[0].label, header + 40.0, theme);
     body.push_str(&figure.svg);
+    let mut css = figure.css;
+    // A year is read after its word: "since 2015".
     let cells: Vec<(&str, &str)> = rows[1..]
         .iter()
-        .map(|row| (row.value.as_str(), row.label))
+        .map(|row| match row.label {
+            "since" => ("since", row.value.as_str()),
+            label => (row.value.as_str(), label),
+        })
         .collect();
     body.push_str(&facts(&cells, w, header + FIGURE_H as f32, theme));
 
+    let lang_top = h - U_FOOTER_H as f32 - if has_langs { R_LANG_H as f32 } else { 0.0 };
+    if has_spark {
+        let top = lang_top - R_TRACE_H as f32;
+        body.push_str(&spark_band(&data.spark, w, top, "stars over time", theme));
+        css.push_str(&crate::star_sheet::reveal_css(1.0));
+    }
+    if has_langs {
+        body.push_str(&lang_strip(
+            &shares,
+            PAD,
+            lang_top + 12.0,
+            w - 2.0 * PAD,
+            theme,
+        ));
+    }
     body.push_str(&format!(
-        "  <a href=\"https://gitdebt.com/{login}\" target=\"_blank\" rel=\"noopener\"><text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">gitdebt.com/{login}</text></a>\n",
+        "  <a href=\"https://gitdebt.com/{login}\" target=\"_blank\" rel=\"noopener\"><text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">{address}</text></a>\n",
         y = h - 16.0,
         ink = theme.muted,
+        address = texture::escape_xml(&texture::fit(
+            &format!("gitdebt.com/{}", data.login),
+            12.0,
+            w - 2.0 * PAD - 90.0,
+        )),
     ));
     body.push_str(&brand::footer_lockup(w - PAD, h - 16.0, theme));
 
     Ok(format!(
         "{open}{CARD_STYLE}{motion}{body}</svg>",
-        open = svg_open(w, h, &format!("{login} gitdebt stats")),
-        motion = card_motion(opts.animate, &figure.css),
+        open = svg_open(w, h, &format!("{login} on GitHub")),
+        motion = card_motion(opts.animate, &css),
     ))
 }
 
@@ -659,13 +638,12 @@ fn card_motion(animate: bool, css: &str) -> String {
     }
 }
 
-/// Placeholder for a login gitdebt knows nothing about. Static; the API
-/// layer serves it with a short TTL so the embed self-heals — and never
-/// enqueues anything (there is no per-user fetch pipeline, on purpose).
+/// Placeholder for a login gitdebt has not read yet. Static. The API layer
+/// starts the read and serves this with a short TTL, so the embed heals.
 pub fn render_user_empty_card(login: &str, theme: &Theme) -> String {
     notice_card(
         &format!("@{login}"),
-        "no gitdebt data yet — analyze a repo at gitdebt.com",
+        "reading the public repositories, check back soon",
         theme,
     )
 }
@@ -676,7 +654,7 @@ pub fn render_user_empty_card(login: &str, theme: &Theme) -> String {
 pub fn render_user_pending_card(login: &str, theme: &Theme) -> String {
     notice_card(
         &format!("@{login}"),
-        "code analysis is still running — refresh shortly",
+        "code analysis is still running, refresh shortly",
         theme,
     )
 }
@@ -924,11 +902,7 @@ pub fn render_repo_card(
     let w = opts.width as f32;
     let h = repo_card_height(grid_rows, has_spark, has_langs) as f32;
     let slug = texture::escape_xml(&data.slug);
-    let title = display_title(
-        opts.custom_title.as_deref(),
-        &data.slug,
-        fit_chars(w - 2.0 * PAD, TITLE_CHAR_W),
-    );
+    let title = display_title(opts.custom_title.as_deref(), &data.slug, w - 2.0 * PAD);
 
     let header = R_HEADER_H as f32;
     let lang_top = h - R_FOOTER_H as f32 - if has_langs { R_LANG_H as f32 } else { 0.0 };
@@ -958,17 +932,13 @@ pub fn render_repo_card(
 
     // The star history runs the full width of the sheet, frame to frame.
     if has_spark {
-        body.push_str(&spark_svg(
+        let days = trace_span_days(&data.spark);
+        body.push_str(&spark_band(
             &data.spark,
-            (1.0, trace_top + 26.0),
-            (w - 2.0, R_TRACE_H as f32 - 32.0),
+            w,
+            trace_top,
+            &format!("stars, last {days} day{}", if days == 1 { "" } else { "s" }),
             theme,
-        ));
-        body.push_str(&format!(
-            "  <text class=\"m\" x=\"{PAD:.1}\" y=\"{y:.1}\" fill=\"{ink}\">stars, last {days} days</text>\n",
-            y = trace_top + 16.0,
-            ink = theme.ink_3,
-            days = trace_span_days(&data.spark),
         ));
         css.push_str(&crate::star_sheet::reveal_css(1.0));
     }
@@ -990,6 +960,17 @@ pub fn render_repo_card(
     ))
 }
 
+/// A whole star history as a card's trace.
+pub fn spark(series: &[Point]) -> Vec<SparkPoint> {
+    crate::chart::downsample(series, 120)
+        .iter()
+        .map(|point| SparkPoint {
+            t: point.at.timestamp(),
+            v: u64::from(point.stars),
+        })
+        .collect()
+}
+
 /// Whole days the trace actually spans, from its own timestamps. Never the
 /// wall clock, and never a number the renderer assumed.
 fn trace_span_days(points: &[SparkPoint]) -> i64 {
@@ -997,6 +978,21 @@ fn trace_span_days(points: &[SparkPoint]) -> i64 {
         (Some(a), Some(b)) => ((b.t - a.t) / 86_400).max(1),
         _ => 1,
     }
+}
+
+/// The trace with its caption, across the full width of a card.
+fn spark_band(points: &[SparkPoint], w: f32, top: f32, caption: &str, theme: &Theme) -> String {
+    format!(
+        "{}  <text class=\"m\" x=\"{PAD:.1}\" y=\"{:.1}\" fill=\"{}\">{caption}</text>\n",
+        spark_svg(
+            points,
+            (1.0, top + 26.0),
+            (w - 2.0, R_TRACE_H as f32 - 32.0),
+            theme
+        ),
+        top + 16.0,
+        theme.ink_3,
+    )
 }
 
 /// Cumulative-star trace inside the box at `(x, y)`, `(w, h)`, standing on the
@@ -1066,10 +1062,8 @@ fn lang_strip(shares: &[(String, f64)], x: f32, y: f32, w: f32, theme: &Theme) -
     let mut lx = x;
     for ((name, share), pen) in shares.iter().zip(&pens).take(3) {
         let text = format!("{name} {:.1}%", share * 100.0);
-        // Approximate advance at the 12px caption size. A name that would
-        // carry the row past the sheet's own margin is dropped rather than
-        // lettered into the edge.
-        let advance = text.chars().count() as f32 * 6.6;
+        // A name that would carry the row past the margin is dropped.
+        let advance = texture::text_width(&text, 12.0);
         if lx + advance > x + w {
             break;
         }
@@ -1094,8 +1088,8 @@ pub fn render_repo_missing_card(slug: &str, theme: &Theme) -> String {
 /// existing queues catch up — no new enqueue path.
 pub fn render_repo_pending_card(slug: &str, stars: Option<u64>, theme: &Theme) -> String {
     let msg = match stars {
-        Some(n) => format!("{} stars · analysis pending — check back soon", humanize(n)),
-        None => "analysis pending — check back soon".to_string(),
+        Some(n) => format!("{} stars · analysis pending, check back soon", humanize(n)),
+        None => "analysis pending, check back soon".to_string(),
     };
     notice_card(slug, &msg, theme)
 }
@@ -1110,10 +1104,7 @@ fn notice_card(title: &str, message: &str, theme: &Theme) -> String {
         sheet = sheet(w, h, theme, false),
         ink = theme.fg,
         muted = theme.muted,
-        title = texture::escape_xml(&truncate_chars(
-            title,
-            fit_chars(w - 2.0 * PAD, TITLE_CHAR_W)
-        )),
+        title = texture::escape_xml(&texture::fit(title, TITLE, w - 2.0 * PAD)),
         message = texture::escape_xml(message),
         footer = brand::footer_lockup(w - PAD, h - 16.0, theme),
     )
@@ -1142,6 +1133,8 @@ mod tests {
                 ("TypeScript".into(), 30_000),
                 ("Go".into(), 0),
             ],
+            avatar: None,
+            spark: Vec::new(),
         }
     }
 
@@ -1332,7 +1325,7 @@ mod tests {
         data.contribs = 0;
         data.repos_analyzed = 0;
         let svg = render_user_card(&data, &UserCardOptions::default(), &LIGHT).unwrap();
-        assert!(svg.contains(">commits found</tspan>"));
+        assert!(svg.contains(">commits</tspan>"));
         assert!(svg.contains(">warming</tspan>"));
         assert!(!svg.contains("ANALYSIS COVERAGE"));
         assert!(!svg.contains(">0</tspan>"));
@@ -1359,7 +1352,7 @@ mod tests {
             ..UserCardOptions::default()
         };
         let stateful = render_user_card(&pending, &opts, &LIGHT).expect("card renders");
-        assert!(stateful.contains(">commits found</text>"));
+        assert!(stateful.contains(">commits</text>"));
         assert!(
             !stateful.contains(&format!("fill=\"{}\"", LIGHT.accent)),
             "a state must never spend the signal"
@@ -1392,14 +1385,14 @@ mod tests {
     #[test]
     fn hide_removes_row_from_svg() {
         let all = render_user_card(&sample_user(), &UserCardOptions::default(), &LIGHT).unwrap();
-        assert!(all.contains("total forks"));
+        assert!(all.contains(">forks</tspan>"));
         let opts = UserCardOptions {
             metrics: select_user_metrics(Some("forks"), None),
             ..UserCardOptions::default()
         };
         let hidden = render_user_card(&sample_user(), &opts, &LIGHT).unwrap();
-        assert!(!hidden.contains("total forks"));
-        assert!(hidden.contains("total stars earned"));
+        assert!(!hidden.contains(">forks</tspan>"));
+        assert!(hidden.contains("stars earned"));
     }
 
     #[test]
@@ -1427,14 +1420,16 @@ mod tests {
 
     #[test]
     fn height_grows_with_rows() {
-        assert!(user_card_height(6, false, false) > user_card_height(3, false, false));
-        assert!(user_card_height(3, true, true) < user_card_height(3, false, true));
-        assert!(user_card_height(3, true, false) < user_card_height(3, false, false));
+        assert!(
+            user_card_height(6, false, false, false) > user_card_height(3, false, false, false)
+        );
+        assert!(user_card_height(3, true, true, true) < user_card_height(3, false, true, true));
+        assert!(user_card_height(3, false, true, false) > user_card_height(3, false, false, false));
         assert!(repo_card_height(4, false, false) > repo_card_height(1, false, false));
         assert!(repo_card_height(1, false, true) > repo_card_height(1, false, false));
         // Header + the headline box + the footer strip, with no fields beside
         // the headline at all.
-        assert_eq!(user_card_height(0, false, false), 152);
+        assert_eq!(user_card_height(0, false, false, false), 146);
     }
 
     /// Every band the sheet reserves is a band the renderer actually fills,
@@ -1482,28 +1477,25 @@ mod tests {
         }
     }
 
+    /// Parameters of older card URLs still resolve and draw the same card.
     #[test]
-    fn profile_card_uses_native_footprint_layout_and_brief_reveal() {
-        let opts = UserCardOptions {
-            animate: true,
-            ..UserCardOptions::default()
-        };
-        let svg = render_user_card(&sample_user(), &opts, &LIGHT).unwrap();
-        assert!(svg.contains("OPEN SOURCE BUILDER"));
-        assert!(svg.contains("data-gitdebt-logo=\"true\""));
-        assert!(!svg.contains("ANALYSIS COVERAGE"));
-    }
-
-    #[test]
-    fn legacy_rank_icon_does_not_change_native_layout() {
-        let opts = UserCardOptions {
-            rank_icon_percentile: true,
-            ..UserCardOptions::default()
-        };
-        let svg = render_user_card(&sample_user(), &opts, &LIGHT).unwrap();
-        assert!(svg.contains("OPEN SOURCE BUILDER"));
-        assert!(!svg.contains("ANALYSIS"));
-        assert!(!svg.contains("class=\"g\""));
+    fn rank_parameters_are_accepted_and_ignored() {
+        let plain = render_user_card(&sample_user(), &UserCardOptions::default(), &LIGHT).unwrap();
+        for opts in [
+            UserCardOptions {
+                rank_icon_percentile: true,
+                ..UserCardOptions::default()
+            },
+            UserCardOptions {
+                hide_rank: true,
+                ..UserCardOptions::default()
+            },
+        ] {
+            assert_eq!(
+                render_user_card(&sample_user(), &opts, &LIGHT).unwrap(),
+                plain
+            );
+        }
     }
 
     /// `show_icons` is accepted for URL stability and changes nothing: a
@@ -1533,13 +1525,16 @@ mod tests {
     }
 
     #[test]
-    fn profile_personas_follow_visible_activity() {
+    fn a_profile_card_shows_the_photo_the_trace_and_the_languages() {
         let mut data = sample_user();
-        data.stars = 100_000;
-        assert_eq!(user_persona(&data), "OSS WIZARD");
-        data.stars = 10;
-        data.commits = 2_000;
-        assert_eq!(user_persona(&data), "PRODUCTIVE PROCRASTINATOR");
+        let plain = render_user_card(&data, &UserCardOptions::default(), &LIGHT).unwrap();
+        assert!(!plain.contains("<image") && !plain.contains("class=\"spark\""));
+        data.avatar = Some("data:image/png;base64,AAAA".into());
+        data.spark = vec![SparkPoint { t: 0, v: 1 }, SparkPoint { t: 86_400, v: 9 }];
+        data.langs = vec![("Rust".into(), 900), ("Go".into(), 100)];
+        let full = render_user_card(&data, &UserCardOptions::default(), &LIGHT).unwrap();
+        assert!(full.contains("data:image/png;base64,AAAA"));
+        assert!(full.contains("stars over time") && full.contains("Rust 90.0%"));
     }
 
     #[test]
@@ -1556,14 +1551,8 @@ mod tests {
             ..UserCardOptions::default()
         };
         let svg = render_user_card(&sample_user(), &long, &LIGHT).unwrap();
-        // Cut to what the strip leaves it beside the persona, with a real
-        // ellipsis — never the flat 64 the GRS convention allows, which would
-        // have run under the classification on the same baseline.
-        let budget =
-            user_title_budget(USER_CARD_DEFAULT_WIDTH as f32, user_persona(&sample_user()));
-        assert!(budget < 64);
-        assert!(svg.contains(&format!("{}…", "x".repeat(budget - 1))));
-        assert!(!svg.contains(&"x".repeat(budget + 1)));
+        assert!(svg.contains("xxx…</text>"));
+        assert!(!svg.contains(&"x".repeat(64)));
         // Repo card path too.
         let ropts = RepoCardOptions {
             custom_title: Some("\"><script>".into()),
@@ -1589,26 +1578,21 @@ mod tests {
                 ..RepoCardOptions::default()
             };
             let svg = render_repo_card(&data, &opts, &LIGHT).unwrap();
-            let budget = fit_chars(width as f32 - 2.0 * PAD, TITLE_CHAR_W).min(64);
             let lettered = svg
                 .split("class=\"t\"")
                 .nth(1)
                 .and_then(|f| f.split_once('>'))
                 .and_then(|(_, rest)| rest.split_once('<'))
-                .map(|(text, _)| text.chars().count())
+                .map(|(text, _)| text)
                 .expect("the sheet letters a title");
             assert!(
-                lettered <= budget,
-                "{width}-wide sheet lettered {lettered} characters into a {budget}-character strip"
-            );
-            assert!(
-                lettered as f32 * TITLE_CHAR_W <= width as f32 - 2.0 * PAD,
+                texture::text_width(lettered, TITLE) <= width as f32 - 2.0 * PAD,
                 "the title runs past the margin on a {width}-wide sheet"
             );
         }
         // The notice sheet is fitted the same way.
         let notice = render_repo_missing_card(long_slug, &LIGHT);
-        assert!(notice.contains('…'));
+        assert!(notice.contains("an-extremely-long-repository-name"));
         assert!(!notice.contains(long_slug));
     }
 
@@ -1740,7 +1724,7 @@ mod tests {
     fn notice_cards_render_expected_messages() {
         let empty = render_user_empty_card("ghost", &LIGHT);
         assert!(empty.contains("@ghost"));
-        assert!(empty.contains("no gitdebt data yet"));
+        assert!(empty.contains("reading the public repositories, check back soon"));
         let missing = render_repo_missing_card("a/b", &DARK);
         assert!(missing.contains("repo not found"));
         let pending = render_repo_pending_card("a/b", Some(1_234), &LIGHT);

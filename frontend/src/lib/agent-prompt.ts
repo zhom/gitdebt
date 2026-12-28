@@ -236,6 +236,8 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
     );
   }
 
+  sections.push(repairSection(apiBase, slug));
+
   sections.push(
     "## What to add\n\n" +
       "Paste these snippets as they are. They have light and dark variants " +
@@ -330,14 +332,28 @@ export function repoAgentPrompt(input: RepoPromptInput): string {
   return `${sections.join("\n\n")}\n`;
 }
 
+/**
+ * Dead images come first: a README with a broken picture in it is not helped by
+ * another picture.
+ */
+function repairSection(apiBase: string, slug: string): string {
+  return (
+    "## First: repair broken images\n\n" +
+    "This patch replaces each dead image of a README image service with the " +
+    "matching gitdebt one, and changes nothing else. It is empty when nothing " +
+    "is broken.\n\n" +
+    `\`\`\`bash\ncurl -fsSL ${apiBase}/api/readme/${slug}/fix.patch | git apply --allow-empty\n\`\`\`\n\n` +
+    `The list of broken images, with reasons: ${apiBase}/api/md/fix/${slug}`
+  );
+}
+
 /** The prompt for a maintainer or organization profile README. */
 export function profileAgentPrompt(input: ProfilePromptInput): string {
   const { login, apiBase } = input;
   const siteOrigin = input.siteOrigin.replace(/\/+$/, "");
   const link = readmeLink(siteOrigin, `/${login}`);
   const assets = profileEmbedAssets(login);
-  const card = assets.find((asset) => asset.id === "card")!;
-  const chart = assets.find((asset) => asset.id === "chart")!;
+  const headline = assets.filter((asset) => asset.group === "headline");
   const rest = assets.filter((asset) => asset.group === "health");
 
   const evidence: string[] = [];
@@ -370,10 +386,18 @@ export function profileAgentPrompt(input: ProfilePromptInput): string {
   }
 
   sections.push(
-    "## What to add\n\nPaste these as they are. Both have light and dark variants.",
-    snippetBlock(apiBase, card, link, `### 1. Maintainer card: ${card.placement}`),
-    snippetBlock(apiBase, chart, link, `### 2. Aggregate star history: ${chart.placement}`),
-    "### 3. Optional footprint charts\n\n" +
+    repairSection(apiBase, `${login}/${login}`),
+    "## What to add\n\nPaste these as they are. They have light and dark variants. " +
+      "The card and one or two others are enough for one README.",
+    ...headline.map((asset, index) =>
+      snippetBlock(
+        apiBase,
+        asset,
+        link,
+        `### ${index + 1}. ${asset.name}: ${asset.placement}`,
+      ),
+    ),
+    `### ${headline.length + 1}. More charts\n\n` +
       bullet(
         rest.map(
           (asset) => `\`${apiBase}${asset.path}\` (${asset.name}): ${asset.purpose}`,

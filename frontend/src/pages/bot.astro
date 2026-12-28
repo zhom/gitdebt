@@ -1,0 +1,83 @@
+---
+export const prerender = true;
+
+import Sheet from "@/layouts/Sheet.astro";
+import { CopyButton } from "@/components/CopyButton";
+import {
+  BODY,
+  CAPTION,
+  DATUM,
+  HEADING,
+  LEAD,
+  MEASURE,
+  TITLE,
+} from "@/components/style-tokens";
+import { staticApiBase } from "@/lib/static-api-base";
+import commands from "../../../assets/bot-commands.json";
+
+const apiBase = staticApiBase();
+const groups = [...new Set(commands.map((command) => command.group))].map((group) => ({
+  group,
+  commands: commands.filter((command) => command.group === group),
+}));
+
+const title = "Ask @gitdebt in a GitHub issue · gitdebt";
+const description =
+  "Write @gitdebt skyline in an issue or a pull request of any public repository, and the bot answers with the chart.";
+---
+
+{/* The page is out of the index and out of the navigation until the bot's
+    account answers. */}
+<Sheet
+  title={title}
+  description={description}
+  canonicalPath="/bot"
+  ogImage={`${apiBase}/api/og.png`}
+  noindex={true}
+>
+  <section class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-14 pb-16">
+      <h1 class={TITLE}>Ask @gitdebt</h1>
+      <p class:list={["mt-5", LEAD, MEASURE]}>
+        Write <code class="font-mono text-ink">@gitdebt skyline</code> in an
+        issue or a pull request of any public repository. The bot answers in the
+        thread with the chart. There is nothing to install.
+      </p>
+    </div>
+  </section>
+
+  <section class="bg-table">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <div class="grid gap-14">
+        {
+          groups.map(({ group, commands }) => (
+            <div>
+              <h2 class={HEADING}>{group}</h2>
+              <ul
+                role="list"
+                class="mt-5 divide-y divide-rule border border-rule-strong bg-paper"
+              >
+                {commands.map((command) => {
+                  const text = `@gitdebt ${command.name}${command.args ? ` ${command.args}` : ""}`;
+                  return (
+                    <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                      <span class:list={[DATUM, "w-64 shrink-0 text-ink"]}>{text}</span>
+                      <span class:list={[BODY, "min-w-0 flex-1 basis-64"]}>{command.does}</span>
+                      <CopyButton client:visible value={text} ariaLabel={`Copy ${text}`} size="sm" />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+      <p class:list={["mt-10", CAPTION, MEASURE]}>
+        The bot speaks only when somebody names it, once for each comment, and it
+        names nobody. A maintainer turns it off for a repository with{" "}
+        <span class="font-mono text-ink">@gitdebt stop</span>. It stores the ID
+        of a comment that it answered, and neither the text nor the author.
+      </p>
+    </div>
+  </section>
+</Sheet>

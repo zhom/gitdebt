@@ -257,6 +257,7 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
         ));
     }
 
+    sections.push(repair_section(api, slug));
     sections.push(
         "## What to add\n\nPaste these snippets as they are. They have light and dark variants and alt text."
             .to_string(),
@@ -359,6 +360,18 @@ pub fn repo_agent_prompt(slug: &str, site: &str, api: &str, stars: Option<&StarS
     document(&sections)
 }
 
+/// Dead images come first: a README with a broken picture in it is not helped
+/// by another picture.
+fn repair_section(api: &str, slug: &str) -> String {
+    format!(
+        "## First: repair broken images\n\nThis patch replaces each dead image of a README \
+         image service with the matching gitdebt one, and changes nothing else. It is empty \
+         when nothing is broken.\n\n```bash\ncurl -fsSL {api}/api/readme/{slug}/fix.patch | \
+         git apply --allow-empty\n```\n\nThe list of broken images, with reasons: \
+         {api}/api/md/fix/{slug}"
+    )
+}
+
 /// The prompt for a maintainer or organization profile README.
 pub fn profile_agent_prompt(
     login: &str,
@@ -370,7 +383,6 @@ pub fn profile_agent_prompt(
     let (site, api) = (origin(site), origin(api));
     let link = readme_link(site, &format!("/{login}"));
     let assets = profile_embed_assets(login);
-    let asset = |id: &str| assets.iter().find(|asset| asset.id == id);
 
     let mut sections = vec![
         format!("# Add gitdebt profile analytics to {login}'s profile README"),
@@ -395,27 +407,27 @@ pub fn profile_agent_prompt(
         ));
     }
 
+    sections.push(repair_section(api, &format!("{login}/{login}")));
     sections.push(
-        "## What to add\n\nPaste these as they are. Both have light and dark variants.".to_string(),
+        "## What to add\n\nPaste these as they are. They have light and dark variants. The card \
+         and one or two others are enough for one README."
+            .to_string(),
     );
-    if let Some(card) = asset("card") {
+    let headline: Vec<&EmbedAsset> = assets
+        .iter()
+        .filter(|asset| asset.group == EmbedGroup::Headline)
+        .collect();
+    for (index, asset) in headline.iter().enumerate() {
         sections.push(snippet_block(
             api,
-            card,
+            asset,
             &link,
-            &format!("### 1. Maintainer card: {}", card.placement),
-        ));
-    }
-    if let Some(chart) = asset("chart") {
-        sections.push(snippet_block(
-            api,
-            chart,
-            &link,
-            &format!("### 2. Aggregate star history: {}", chart.placement),
+            &format!("### {}. {}: {}", index + 1, asset.name, asset.placement),
         ));
     }
     sections.push(format!(
-        "### 3. Optional footprint charts\n\n{}",
+        "### {}. More charts\n\n{}",
+        headline.len() + 1,
         asset_bullets(
             api,
             assets

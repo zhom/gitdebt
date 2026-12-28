@@ -104,8 +104,14 @@ Read the relevant module before changing it. Important backend modules:
   stale, and the sweep moves them onto GitHub's star history.
 - `sheet.rs`, `motion.rs`: the frame and the motion layer every asset shares
 - `star_sheet.rs`, `skyline.rs`, `solids.rs`, `crew.rs`: star history, commit
-  skyline, columns/beams/podium, and people
-- `chart.rs`, `cards.rs`, `badge.rs`, `og.rs`: comparisons, cards, badges, social
+  skyline, columns/beams/podium/blocks, and tiles
+- `chart.rs`, `overlay_sheet.rs`: chart options and entry points, and several
+  series on one sheet
+- `cards.rs`, `badge.rs`, `og.rs`: cards, badges, social
+- `people.rs`: projects a person helped build, joined early, and their crew
+- `readme_fix.rs`, `readme_check.rs`: dead README images and what replaces them
+- `bot.rs`: the `@gitdebt` mention bot; `assets/bot-commands.json` is its one
+  command list
 - `cargo run -p backend --example gallery` draws all of them from recorded data
 - `export.rs`, `aggregate.rs`, `usage.rs`: Postgres-backed data surfaces
 - `leaderboard.rs`, `leaderboard_api.rs`: the ranked snapshot and its API
@@ -181,6 +187,13 @@ or startup invariant.
   the README's `<a>`, and a moving snippet opens with a still source for
   `prefers-reduced-motion`. That source must not name a color scheme: GitHub's
   script pins every source that names the dark one.
+- Lettering never lands on lettering. Fit a name with `texture::fit`, which
+  measures it, and never by a number of characters. Series names stand in the
+  numbered header of `overlay_sheet.rs`, not inside the plot.
+- A README's image addresses are a stranger's input. `readme_check.rs` fetches
+  them through a client that resolves public addresses only, and calls an image
+  broken only on an answer that every reader gets.
+- The bot answers only a comment that names it, once, and mentions nobody.
 - Raster and SVG cache keys must include all data-affecting options.
 - Date ranges use inclusive `from`/`to` plus optional `rebase=1`; invalid ranges
   return 400.

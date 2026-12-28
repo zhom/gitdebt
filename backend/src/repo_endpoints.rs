@@ -44,7 +44,7 @@ use crate::theme::theme_for;
 /// SVG's CSS size — sharp on high-DPI screens, still reasonable file
 /// size after lossless PNG / WebP encoding.
 const RASTER_SCALE: f32 = 2.0;
-const MAX_AVATAR_BYTES: usize = 128 * 1024;
+const MAX_AVATAR_BYTES: usize = 256 * 1024;
 const AVATAR_FETCH_CONCURRENCY: usize = 8;
 
 /// Priority for anonymous work a real visitor (or a real embed impression)
@@ -85,14 +85,16 @@ fn trusted_avatar_url(raw: &str) -> bool {
         )
 }
 
-/// Pixels an embedded avatar is fetched at: twice the 34-unit tile it fills,
-/// so it stays sharp on a retina screen. Unsized, GitHub serves 460 pixels,
-/// and a contributor grid of those runs to megabytes.
-const EMBEDDED_AVATAR_PIXELS: &str = "68";
+/// Pixels of a photo in a grid, twice the 34 units it fills, so that it stays
+/// sharp on a retina screen. Unsized, GitHub serves 460 pixels, and a grid of
+/// those runs to megabytes.
+const SMALL_AVATAR: u32 = 68;
+/// Pixels of a photo that fills a tile or a card.
+pub(crate) const LARGE_AVATAR: u32 = 240;
 
-/// The same avatar at [`EMBEDDED_AVATAR_PIXELS`]: both trusted hosts take the
-/// size as an `s` query parameter.
-fn sized_avatar_url(raw: &str) -> String {
+/// The same avatar at `pixels`: both trusted hosts take the size as an `s`
+/// query parameter.
+fn sized_avatar_url(raw: &str, pixels: u32) -> String {
     let Ok(mut url) = url::Url::parse(raw) else {
         return raw.to_string();
     };
@@ -104,7 +106,7 @@ fn sized_avatar_url(raw: &str) -> String {
     url.query_pairs_mut()
         .clear()
         .extend_pairs(kept)
-        .append_pair("s", EMBEDDED_AVATAR_PIXELS);
+        .append_pair("s", &pixels.to_string());
     url.into()
 }
 
@@ -112,11 +114,7 @@ async fn fetch_avatar_data_uri(client: &reqwest::Client, raw: &str) -> anyhow::R
     if !trusted_avatar_url(raw) {
         anyhow::bail!("untrusted avatar URL");
     }
-    let mut response = client
-        .get(sized_avatar_url(raw))
-        .send()
-        .await?
-        .error_for_status()?;
+    let mut response = client.get(raw).send().await?.error_for_status()?;
     if response
         .content_length()
         .is_some_and(|length| length > MAX_AVATAR_BYTES as u64)
@@ -147,13 +145,13 @@ async fn fetch_avatar_data_uri(client: &reqwest::Client, raw: &str) -> anyhow::R
     ))
 }
 
-/// The same avatar at the size a tile prints it. Stored URLs ask for 80 pixels,
-/// which a 124-unit tile on a dense screen would blur.
-fn large_avatar(url: &str) -> String {
-    url.replace("s=80", "s=240")
-}
-
-async fn self_contained_avatar(state: &ApiState, raw: String) -> Option<String> {
+/// The photo as a `data:` URI, because GitHub's image proxy loads nothing from
+/// inside an SVG. `None` when the host is not trusted or does not answer.
+pub(crate) async fn self_contained_avatar(
+    state: &ApiState,
+    raw: String,
+    pixels: u32,
+) -> Option<String> {
     if raw.starts_with("data:image/") {
         return Some(raw);
     }
@@ -161,11 +159,11 @@ async fn self_contained_avatar(state: &ApiState, raw: String) -> Option<String> 
         return None;
     }
     let client = state.avatar_http.clone();
-    let fetch_url = raw.clone();
+    let url = sized_avatar_url(&raw, pixels);
     state
         .avatar_data_cache
-        .try_get_with(raw, async move {
-            fetch_avatar_data_uri(&client, &fetch_url).await
+        .try_get_with(url.clone(), async move {
+            fetch_avatar_data_uri(&client, &url).await
         })
         .await
         .ok()
@@ -173,12 +171,12 @@ async fn self_contained_avatar(state: &ApiState, raw: String) -> Option<String> 
 
 async fn self_contained_avatars(
     state: &ApiState,
-    avatars: impl IntoIterator<Item = Option<String>>,
+    avatars: impl IntoIterator<Item = Option<(String, u32)>>,
 ) -> Vec<Option<String>> {
     stream::iter(avatars)
         .map(|avatar| async move {
             match avatar {
-                Some(raw) => self_contained_avatar(state, raw).await,
+                Some((raw, pixels)) => self_contained_avatar(state, raw, pixels).await,
                 None => None,
             }
         })
@@ -226,7 +224,7 @@ const DEPENDENCY_FILE_REGEX: &str = concat!(
 /// commit author. The `[bot]` LIKE filter catches the GitHub-style bot
 /// accounts (`dependabot[bot]`, `github-actions[bot]`, etc.); this list
 /// is for everything else that shows up under a plain login.
-const BOT_LOGINS: &[&str] = &[
+pub(crate) const BOT_LOGINS: &[&str] = &[
     "dependabot",
     "dependabot-preview",
     "renovate",
@@ -254,7 +252,7 @@ const BOT_LOGINS: &[&str] = &[
 /// queries (contributors grid, bus factor). The `[bot]` LIKE patterns
 /// catch GitHub-style bot accounts; `$2` must be bound to `BOT_LOGINS`
 /// for the plain-login automation accounts.
-const NON_BOT_AUTHOR_FILTER: &str = "author_name NOT LIKE '%[bot]%' \
+pub(crate) const NON_BOT_AUTHOR_FILTER: &str = "author_name NOT LIKE '%[bot]%' \
        AND author_email NOT LIKE '%[bot]@%' \
        AND (github_login IS NULL OR github_login NOT LIKE '%[bot]%') \
        AND COALESCE(github_login, '') <> ALL($2::text[])";
@@ -917,7 +915,7 @@ enum StatKind {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum OutputFormat {
+pub(crate) enum OutputFormat {
     Svg,
     Gif,
     Png,
@@ -969,8 +967,8 @@ fn parse_filename(s: &str) -> Option<(StatKind, OutputFormat)> {
 /// the fields it cares about; the rest are ignored. Cache keys are
 /// per-chart so unused query params can't cross-pollute.
 #[derive(Deserialize, Default)]
-struct StatQuery {
-    theme: Option<String>,
+pub(crate) struct StatQuery {
+    pub(crate) theme: Option<String>,
     /// Motion is explicit. The bare URL is the finished, static sheet.
     animate: Option<String>,
     /// See [`crate::brand::with_ground`].
@@ -984,12 +982,12 @@ struct StatQuery {
 }
 
 impl StatQuery {
-    fn animate(&self) -> bool {
+    pub(crate) fn animate(&self) -> bool {
         matches!(self.animate.as_deref(), Some("1") | Some("true"))
     }
 
     /// The SVG as this request asked for it.
-    fn finish(&self, svg: String, theme: &crate::theme::Theme) -> String {
+    pub(crate) fn finish(&self, svg: String, theme: &crate::theme::Theme) -> String {
         if matches!(self.ground.as_deref(), Some("1") | Some("true")) {
             brand::with_ground(svg, theme)
         } else {
@@ -1145,7 +1143,7 @@ async fn stat_dispatcher(
     Ok(raster_response(&request_headers, raster_format, arc))
 }
 
-fn stat_svg_motion(svg: String, animate: bool) -> String {
+pub(crate) fn stat_svg_motion(svg: String, animate: bool) -> String {
     if animate {
         svg
     } else {
@@ -1173,7 +1171,7 @@ fn stat_svg_motion(svg: String, animate: bool) -> String {
 /// as [`parse_filename`]. GIF is deliberately absent: the animated encoder
 /// flattens onto a theme background, which is the one thing a README tile must
 /// not have.
-fn parse_avatar_filename(s: &str) -> Option<(PersonAsset, OutputFormat)> {
+pub(crate) fn parse_avatar_filename(s: &str) -> Option<(PersonAsset, OutputFormat)> {
     let (name, ext) = s.rsplit_once('.')?;
     let asset = match name {
         "avatar" => PersonAsset::Avatar,
@@ -1192,7 +1190,7 @@ fn parse_avatar_filename(s: &str) -> Option<(PersonAsset, OutputFormat)> {
 /// What one contributor slot shows: the bare photo, or the tile that names the
 /// person and turns to show their work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PersonAsset {
+pub(crate) enum PersonAsset {
     Avatar,
     Tile,
 }
@@ -1213,7 +1211,7 @@ const OPEN_SLOT: &str = "you";
 /// A rank is a plain 0-based index. Rejecting `+1`, `01`, whitespace and signs
 /// keeps one contributor addressable by exactly one URL, so an edge cache
 /// cannot hold the same avatar under a dozen spellings.
-fn parse_rank(s: &str) -> Option<usize> {
+pub(crate) fn parse_rank(s: &str) -> Option<usize> {
     if s.is_empty() || (s.len() > 1 && s.starts_with('0')) {
         return None;
     }
@@ -1231,7 +1229,7 @@ fn parse_rank(s: &str) -> Option<usize> {
 /// login comes out of `repo_author_stats`, where it was written by the author
 /// enrichment pass from a GitHub API response — a value gitdebt did not author
 /// and must not forward on trust.
-fn is_github_login(s: &str) -> bool {
+pub(crate) fn is_github_login(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 39
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -1257,7 +1255,7 @@ fn contributor_destination(owner: &str, repo: &str, login: Option<&str>) -> Stri
 /// About an hour. This redirect *is* the auto-update mechanism — it is what
 /// lets pasted markup keep pointing at whoever holds the rank today — so it
 /// cannot be cached on the four-hour asset policy.
-const CONTRIBUTOR_REDIRECT_CACHE: &str = "public, max-age=3600, s-maxage=3600";
+pub(crate) const CONTRIBUTOR_REDIRECT_CACHE: &str = "public, max-age=3600, s-maxage=3600";
 
 /// `GET /api/repos/{owner}/{repo}/contributors/{rank}` → the profile of
 /// whoever holds that rank right now.
@@ -1390,12 +1388,13 @@ async fn contributor_avatar(
         let mut member = member.clone();
         // A remote `href` renders as a blank hole behind GitHub's camo proxy,
         // whose CSP is `default-src 'none'; img-src data:`.
-        member.row.avatar_url = match (member.row.avatar_url, asset) {
-            (Some(raw), PersonAsset::Tile) => {
-                self_contained_avatar(&state, large_avatar(&raw)).await
-            }
-            (Some(raw), PersonAsset::Avatar) => self_contained_avatar(&state, raw).await,
-            (None, _) => None,
+        let pixels = match asset {
+            PersonAsset::Tile => LARGE_AVATAR,
+            PersonAsset::Avatar => SMALL_AVATAR * 2,
+        };
+        member.row.avatar_url = match member.row.avatar_url {
+            Some(raw) => self_contained_avatar(&state, raw, pixels).await,
+            None => None,
         };
         Ok(match asset {
             PersonAsset::Avatar => repo_charts::render_contributor_avatar(&member.row, rank, theme),
@@ -1408,7 +1407,7 @@ async fn contributor_avatar(
 }
 
 /// One contributor slot, in the format that was asked for.
-async fn person_response(
+pub(crate) async fn person_response(
     state: &ApiState,
     request_headers: &HeaderMap,
     svg: String,
@@ -1432,7 +1431,7 @@ async fn person_response(
 
 /// The empty slot, in whichever format was asked for. Themeless and
 /// data-free, so every repository and theme shares one cached raster.
-async fn blank_avatar_response(
+pub(crate) async fn blank_avatar_response(
     state: &ApiState,
     request_headers: &HeaderMap,
     format: OutputFormat,
@@ -1756,6 +1755,8 @@ async fn contributor_roster(
                         months: activity
                             .remove(&r.try_get::<String, _>("identity").unwrap_or_default())
                             .unwrap_or_default(),
+                        unit: "commit",
+                        project: None,
                         row: ContributorRow {
                             login: r
                                 .try_get::<Option<String>, _>("github_login")
@@ -1827,18 +1828,16 @@ async fn ensure_contributors_svg(
             .iter()
             .map(|member| member.row.clone())
             .collect();
-        let avatar_urls: Vec<Option<String>> = rows
+        let avatar_urls: Vec<Option<(String, u32)>> = rows
             .iter()
             .enumerate()
             .map(|(index, row)| {
-                let large = index < crate::crew::LEADS;
-                row.avatar_url.as_deref().map(|url| {
-                    if large {
-                        large_avatar(url)
-                    } else {
-                        url.to_string()
-                    }
-                })
+                let pixels = if index < crate::crew::LEADS {
+                    LARGE_AVATAR
+                } else {
+                    SMALL_AVATAR
+                };
+                row.avatar_url.clone().map(|url| (url, pixels))
             })
             .collect();
         let avatars = self_contained_avatars(state, avatar_urls).await;
@@ -1963,10 +1962,13 @@ async fn ensure_bus_factor_svg(
                 commits: r.try_get("commits").unwrap_or(0),
             })
             .collect();
-        let avatar_urls: Vec<Option<String>> = authors
+        let avatar_urls: Vec<Option<(String, u32)>> = authors
             .iter()
             .take(8)
-            .map(|author| author.avatar_url.clone())
+            .map(|author| {
+                let url = author.avatar_url.clone()?;
+                Some((url, SMALL_AVATAR * 2))
+            })
             .collect();
         let avatars = self_contained_avatars(state, avatar_urls).await;
         for (author, avatar) in authors.iter_mut().zip(avatars) {
@@ -2099,15 +2101,24 @@ mod tests {
     #[test]
     fn embedded_avatars_are_fetched_small() {
         assert_eq!(
-            sized_avatar_url("https://avatars.githubusercontent.com/u/1?v=4"),
+            sized_avatar_url(
+                "https://avatars.githubusercontent.com/u/1?v=4",
+                SMALL_AVATAR
+            ),
             "https://avatars.githubusercontent.com/u/1?v=4&s=68"
         );
         assert_eq!(
-            sized_avatar_url("https://avatars.githubusercontent.com/u/1?s=460&v=4"),
+            sized_avatar_url(
+                "https://avatars.githubusercontent.com/u/1?s=460&v=4",
+                SMALL_AVATAR
+            ),
             "https://avatars.githubusercontent.com/u/1?v=4&s=68"
         );
         assert_eq!(
-            sized_avatar_url("https://www.gravatar.com/avatar/abc?d=identicon&size=200"),
+            sized_avatar_url(
+                "https://www.gravatar.com/avatar/abc?d=identicon&size=200",
+                SMALL_AVATAR
+            ),
             "https://www.gravatar.com/avatar/abc?d=identicon&s=68"
         );
     }

@@ -123,7 +123,9 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 /// star tiers.
 ///
 /// v10 adds `repos.description` (the report's subtitle).
-pub const CURRENT_SCHEMA_VERSION: i32 = 10;
+///
+/// v11 adds `bot_replies` and `bot_quiet_repos` (`bot.rs`).
+pub const CURRENT_SCHEMA_VERSION: i32 = 11;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -573,6 +575,21 @@ CREATE TABLE IF NOT EXISTS repo_moments (
     comments    BIGINT NOT NULL CHECK (comments >= 0),
     posted_at   TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (repo, source, external_id)
+);
+
+-- Comments the mention bot answered (`bot.rs`): the ID keeps a comment from
+-- being answered twice, and the time bounds the replies in one repository.
+-- Neither the comment nor its author is stored.
+CREATE TABLE IF NOT EXISTS bot_replies (
+    comment_id BIGINT PRIMARY KEY NOT NULL,
+    repo       TEXT NOT NULL,
+    replied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_bot_replies_repo ON bot_replies(repo, replied_at DESC);
+
+-- Repositories whose maintainers turned the bot off.
+CREATE TABLE IF NOT EXISTS bot_quiet_repos (
+    repo TEXT PRIMARY KEY NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS api_quota (
@@ -1112,8 +1129,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 10, applied_at = NOW()
-WHERE id = 1 AND version < 10;
+SET version = 11, applied_at = NOW()
+WHERE id = 1 AND version < 11;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the
@@ -1752,6 +1769,8 @@ mod tests {
             SCHEMA.contains("DROP INDEX IF EXISTS idx_repo_lines_repo_prefix"),
             "no reader scans repo_lines by owner prefix any more"
         );
+        assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS bot_replies"));
+        assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS bot_quiet_repos"));
         assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_entries"));
         assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_previous"));
         assert!(SCHEMA.contains("CREATE TABLE IF NOT EXISTS leaderboard_snapshot_state"));

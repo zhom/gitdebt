@@ -469,6 +469,8 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/og.png", get(site_og_png))
         .route("/api/og.webp", get(site_og_webp))
         .merge(crate::repo_endpoints::public_router())
+        .merge(crate::people::router())
+        .merge(crate::readme_check::router())
         .layer(axum::middleware::from_fn_with_state(
             images_limiter,
             admission,
@@ -1449,8 +1451,10 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "api",
     "badges",
     "blog",
+    "bot",
     "compare",
     "favicon.ico",
+    "fix",
     "guides",
     "in-tweet",
     "leaderboard",
@@ -1489,6 +1493,8 @@ enum MdRoute {
     Comparison(MdRepo, MdRepo),
     Profile(String),
     Repo(MdRepo),
+    /// The broken images of a repository's README.
+    Fix(MdRepo),
     /// A well-formed path the site has no page at.
     NotFound,
     /// A path segment that is not a legal slug. Answered without ever
@@ -1539,6 +1545,13 @@ fn md_route(path: &str) -> MdRoute {
                 _ => MdRoute::Invalid,
             }
         }
+        // A profile README lives in the repository named after its owner.
+        ["fix", login] => md_repo(login, login)
+            .map(MdRoute::Fix)
+            .unwrap_or(MdRoute::Invalid),
+        ["fix", owner, repo] => md_repo(owner, repo)
+            .map(MdRoute::Fix)
+            .unwrap_or(MdRoute::Invalid),
         [login] => {
             if is_reserved_segment(login) {
                 MdRoute::NotFound
@@ -1573,7 +1586,7 @@ fn md_repo(owner: &str, repo: &str) -> Option<MdRepo> {
     })
 }
 
-/// `GET /api/md` and `GET /api/md/` — the home page. A catch-all parameter
+/// `GET /api/md` and `GET /api/md/`: the home page. A catch-all parameter
 /// never matches an empty remainder, so these cannot ride the same route.
 async fn agent_md_home(
     State(state): State<ApiState>,
@@ -1633,6 +1646,11 @@ async fn render_agent_md(
             comparison_markdown_page(state, api, &first, &second, enqueue).await
         }
         MdRoute::Profile(login) => profile_markdown_page(state, api, &login, enqueue).await,
+        MdRoute::Fix(repo) => Ok(MarkdownPage::live(
+            StatusCode::OK,
+            "/fix",
+            crate::readme_check::markdown(state, &repo.owner, &repo.repo, api).await?,
+        )),
         MdRoute::Repo(repo) => repo_markdown_page(state, &repo.owner, &repo.repo, enqueue).await,
         MdRoute::NotFound => Ok(md_notice(
             state,
@@ -1685,15 +1703,14 @@ fn md_notice(
          {lead}\n\n\
          Every page on {site} has a Markdown representation at \
          `{api}/api/md/<path>`, where `<path>` is that page's site path:\n\n\
-         - `{api}/api/md/` — the home page\n\
-         - `{api}/api/md/{{owner}}/{{repo}}` — one repository's report, \
+         - `{api}/api/md/`: the home page\n\
+         - `{api}/api/md/{{owner}}/{{repo}}`: one repository's report, \
          catalogued or not\n\
-         - `{api}/api/md/{{login}}` — one maintainer's profile\n\
-         - `{api}/api/md/compare/{{category}}` — one curated category\n\
-         - `{api}/api/md/vs/{{owner}}/{{repo}}/{{owner}}/{{repo}}` — one \
+         - `{api}/api/md/{{login}}`: one maintainer's profile\n\
+         - `{api}/api/md/compare/{{category}}`: one curated category\n\
+         - `{api}/api/md/vs/{{owner}}/{{repo}}/{{owner}}/{{repo}}`: one \
          head-to-head comparison\n\
-         - `{api}/api/md/badges` — every embeddable asset, with paste-ready \
-         snippets\n\n\
+         - `{api}/api/md/badges`: every README image, with its snippet\n\n\
          Open {site}/report to look up any public repository.\n"
     );
     MarkdownPage::live(status, canonical_path, body)
@@ -1745,7 +1762,7 @@ async fn build_profile_markdown(
                 api,
                 StatusCode::NOT_FOUND,
                 &canonical,
-                &format!("{login} — not a public GitHub account"),
+                &format!("{login}: not a public GitHub account"),
                 "GitHub does not expose this account to gitdebt's credentials, \
                  so there is nothing to aggregate.",
             ));
@@ -2351,12 +2368,12 @@ struct UserDay {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct UserVisionaryRepo {
-    repo: String,
-    current_stars: i64,
-    stars_at_first_contribution: i64,
-    first_contribution_at: DateTime<Utc>,
-    owned: bool,
+pub(crate) struct UserVisionaryRepo {
+    pub(crate) repo: String,
+    pub(crate) current_stars: i64,
+    pub(crate) stars_at_first_contribution: i64,
+    pub(crate) first_contribution_at: DateTime<Utc>,
+    pub(crate) owned: bool,
 }
 
 /// Everything the profile report renders, derived exclusively from
@@ -2414,7 +2431,10 @@ struct UserStats {
 /// owner-prefix scans over `repo_commit_days`, `repo_lines` and
 /// `repo_author_stats`, the three tables that grow with commit history
 /// rather than with repository count.
-async fn load_profile_scope(pool: &sqlx::PgPool, login: &str) -> Result<Vec<String>, ApiError> {
+pub(crate) async fn load_profile_scope(
+    pool: &sqlx::PgPool,
+    login: &str,
+) -> Result<Vec<String>, ApiError> {
     let rows = sqlx::query(
         "SELECT repo FROM repos \
          WHERE repo LIKE $1 || '/%' \
@@ -2434,7 +2454,7 @@ async fn load_profile_scope(pool: &sqlx::PgPool, login: &str) -> Result<Vec<Stri
     Ok(repos)
 }
 
-async fn load_visionary_repos(
+pub(crate) async fn load_visionary_repos(
     pool: &sqlx::PgPool,
     login: &str,
 ) -> Result<Vec<UserVisionaryRepo>, ApiError> {
@@ -2893,7 +2913,10 @@ async fn load_user_commit_streak(
 /// total. Any completed analysis pass moves at least one of the three, so
 /// a stale chart can never outlive the data it was rendered from.
 /// `None` means nothing has been analyzed yet → pending placeholder.
-async fn user_stat_revision(pool: &sqlx::PgPool, login: &str) -> Result<Option<String>, ApiError> {
+pub(crate) async fn user_stat_revision(
+    pool: &sqlx::PgPool,
+    login: &str,
+) -> Result<Option<String>, ApiError> {
     let row = sqlx::query(
         "SELECT COUNT(*) AS analyzed, \
                 COALESCE(EXTRACT(EPOCH FROM MAX(history.last_analyzed_at)), 0)::BIGINT AS at, \
@@ -2987,6 +3010,10 @@ enum UserStatKind {
     Languages,
     /// Authored work split between owned and outside projects.
     Contributions,
+    /// Owned repositories as blocks, by stars.
+    Repositories,
+    /// The curve of a project that grew after this person joined it.
+    Early,
 }
 
 impl UserStatKind {
@@ -2996,6 +3023,8 @@ impl UserStatKind {
             "commit-trend" => Some(Self::CommitTrend),
             "languages" => Some(Self::Languages),
             "contributions" => Some(Self::Contributions),
+            "repositories" => Some(Self::Repositories),
+            "early" => Some(Self::Early),
             _ => None,
         }
     }
@@ -3006,6 +3035,8 @@ impl UserStatKind {
             Self::CommitTrend => "commit-trend",
             Self::Languages => "languages",
             Self::Contributions => "contributions",
+            Self::Repositories => "repositories",
+            Self::Early => "early",
         }
     }
 }
@@ -3088,6 +3119,17 @@ async fn render_user_stat_svg(
                 .collect();
             crate::solids::languages(&label, &bars, theme)
         }
+        UserStatKind::Repositories => {
+            let repos: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT repo, GREATEST(star_count, 0)::BIGINT FROM repos \
+                 WHERE repo = ANY($1::text[]) AND star_count > 0",
+            )
+            .bind(&scope)
+            .fetch_all(pool)
+            .await?;
+            crate::solids::repositories(&label, &repos, theme)
+        }
+        UserStatKind::Early => crate::people::early_svg(state, login, theme).await?,
         UserStatKind::Contributions => {
             let totals = load_user_contribution_totals(pool, login).await?;
             let visionary_count = load_visionary_repos(pool, login).await?.len() as i64;
@@ -5214,7 +5256,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r25";
+pub(crate) const RENDER_REVISION: &str = "r26";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -6415,6 +6457,8 @@ async fn load_user_card_data(
         forks: forks.max(0) as u64,
         since_year: first_at.map(|t| t.year()),
         langs,
+        avatar: None,
+        spark: Vec::new(),
     })
 }
 
@@ -6669,14 +6713,22 @@ async fn ensure_user_card_svg(
             short_ttl: false,
         });
     }
-    let data = load_user_card_data(state.analyzer.cache.db(), &login).await?;
+    let mut data = load_user_card_data(state.analyzer.cache.db(), &login).await?;
     if !data.has_data() {
-        // Nothing tracked yet. No enqueue here — cards never drive
-        // ingestion; the analyze/ext-ping paths own that.
+        // A card in a README is often the only visitor a new profile has, so
+        // it asks for the repository list as the profile chart does. The call
+        // is bounded and budget-gated in `aggregate`.
+        if let Err(error) = build_user_aggregate(state, &login).await {
+            tracing::debug!(%login, ?error, "profile card could not start a read");
+        }
         return Ok(RenderedCard {
             svg: cards::render_user_empty_card(&login, theme),
             short_ttl: true,
         });
+    }
+    data.avatar = crate::people::photo(state, &login).await;
+    if let Ok(aggregate) = aggregate::build_readonly(&state.analyzer, &login).await {
+        data.spark = cards::spark(&aggregate.series);
     }
     let svg =
         cards::render_user_card(&data, &q.user_options(), theme).map_err(ApiError::bad_request)?;
@@ -7614,8 +7666,10 @@ mod tests {
                 "api",
                 "badges",
                 "blog",
+                "bot",
                 "compare",
                 "favicon.ico",
+                "fix",
                 "guides",
                 "in-tweet",
                 "leaderboard",

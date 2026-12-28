@@ -127,7 +127,7 @@ test("profiles live at the root and share one login source", () => {
   for (const relative of [
     "src/pages/[login].astro",
     "src/pages/sitemaps/pages.xml.ts",
-    "src/components/ProfileCardPreview.tsx",
+    "src/components/ProfilePeople.tsx",
     "src/pages/[owner]/[repo].astro",
   ]) {
     assert.doesNotMatch(

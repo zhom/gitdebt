@@ -13,6 +13,7 @@ tags:
   - open source
   - commit history
 title: How to check if a GitHub repo is still maintained in 5 steps
+updatedDate: "2026-12-29"
 ---
 
 **To check if a GitHub repo is still maintained, look for five signals on github.com: no archived banner, recent human commits on the default branch, releases or tags, replies on issues and pull requests, and commits from more than one contributor. Commits are what maintainers did. Stars are only what the crowd did, so they stay out of the verdict.**
@@ -33,7 +34,7 @@ You can check whether a GitHub repo is still maintained by reading five signals 
 2. Read recent commits on the default branch. Confirm the branch selector shows the default branch, open the commit history, and check dates and authors. You want recent commits written by people, since bot-only commits from dependency updaters can keep dates fresh. Pushes to other branches don't appear here, and a finished project may have few commits.
 3. Open Releases and tags. Check the newest release or tag and whether its notes describe real changes. A repo can tag versions without publishing Releases, and some projects ship no releases at all, so look at both lists before you conclude anything.
 4. Scan Issues and Pull requests. Open five recent items and note whether a maintainer replied, labeled, merged or closed them. A reply counts, even a "no." Discussion may happen outside GitHub, so check the README or CONTRIBUTING file for a forum, chat or mailing list.
-5. Check contributor spread in Insights. Open the Insights tab and read Pulse, Contributors, Commits and Code frequency. Bus factor is the number of contributors who wrote half the commits. It describes where knowledge has pooled, not a judgement about any person, and a small, well-kept project can legitimately have one author.
+5. Check contributor spread in Insights. Open the Insights tab and read Pulse, Contributors, Commits and Code frequency. [Bus factor](https://gitdebt.com/blog/bus-factor) is the number of contributors who wrote half the commits. It describes where knowledge has pooled, not a judgement about any person, and a small, well-kept project can legitimately have one author.
 
 On `facebook/react`, an archived banner would sit at the top of the main page. The default branch's commit list opens from the commit count beside the file list. Releases sits in the right-hand sidebar, and the Contributors graph sits under Insights.
 

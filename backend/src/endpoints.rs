@@ -27,24 +27,60 @@ const fn endpoint(path: &'static str, returns: &'static str) -> Endpoint {
 
 /// The endpoints to offer for a wrong address. `/docs/api` documents each one.
 const ENDPOINTS: &[Endpoint] = &[
-    endpoint("/api/repos/OWNER/REPO/report.md", "repository report as Markdown"),
+    endpoint(
+        "/api/repos/OWNER/REPO/report.md",
+        "repository report as Markdown",
+    ),
     endpoint("/api/repos/OWNER/REPO/stars.json", "star history per day"),
-    endpoint("/api/repos/OWNER/REPO/stars.csv", "star history per day as CSV"),
-    endpoint("/api/repos/OWNER/REPO/health.json", "repository health summary"),
-    endpoint("/api/repos/OWNER/REPO/stats.json", "all health data: contributors, files, languages"),
+    endpoint(
+        "/api/repos/OWNER/REPO/stars.csv",
+        "star history per day as CSV",
+    ),
+    endpoint(
+        "/api/repos/OWNER/REPO/health.json",
+        "repository health summary",
+    ),
+    endpoint(
+        "/api/repos/OWNER/REPO/stats.json",
+        "all health data: contributors, files, languages",
+    ),
     endpoint("/api/repos/OWNER/REPO/rank.json", "GitHub rank by stars"),
-    endpoint("/api/repos/OWNER/REPO/earned-badges.json", "signal badges the repository holds"),
-    endpoint("/api/repos/OWNER/REPO/progress.json", "queue status of a first analysis"),
+    endpoint(
+        "/api/repos/OWNER/REPO/earned-badges.json",
+        "signal badges the repository holds",
+    ),
+    endpoint(
+        "/api/repos/OWNER/REPO/progress.json",
+        "queue status of a first analysis",
+    ),
     endpoint("/api/repos/OWNER/REPO/chart.svg", "star history chart"),
     endpoint("/api/repos/OWNER/REPO/card.svg", "repository card"),
-    endpoint("/api/repos/OWNER/REPO/badge.svg", "badge with stars and forks"),
-    endpoint("/api/repos/OWNER/REPO/stats/contributors.svg", "contributors image"),
+    endpoint(
+        "/api/repos/OWNER/REPO/badge.svg",
+        "badge with stars and forks",
+    ),
+    endpoint(
+        "/api/repos/OWNER/REPO/stats/contributors.svg",
+        "contributors image",
+    ),
     endpoint("/api/users/LOGIN/stats.json", "user or organization totals"),
     endpoint("/api/users/LOGIN/card.svg", "profile card"),
-    endpoint("/api/leaderboard.json", "repositories ranked by stars or stars gained"),
-    endpoint("/api/chart.svg?repos=OWNER/REPO,OWNER/REPO", "comparison chart"),
-    endpoint("/api/readme/OWNER/REPO/check.json", "broken images in a README"),
-    endpoint("/api/readme/OWNER/REPO/fix.patch", "patch that replaces broken README images"),
+    endpoint(
+        "/api/leaderboard.json",
+        "repositories ranked by stars or stars gained",
+    ),
+    endpoint(
+        "/api/chart.svg?repos=OWNER/REPO,OWNER/REPO",
+        "comparison chart",
+    ),
+    endpoint(
+        "/api/readme/OWNER/REPO/check.json",
+        "broken images in a README",
+    ),
+    endpoint(
+        "/api/readme/OWNER/REPO/fix.patch",
+        "patch that replaces broken README images",
+    ),
     endpoint("/api/md/PATH", "any page of gitdebt.com as Markdown"),
     endpoint("/mcp", "MCP server, POST only"),
 ];
@@ -115,8 +151,14 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_endpoint_names_the_right_one() {
         for (wrong, right) in [
-            ("/api/repos/facebook/react/star-history", "/api/repos/OWNER/REPO/stars.json"),
-            ("/api/repos/facebook/react/contributors", "/api/repos/OWNER/REPO/stats/contributors.svg"),
+            (
+                "/api/repos/facebook/react/star-history",
+                "/api/repos/OWNER/REPO/stars.json",
+            ),
+            (
+                "/api/repos/facebook/react/contributors",
+                "/api/repos/OWNER/REPO/stats/contributors.svg",
+            ),
             ("/api/v1/leaderboard", "/api/leaderboard.json"),
             ("/api/mcp", "/mcp"),
         ] {

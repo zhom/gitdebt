@@ -521,10 +521,8 @@ pub fn router(state: ApiState) -> Router {
 
     // An agent calls several tools in a row, and one hosted client can call for
     // many people from one address, so tools have a budget of their own.
-    let mcp_limiter = HttpLimiter::shared(
-        WindowLimit::per_second("mcp", 5, 50),
-        state.redis.clone(),
-    );
+    let mcp_limiter =
+        HttpLimiter::shared(WindowLimit::per_second("mcp", 5, 50), state.redis.clone());
     let mcp = crate::mcp::router()
         .layer(axum::middleware::from_fn_with_state(mcp_limiter, admission))
         .layer(
@@ -1756,7 +1754,11 @@ async fn md_no_page(state: &ApiState, api: &str, path: &str) -> MarkdownPage {
         format!("gitdebt has no page at this address. {site}/llms.txt lists the pages.")
     } else {
         let list = crate::agent_markdown::bullet(closest.iter().map(|page| {
-            let file = if page.path == "/" { "/index" } else { &page.path };
+            let file = if page.path == "/" {
+                "/index"
+            } else {
+                &page.path
+            };
             format!("[{}]({site}{file}.md): {}", page.title, page.description)
         }));
         format!("gitdebt has no page at this address. These pages are the closest:\n\n{list}")

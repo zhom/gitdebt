@@ -74,6 +74,16 @@ function find(node, test) {
   return null;
 }
 
+/** The name of a fact, and what parts it from its text. A question has a mark. */
+function term(children) {
+  const last = children.at(-1);
+  const closed = last?.type === "text" && /[?:.!]\s*$/.test(last.value);
+  return [
+    { type: "strong", children },
+    { type: "text", value: closed ? " " : ": " },
+  ];
+}
+
 /** A `<dl>` is a list of named facts: one item per term, its text after it. */
 function definitionList(state, node) {
   const items = [];
@@ -87,10 +97,7 @@ function definitionList(state, node) {
           children: [
             {
               type: "paragraph",
-              children: [
-                { type: "strong", children: phrasing(state, child) },
-                { type: "text", value: ": " },
-              ],
+              children: term(phrasing(state, child)),
             },
           ],
         });
@@ -146,6 +153,23 @@ function canonicalUrl(head) {
 }
 
 /**
+ * The copy is read away from the site, so no address in it is relative. A link
+ * to another page leads to that page's own copy.
+ */
+function address(node, canonical) {
+  if (/^(?!https?:)[a-z][a-z0-9+.-]*:/i.test(node.url)) return node.url;
+  const url = new URL(node.url, canonical);
+  const isPage =
+    node.type === "link" &&
+    url.origin === new URL(canonical).origin &&
+    url.pathname !== "/" &&
+    !url.search &&
+    !/\.[a-z0-9]+$/i.test(url.pathname);
+  if (isPage) url.pathname += ".md";
+  return url.href;
+}
+
+/**
  * @param {string} html A complete built page.
  * @returns {string} Its Markdown, ending in one newline.
  */
@@ -163,11 +187,8 @@ export function pageMarkdown(html) {
     { handlers: { dl: definitionList, h1: heading, h2: heading, h3: heading } },
   );
 
-  // The copy is read away from the site, so no link in it may be relative.
   visit(tree, ["link", "image", "definition"], (node) => {
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(node.url)) {
-      node.url = new URL(node.url, canonical).href;
-    }
+    node.url = address(node, canonical);
   });
 
   const title = tree.children.findIndex(

@@ -55,14 +55,21 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
   ]),
 );
 
-const LIVE_MARKDOWN_SEGMENTS = new Set(["404", "badges", "profile", "report", "vs"]);
+const LIVE_MARKDOWN_SEGMENTS = new Set([
+  "404",
+  "badges",
+  "leaderboard",
+  "profile",
+  "report",
+  "vs",
+]);
 
 /**
  * Whether the API renders a page's Markdown live. These are the pages about a
  * subject anyone can name (a repository, a login, a pair, a category) and the
- * two lookups that find one, plus `/badges`, whose Markdown is the whole embed
- * catalog, and the 404 page, where the API names the closest real pages. Every
- * other page has a `.md` file that the build writes from its HTML
+ * two lookups that find one, plus the leaderboard, `/badges`, whose Markdown is
+ * the whole embed catalog, and the 404 page, where the API names the closest
+ * real pages. Every other page has a `.md` file that the build writes from its HTML
  * (`page-markdown.mjs`).
  *
  * @param {string} pathname

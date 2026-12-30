@@ -16,7 +16,7 @@ test("a page becomes its title, its address and the text of <main>", () => {
 
 Canonical HTML: https://gitdebt.com/docs
 
-Open [a report](https://gitdebt.com/facebook/react).
+Open [a report](https://gitdebt.com/facebook/react.md).
 `,
   );
 });
@@ -37,8 +37,25 @@ test("a definition list keeps each term beside its text", () => {
   );
   assert.match(
     markdown,
-    /- \*\*Price\*\*: Free\. \[Pricing\]\(https:\/\/gitdebt\.com\/pricing\)\n- \*\*Start\*\*: Open it\.\n$/,
+    /- \*\*Price\*\*: Free\. \[Pricing\]\(https:\/\/gitdebt\.com\/pricing\.md\)\n- \*\*Start\*\*: Open it\.\n$/,
   );
+});
+
+test("a link to a page leads to its copy, and every other address stays", () => {
+  const markdown = pageMarkdown(
+    page(`<h1>T</h1><p><a href="/docs/api#limits">1</a> <a href="/llms.txt">2</a> <a href="/compare?repos=a/b">3</a>
+<a href="https://github.com/zhom/gitdebt">4</a> <a href="mailto:contact@gitdebt.com">5</a></p><dl><dt>Is it free?</dt><dd>Yes.</dd></dl>`),
+  );
+  for (const link of [
+    "[1](https://gitdebt.com/docs/api.md#limits)",
+    "[2](https://gitdebt.com/llms.txt)",
+    "[3](https://gitdebt.com/compare?repos=a/b)",
+    "[4](https://github.com/zhom/gitdebt)",
+    "[5](mailto:contact@gitdebt.com)",
+    "- **Is it free?** Yes.",
+  ]) {
+    assert.ok(markdown.includes(link), `${link} in\n${markdown}`);
+  }
 });
 
 test("tables survive, and code keeps its exact characters", () => {

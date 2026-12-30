@@ -243,7 +243,10 @@ fn star_sections(legs: &[&ComparisonLeg], api: &str) -> Vec<String> {
                 "Pace",
                 "History from",
             ],
-            &legs.iter().map(|leg| comparison_row(leg)).collect::<Vec<_>>()
+            &legs
+                .iter()
+                .map(|leg| comparison_row(leg))
+                .collect::<Vec<_>>()
         )
     )];
 

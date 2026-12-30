@@ -82,7 +82,11 @@ async fn serve(State(state): State<ApiState>, headers: HeaderMap, body: Bytes) -
     match read(&headers, &body) {
         Handled::Done(status, message) => reply(status, &message),
         Handled::Accepted => StatusCode::ACCEPTED.into_response(),
-        Handled::Call { id, tool, arguments } => {
+        Handled::Call {
+            id,
+            tool,
+            arguments,
+        } => {
             let (text, is_error) = match tool.run(&state, arguments).await {
                 Ok(text) => (text, false),
                 Err(text) => (text, true),
@@ -412,9 +416,7 @@ impl Tool {
             "type": "string",
             "description": "OWNER/REPO, or the address of a public GitHub repository. Example: facebook/react",
         });
-        let day = |side: &str| {
-            json!({ "type": "string", "description": format!("{side} day, YYYY-MM-DD, included") })
-        };
+        let day = |side: &str| json!({ "type": "string", "description": format!("{side} day, YYYY-MM-DD, included") });
         let (title, description, properties, required) = match self {
             Self::RepositoryReport => (
                 "Repository report",
@@ -532,7 +534,10 @@ impl Tool {
 
 /// `owner/repo` from a slug or from an address on GitHub or gitdebt.
 fn repository(given: &str) -> Result<(String, String), String> {
-    let path = given.trim().trim_start_matches("https://").trim_start_matches("http://");
+    let path = given
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
     let path = ["github.com/", "www.github.com/", "gitdebt.com/"]
         .iter()
         .find_map(|host| path.strip_prefix(host))
@@ -543,9 +548,7 @@ fn repository(given: &str) -> Result<(String, String), String> {
     let repo = repo.strip_suffix(".git").unwrap_or(&repo).to_string();
     let valid = crate::repo_endpoints::is_valid_slug;
     if !valid(&owner) || !valid(&repo) || api::is_reserved_segment(&owner) {
-        return Err(
-            "Write the repository as OWNER/REPO, for example facebook/react.".to_string(),
-        );
+        return Err("Write the repository as OWNER/REPO, for example facebook/react.".to_string());
     }
     Ok((owner, repo))
 }
@@ -751,7 +754,11 @@ fn readme_images(state: &ApiState, asked: &ReadmeImagesArguments) -> Answer {
             let assets = profile_embed_assets(&login);
             (login, assets)
         }
-        _ => return Err("Give `repository` for a project README, or `login` for a profile README.".into()),
+        _ => {
+            return Err(
+                "Give `repository` for a project README, or `login` for a profile README.".into(),
+            );
+        }
     };
     let api = api::markdown_api_origin(state).map_err(|error| api_failure(&error))?;
     let link = readme_link(&state.frontend_origin, &format!("/{subject}"));
@@ -765,13 +772,22 @@ fn images_text(
     api: &str,
     link: &str,
 ) -> Answer {
-    let ids = || assets.iter().map(|asset| asset.id).collect::<Vec<_>>().join(", ");
+    let ids = || {
+        assets
+            .iter()
+            .map(|asset| asset.id)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let (shown, others): (Vec<_>, Vec<_>) = assets.iter().partition(|asset| match image {
         Some(id) => asset.id == id,
         None => asset.group == EmbedGroup::Headline,
     });
     if shown.is_empty() {
-        return Err(format!("There is no image with this id. The ids are {}.", ids()));
+        return Err(format!(
+            "There is no image with this id. The ids are {}.",
+            ids()
+        ));
     }
     let mut sections = vec![format!("# README images of {subject}")];
     sections.extend(shown.iter().map(|asset| asset_section(api, asset, link)));
@@ -832,8 +848,7 @@ mod tests {
             ("2024-11-05", "2025-11-25"),
             ("2099-01-01", "2025-11-25"),
         ] {
-            let (status, answer) =
-                ask(&request("initialize", json!({ "protocolVersion": asked })));
+            let (status, answer) = ask(&request("initialize", json!({ "protocolVersion": asked })));
             assert_eq!(status, StatusCode::OK);
             assert_eq!(answer["id"], 7);
             assert_eq!(answer["result"]["protocolVersion"], agreed);
@@ -879,11 +894,17 @@ mod tests {
 
     #[test]
     fn an_unknown_version_gets_the_ones_that_work() {
-        let message = request("tools/list", json!({ "_meta": { VERSION_META: "1900-01-01" } }));
+        let message = request(
+            "tools/list",
+            json!({ "_meta": { VERSION_META: "1900-01-01" } }),
+        );
         let (status, answer) = ask(&message);
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(answer["error"]["code"], UNSUPPORTED_VERSION);
-        assert_eq!(answer["error"]["data"]["supported"], json!(supported_versions()));
+        assert_eq!(
+            answer["error"]["data"]["supported"],
+            json!(supported_versions())
+        );
     }
 
     #[test]
@@ -895,8 +916,13 @@ mod tests {
         for tool in tools {
             assert_eq!(tool["annotations"]["readOnlyHint"], true);
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-            let properties = tool["inputSchema"]["properties"].as_object().expect("properties");
-            for required in tool["inputSchema"]["required"].as_array().expect("required") {
+            let properties = tool["inputSchema"]["properties"]
+                .as_object()
+                .expect("properties");
+            for required in tool["inputSchema"]["required"]
+                .as_array()
+                .expect("required")
+            {
                 assert!(properties.contains_key(required.as_str().expect("name")));
             }
         }
@@ -972,7 +998,11 @@ mod tests {
         let row = |period: &str, total, gained| (period.to_string(), total, gained);
         assert_eq!(
             rows(Interval::Month),
-            [row("2026-11", 12, 12), row("2026-12", 15, 3), row("2027-01", 16, 1)]
+            [
+                row("2026-11", 12, 12),
+                row("2026-12", 15, 3),
+                row("2027-01", 16, 1)
+            ]
         );
         // 2026-11-29 is a Sunday, so the next two days are in the next week.
         assert_eq!(
@@ -983,7 +1013,10 @@ mod tests {
                 row("2026-12-28", 16, 1)
             ]
         );
-        assert_eq!(rows(Interval::Year), [row("2026", 15, 15), row("2027", 16, 1)]);
+        assert_eq!(
+            rows(Interval::Year),
+            [row("2026", 15, 15), row("2027", 16, 1)]
+        );
         assert_eq!(rows(Interval::Day).len(), 4);
     }
 

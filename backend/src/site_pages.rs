@@ -138,7 +138,11 @@ pub fn closest<'a, T>(
             let has = words(&describe(candidate));
             let score: f64 = wanted
                 .iter()
-                .map(|word| has.iter().map(|other| likeness(word, other)).fold(0.0, f64::max))
+                .map(|word| {
+                    has.iter()
+                        .map(|other| likeness(word, other))
+                        .fold(0.0, f64::max)
+                })
                 .sum();
             // Of two equal answers, the shorter text says it more exactly.
             let score = score - has.len() as f64 / 1_000.0;
@@ -193,7 +197,10 @@ mod tests {
         assert_eq!(found("docs/api-reference")[0], "/docs/api");
         assert_eq!(found("documentation/mcp")[0], "/docs/mcp");
         assert_eq!(found("blog/the-bus-factor.md")[0], "/blog/bus-factor");
-        assert_eq!(found("guides/star-history-export")[0], "/guides/export-star-history");
+        assert_eq!(
+            found("guides/star-history-export")[0],
+            "/guides/export-star-history"
+        );
         assert_eq!(found("price")[0], "/pricing");
     }
 

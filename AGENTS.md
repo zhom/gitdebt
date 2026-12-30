@@ -204,8 +204,13 @@ frontend grid.
 
 ## Frontend contract
 
-- Astro output stays fully static; do not add Pages Functions, a server adapter,
-  Worker middleware, or `prerender = false`.
+- Astro output stays fully static; do not add a server adapter or
+  `prerender = false`. The Worker in `frontend/worker/` serves the built files
+  and reports the page reads of crawlers and AI agents to Micaforge. It never
+  renders, rewrites or routes: that stays in the build, `_redirects` and
+  `_headers`.
+- `.github/workflows/deploy-site.yml` deploys the site on each push and every two
+  hours, then sends new and edited pages to IndexNow.
 - `build-catalog.ts` is the single build-time catalog source.
 - Production catalog failures must fail the build instead of publishing an
   accidentally empty catalog.

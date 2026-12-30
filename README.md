@@ -308,7 +308,7 @@ For production:
 
 - The [Dockerfile](Dockerfile) builds two images: `docker build --target api .` and `docker build --target worker .`. You can run more than one replica of each.
 - A release build of the API also needs `PUBLIC_API_BASE`. The worker needs a volume for its git clones (`REPOS_DIR`). [backend/.env.example](backend/.env.example) lists each setting.
-- The site is static. Build it with `PUBLIC_API_BASE=https://your-api pnpm --filter gitdebt-frontend build`. Serve `frontend/dist` from Cloudflare Pages, or from a host that reads `_headers` and `_redirects` and serves `404.html` for unknown paths.
+- The site is static. Build it with `PUBLIC_API_BASE=https://your-api pnpm --filter gitdebt-frontend build`. Deploy it to Cloudflare Workers with `frontend/wrangler.jsonc` (change `name` and `routes`), or serve `frontend/dist` from a host that reads `_headers` and `_redirects` and serves `404.html` for unknown paths.
 
 | Folder | Contents |
 | --- | --- |
@@ -324,6 +324,24 @@ For production:
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
 - Report a vulnerability in private, as [SECURITY.md](SECURITY.md) tells you.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Star History
+
+<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=dark&animate=1" />
+    <img alt="Cumulative GitHub stars for zhom/gitdebt over time" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+## Contributors
+
+<a href="https://gitdebt.com/zhom/gitdebt?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/contributors.svg?theme=dark&animate=1" />
+    <img alt="Everyone who has landed commits in zhom/gitdebt, ranked by commit count" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/stats/contributors.svg?theme=light&animate=1" />
+  </picture>
+</a>
 
 ## License
 

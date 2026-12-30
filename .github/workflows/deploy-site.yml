@@ -22,13 +22,13 @@ jobs:
     if: github.repository == 'zhom/gitdebt'
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    # Per job, so a new run's deploy never waits for an older pre-render.
-    # Only a push cancels a build in progress: new code should not wait. A
-    # scheduled refresh waits for the running build instead of throwing away
-    # its half-hour of work.
+    # Per job, so a new run's deploy never waits for an older pre-render. A
+    # build in progress always finishes: with frequent pushes, a rule that
+    # cancels it would never deploy anything. The newest waiting run replaces an
+    # older waiting run.
     concurrency:
-      group: cloudflare-pages-production
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      group: site-production
+      cancel-in-progress: false
     environment:
       name: production
       url: https://gitdebt.com
@@ -52,23 +52,30 @@ jobs:
       - name: Build static site
         run: pnpm --filter gitdebt-frontend build
 
-      - name: Enforce Cloudflare Pages free-plan file limit
+      - name: Enforce the Workers static asset file limit
         shell: bash
         run: |
           file_count=$(find frontend/dist -type f | wc -l)
           echo "Static output contains ${file_count} files"
-          test "${file_count}" -le 20000
+          test "${file_count}" -le 100000
 
-      - name: Deploy to Cloudflare Pages
+      - name: Save the live sitemaps
+        working-directory: frontend
+        run: node scripts/indexnow.mjs save "$RUNNER_TEMP/live-sitemap.json"
+
+      - name: Deploy to Cloudflare Workers
         working-directory: frontend
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: >-
-          pnpm exec wrangler pages deploy dist
-          --project-name=gitdebt
-          --branch=main
-          --commit-hash="${GITHUB_SHA}"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+        run: pnpm exec wrangler deploy --message "${GITHUB_SHA}"
+
+      # The deploy is done. A search engine that does not answer must not mark it
+      # as failed.
+      - name: Send new and changed pages to IndexNow
+        working-directory: frontend
+        continue-on-error: true
+        run: node scripts/indexnow.mjs submit "$RUNNER_TEMP/live-sitemap.json" dist
 
       - name: List repository pages for the pre-render job
         working-directory: frontend/dist

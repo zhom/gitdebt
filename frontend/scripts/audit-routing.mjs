@@ -448,7 +448,7 @@ function exactRedirectCycles(rules) {
 
 /**
  * `apiBase` is an explicit parameter, never read from the ambient environment.
- * `deploy-pages.yml` exports `PUBLIC_API_BASE` at job level, so defaulting to
+ * `deploy-site.yml` exports `PUBLIC_API_BASE` at job level, so defaulting to
  * it made this audit's own unit tests pass or fail depending on which workflow
  * invoked them — the routing fixtures carry no deployment identity. The CLI
  * passes it; the tests pass their own. What the Markdown rules must LOOK like
@@ -502,7 +502,7 @@ export function auditPagesRouting({ distDir, apiBase }) {
 
   const redirectsPath = path.join(absoluteDist, "_redirects");
   if (!fs.existsSync(redirectsPath)) {
-    errors.push("Missing Cloudflare Pages _redirects");
+    errors.push("Missing _redirects");
   } else {
     const rules = redirectRules(fs.readFileSync(redirectsPath, "utf8"));
     for (const rule of rules) {
@@ -696,7 +696,7 @@ export function auditPagesRouting({ distDir, apiBase }) {
 
   const headersPath = path.join(absoluteDist, "_headers");
   if (!fs.existsSync(headersPath)) {
-    errors.push("Missing Cloudflare Pages _headers");
+    errors.push("Missing _headers");
   } else {
     const rules = headerRules(fs.readFileSync(headersPath, "utf8"));
     const sourceCounts = new Map();

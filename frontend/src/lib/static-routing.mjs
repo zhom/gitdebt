@@ -188,7 +188,7 @@ function repoSlug(owner, segment) {
 
 /**
  * Return the canonical repository URL for a valid two-segment slug.
- * Existing static files are served by Cloudflare Pages before its 404 page
+ * Existing static files are served by the host before its 404 page
  * runs this helper, so this is intentionally a client-side fallback.
  *
  * @param {string} pathname

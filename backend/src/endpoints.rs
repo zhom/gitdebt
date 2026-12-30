@@ -93,11 +93,11 @@ pub(crate) fn router() -> Router<ApiState> {
 }
 
 async fn docs(State(state): State<ApiState>) -> Redirect {
-    Redirect::temporary(&format!("{}/docs/api", state.frontend_origin))
+    Redirect::temporary(format!("{}/docs/api", state.frontend_origin))
 }
 
 async fn favicon(State(state): State<ApiState>) -> Redirect {
-    Redirect::permanent(&format!("{}/favicon-32.png", state.frontend_origin))
+    Redirect::permanent(format!("{}/favicon-32.png", state.frontend_origin))
 }
 
 async fn robots() -> &'static str {

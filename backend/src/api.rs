@@ -1681,7 +1681,7 @@ async fn agent_md_response(
         if page == "/" || known.iter().any(|known| known.path == page) {
             let file = if page == "/" { "/index" } else { &page };
             let mut response =
-                Redirect::temporary(&format!("{}{file}.md", state.frontend_origin)).into_response();
+                Redirect::temporary(format!("{}{file}.md", state.frontend_origin)).into_response();
             response.headers_mut().insert(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("public, s-maxage=600"),

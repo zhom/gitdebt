@@ -62,6 +62,15 @@ export const GET: APIRoute = async ({ site }) => {
     guides
       .map((guide) => page(guide.data.title, `/guides/${guide.id}`, guide.data.description))
       .join("\n"),
+    "## Choose and compare",
+    [
+      page("Tools", "/tools", "what each page of gitdebt does"),
+      page("Use cases", "/use-cases", "check a dependency, measure a launch, give an agent GitHub data"),
+      page("Alternatives", "/alternatives", "tools that chart GitHub stars, contributors or activity, side by side"),
+      page("README templates", "/templates", "README.md templates for a library, an application or a profile"),
+      page("Glossary", "/glossary", "the terms of a report"),
+      page("Star statistics", "/research/github-star-statistics", "how long repositories take to reach 1,000 and 10,000 stars"),
+    ].join("\n"),
     "## Optional",
     [
       page("How gitdebt works", "/about", "where each figure comes from"),

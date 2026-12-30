@@ -11,13 +11,17 @@ import {
   LEAD,
   MEASURE,
   PROSE_LINK,
+  SECTION_ACTION,
+  SECTION_HEADER,
   TITLE,
 } from "@/components/style-tokens";
 import { postDay, publishedPosts } from "@/lib/blog";
+import { BLOG_TOPICS, blogTopicId } from "@/lib/blog-topics";
 import { staticApiBase } from "@/lib/static-api-base";
 
 /**
- * The blog index: a register of every published article, newest first.
+ * The blog index: a register of every published article by topic, newest first
+ * in each topic.
  *
  * Articles arrive as Markdown files committed to `src/content/blog/`, so the
  * index has to read well with none of them. An empty register is `noindex`;
@@ -33,7 +37,13 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(
 
 const posts = await publishedPosts();
 
-const title = "Blog · gitdebt";
+const topics = BLOG_TOPICS.map((topic) => ({
+  ...topic,
+  posts: posts.filter((post) => blogTopicId(post.id) === topic.id),
+})).filter((topic) => topic.posts.length > 0);
+
+const heading = "GitHub star history and repository health blog";
+const title = `${heading} · gitdebt`;
 const description =
   "Articles on GitHub star history, repository health, and what a project's git history can and cannot tell you.";
 const ogImage = `${apiBase}/api/og.png`;
@@ -89,7 +99,7 @@ const jsonLd: Record<string, unknown>[] = [
       <div
         class="mt-6 grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
       >
-        <h1 class={TITLE}>Blog</h1>
+        <h1 class={TITLE}>{heading}</h1>
         <div class="lg:text-right">
           <p class={FIELD}>Articles</p>
           <p class="mt-2 font-mono text-[0.8125rem] tabular-nums text-ink">
@@ -121,46 +131,76 @@ const jsonLd: Record<string, unknown>[] = [
           </div>
         ) : (
           <>
-            <h2 class="sr-only">All articles</h2>
-            <ol
-              role="list"
-              class="grid gap-px border border-rule-strong bg-rule"
-            >
-              {posts.map((post) => (
-                <li class="bg-paper">
-                  <a
-                    href={`/blog/${post.id}`}
-                    class="grid gap-x-10 gap-y-2 p-5 text-ink-2 outline-none transition-colors duration-[--duration-ui] hover:bg-table hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:p-6"
-                  >
-                    <time
-                      datetime={post.data.publishDate}
-                      class="pt-1 font-mono text-[0.8125rem] tabular-nums text-ink-3"
+            <nav aria-label="Topics">
+              <ul role="list" class="flex flex-wrap gap-x-6 gap-y-1">
+                {topics.map((topic) => (
+                  <li>
+                    <a
+                      href={`#${topic.id}`}
+                      class:list={[SECTION_ACTION, "min-h-10 items-center"]}
                     >
-                      {postDay(post.data.publishDate)}
-                    </time>
-                    <div class="min-w-0">
-                      <h3 class:list={[HEADING, "text-ink"]}>
-                        {post.data.title}
-                      </h3>
-                      <p class:list={["mt-2.5", BODY, MEASURE]}>
-                        {post.data.description}
-                      </p>
-                      {post.data.tags.length > 0 && (
-                        <ul
-                          role="list"
-                          aria-label="Tags"
-                          class="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[0.75rem] text-ink-3"
-                        >
-                          {post.data.tags.map((tag) => (
-                            <li>{tag}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                      {topic.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            {topics.map((topic) => (
+              <section
+                id={topic.id}
+                aria-labelledby={`${topic.id}-heading`}
+                class="mt-12 scroll-mt-24"
+              >
+                <div class={SECTION_HEADER}>
+                  <h2 id={`${topic.id}-heading`} class={HEADING}>
+                    {topic.name}
+                  </h2>
+                  <a href={topic.tool.href} class={SECTION_ACTION}>
+                    {topic.tool.label}
                   </a>
-                </li>
-              ))}
-            </ol>
+                </div>
+                <p class:list={["mt-3", BODY, MEASURE]}>{topic.intro}</p>
+                <ol
+                  role="list"
+                  class="mt-6 grid gap-px border border-rule-strong bg-rule"
+                >
+                  {topic.posts.map((post) => (
+                    <li class="bg-paper">
+                      <a
+                        href={`/blog/${post.id}`}
+                        class="grid gap-x-10 gap-y-2 p-5 text-ink-2 outline-none transition-colors duration-[--duration-ui] hover:bg-table hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:p-6"
+                      >
+                        <time
+                          datetime={post.data.publishDate}
+                          class="pt-1 font-mono text-[0.8125rem] tabular-nums text-ink-3"
+                        >
+                          {postDay(post.data.publishDate)}
+                        </time>
+                        <div class="min-w-0">
+                          <h3 class:list={[HEADING, "text-ink"]}>
+                            {post.data.title}
+                          </h3>
+                          <p class:list={["mt-2.5", BODY, MEASURE]}>
+                            {post.data.description}
+                          </p>
+                          {post.data.tags.length > 0 && (
+                            <ul
+                              role="list"
+                              aria-label="Tags"
+                              class="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[0.75rem] text-ink-3"
+                            >
+                              {post.data.tags.map((tag) => (
+                                <li>{tag}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
           </>
         )
       }

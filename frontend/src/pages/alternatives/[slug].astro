@@ -1,0 +1,66 @@
+---
+import { render } from "astro:content";
+import ReferencePage from "@/components/ReferencePage.astro";
+import { competitor, GITDEBT_FACTS, TOOL_ROWS } from "@/data/competitors";
+import { allAlternatives, type Alternative } from "@/lib/reference";
+
+export async function getStaticPaths() {
+  return (await allAlternatives()).map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+interface Props {
+  entry: Alternative;
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const { data } = entry;
+const tool = competitor(entry.id);
+---
+
+<ReferencePage
+  heading={data.title}
+  metaTitle={data.metaTitle}
+  description={data.description}
+  path={`/alternatives/${entry.id}`}
+  parent={{ label: "Alternatives", href: "/alternatives" }}
+  updated={data.updatedDate}
+  faq={data.faq}
+  related={data.related}
+>
+  <Content />
+  <h2>{tool.name} and gitdebt side by side</h2>
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>{tool.name}</th>
+        <th>{GITDEBT_FACTS.name}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        TOOL_ROWS.map((row) => (
+          <tr>
+            <th scope="row">{row.label}</th>
+            <td>{row.value(tool)}</td>
+            <td>{row.value(GITDEBT_FACTS)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    Sources: {
+      tool.sources.map((source, index) => (
+        <>
+          {index > 0 && ", "}
+          <a href={source.url}>{source.label}</a>
+        </>
+      ))
+    }. Not affiliated with {tool.name}.
+  </p>
+</ReferencePage>

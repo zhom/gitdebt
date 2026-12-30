@@ -8,12 +8,14 @@ import { CLOSEST_SLOT } from "../worker/readers.ts";
 
 const REQUIRED_FILE_ROUTES = [
   "about.html",
+  "alternatives.html",
   "badges.html",
   "blog.html",
   "bot.html",
   "compare.html",
   "docs.html",
   "fix.html",
+  "glossary.html",
   "guides.html",
   "in-tweet.html",
   "leaderboard.html",
@@ -21,17 +23,22 @@ const REQUIRED_FILE_ROUTES = [
   "privacy.html",
   "profile.html",
   "report.html",
+  "templates.html",
   "terms.html",
+  "tools.html",
+  "use-cases.html",
 ];
 
 const CANONICAL_SLASH_ROUTES = [
   ["/about/", "/about"],
+  ["/alternatives/", "/alternatives"],
   ["/badges/", "/badges"],
   ["/blog/", "/blog"],
   ["/bot/", "/bot"],
   ["/compare/", "/compare"],
   ["/docs/", "/docs"],
   ["/fix/", "/fix"],
+  ["/glossary/", "/glossary"],
   ["/guides/", "/guides"],
   ["/in-tweet/", "/in-tweet"],
   ["/leaderboard/", "/leaderboard"],
@@ -39,7 +46,10 @@ const CANONICAL_SLASH_ROUTES = [
   ["/privacy/", "/privacy"],
   ["/profile/", "/profile"],
   ["/report/", "/report"],
+  ["/templates/", "/templates"],
   ["/terms/", "/terms"],
+  ["/tools/", "/tools"],
+  ["/use-cases/", "/use-cases"],
 ];
 
 // Maintainer profiles moved from `/u/{login}` to the root path. The legacy

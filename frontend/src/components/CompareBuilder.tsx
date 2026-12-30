@@ -10,7 +10,7 @@ import {
 } from "@/components/RepoComparisonMatrix";
 import { BODY, CAPTION, FIELD, MEASURE, PANEL } from "@/components/style-tokens";
 import { warmRepos } from "@/components/WarmRepos";
-import { CATEGORIES } from "@/data/categories";
+import { comparisonHref } from "@/data/categories";
 import { parseRepoSlug } from "@/lib/repo-slug";
 import { cn } from "@/lib/utils";
 
@@ -34,14 +34,6 @@ type Props = {
 
 const MIN_ROWS = 2;
 const MAX_REPOS = 8;
-const STATIC_PAIRS = new Set(
-  CATEGORIES.flatMap((category) =>
-    category.repos.flatMap((first, i) =>
-      category.repos.slice(i + 1).map((second) => [first, second].sort().join("/")),
-    ),
-  ),
-);
-
 type CompareRow = { id: string; value: string };
 
 function seedRows(initial: string[], prefix: string): CompareRow[] {
@@ -147,11 +139,8 @@ export function CompareBuilder({ apiBase, initialRepos = [] }: Props) {
   const compareHref = active
     ? `/compare?repos=${encodeURIComponent(active.join(","))}`
     : "/compare";
-  const pairKey = active && active.length === 2 ? [...active].sort().join("/") : null;
-  const vsHref =
-    active && pairKey && STATIC_PAIRS.has(pairKey)
-      ? `/vs/${[...active].sort().join("/")}`
-      : null;
+  const pairHref = active?.length === 2 ? comparisonHref(active[0], active[1]) : null;
+  const vsHref = pairHref?.startsWith("/vs/") ? pairHref : null;
   const embedHref = vsHref ?? compareHref;
   const errorId = `${idPrefix}-error`;
 

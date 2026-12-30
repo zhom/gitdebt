@@ -411,3 +411,24 @@ export function relatedRepos(repoSlug: string, count = 6): string[] {
   }
   return out;
 }
+
+const STATIC_PAIRS = new Set(
+  CATEGORIES.flatMap((category) =>
+    category.repos.flatMap((first, i) =>
+      category.repos.slice(i + 1).map((second) => [first, second].sort().join("/")),
+    ),
+  ),
+);
+
+/**
+ * Where a comparison of two repositories lives. Only pairs inside one curated
+ * category have a page, at the sorted path. Every other pair opens in the
+ * comparison builder, because its `/vs/` address answers 404.
+ */
+export function comparisonHref(first: string, second: string): string {
+  const pair = [first.toLowerCase(), second.toLowerCase()].sort();
+  const key = pair.join("/");
+  return STATIC_PAIRS.has(key)
+    ? `/vs/${key}`
+    : `/compare?repos=${encodeURIComponent(pair.join(","))}`;
+}

@@ -1,0 +1,177 @@
+---
+import Sheet from "@/layouts/Sheet.astro";
+import ArticleBody from "@/components/ArticleBody.astro";
+import {
+  BODY,
+  BREADCRUMB,
+  CRUMB,
+  HEADING,
+  LEAD,
+  MEASURE,
+  TITLE,
+} from "@/components/style-tokens";
+import { organizationId } from "@/lib/organization";
+import { breadcrumbJsonLd, faqJsonLd, type Crumb, type Question } from "@/lib/schema";
+import { staticApiBase } from "@/lib/static-api-base";
+
+/**
+ * A page that answers one search: a comparison, a use case, a list of terms.
+ *
+ * The title block, the questions and the links to read next are the same on
+ * each of them. The body is prose, so it wears the article styles.
+ */
+
+interface Props {
+  heading: string;
+  metaTitle: string;
+  description: string;
+  path: string;
+  /** The section above this page. The site root and the page itself are added. */
+  parent?: Crumb;
+  lead?: string;
+  /** The day the text last changed, for structured data. */
+  updated: string;
+  schemaType?: "Article" | "CollectionPage" | "WebPage";
+  faq?: readonly Question[];
+  related?: readonly { label: string; href: string }[];
+  jsonLd?: Record<string, unknown>[];
+}
+
+const {
+  heading,
+  metaTitle,
+  description,
+  path,
+  parent,
+  lead,
+  updated,
+  schemaType = "Article",
+  faq = [],
+  related = [],
+  jsonLd = [],
+} = Astro.props;
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const canonical = `${site}${path}`;
+const ogImage = `${staticApiBase()}/api/og.png`;
+const crumbs: Crumb[] = [
+  { label: "gitdebt", href: "/" },
+  ...(parent ? [parent] : []),
+  { label: heading, href: path },
+];
+
+const pageJsonLd: Record<string, unknown>[] = [
+  {
+    "@context": "https://schema.org",
+    "@type": schemaType,
+    "@id": `${canonical}#page`,
+    name: heading,
+    ...(schemaType === "Article" && {
+      headline: heading,
+      image: ogImage,
+      datePublished: updated,
+      author: { "@id": organizationId(site) },
+      mainEntityOfPage: canonical,
+    }),
+    description,
+    url: canonical,
+    dateModified: updated,
+    inLanguage: "en",
+    publisher: { "@id": organizationId(site) },
+  },
+  breadcrumbJsonLd(site, crumbs),
+  ...(faq.length > 0 ? [faqJsonLd(canonical, faq)] : []),
+  ...jsonLd,
+];
+---
+
+<Sheet
+  title={`${metaTitle} · gitdebt`}
+  description={description}
+  canonicalPath={path}
+  ogImage={ogImage}
+  ogType={schemaType === "Article" ? "article" : "website"}
+  jsonLd={pageJsonLd}
+>
+  <header class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-8 pb-14">
+      <nav aria-label="Breadcrumb" class={BREADCRUMB}>
+        {
+          crumbs.map((crumb, index) => (
+            <>
+              {index > 0 && (
+                <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+              )}
+              {index === crumbs.length - 1 ? (
+                <span class="text-ink" aria-current="page">
+                  {path.split("/").at(-1)}
+                </span>
+              ) : crumb.href ? (
+                <a href={crumb.href} class={CRUMB}>{crumb.label.toLowerCase()}</a>
+              ) : (
+                <span>{crumb.label.toLowerCase()}</span>
+              )}
+            </>
+          ))
+        }
+      </nav>
+      <h1 class:list={["mt-6 max-w-[24ch] break-words", TITLE]}>{heading}</h1>
+      {lead && <p class:list={["mt-6", LEAD, MEASURE]}>{lead}</p>}
+    </div>
+  </header>
+
+  <div class="border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 py-14">
+      <ArticleBody title={heading} class={MEASURE}>
+        <slot />
+      </ArticleBody>
+    </div>
+  </div>
+
+  <slot name="wide" />
+
+  {
+    faq.length > 0 && (
+      <section aria-labelledby="faq-heading" class="border-b border-rule bg-table">
+        <div class="mx-auto w-full max-w-6xl px-6 py-16">
+          <h2 id="faq-heading" class={HEADING}>Questions</h2>
+          <dl class="mt-8 grid gap-x-12 gap-y-9 sm:grid-cols-2">
+            {faq.map((item) => (
+              <div>
+                <dt class="text-[0.9375rem] leading-[1.4] text-ink [text-wrap:pretty]">
+                  {item.question}
+                </dt>
+                <dd class:list={["mt-2", BODY]}>{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+    )
+  }
+
+  {
+    related.length > 0 && (
+      <nav aria-labelledby="related-heading" class="bg-paper">
+        <div class="mx-auto w-full max-w-6xl px-6 py-16">
+          <h2 id="related-heading" class={HEADING}>Related pages</h2>
+          <ul
+            role="list"
+            class="mt-8 grid gap-px border border-rule-strong bg-rule sm:grid-cols-3"
+          >
+            {related.map((link) => (
+              <li class="bg-paper">
+                <a
+                  href={link.href}
+                  class="block h-full p-5 text-[0.9375rem] leading-[1.4] text-ink outline-none transition-colors duration-[--duration-ui] hover:bg-table focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
+    )
+  }
+</Sheet>

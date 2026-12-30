@@ -73,18 +73,23 @@ const PLAYER_PAGE = `<!doctype html><html lang="en"><head>
 function validOutput(directory, redirects = null) {
   for (const route of [
     "about",
+    "alternatives",
     "badges",
     "blog",
     "bot",
     "compare",
     "docs",
     "fix",
+    "glossary",
     "guides",
     "leaderboard",
     "pricing",
     "privacy",
     "profile",
+    "templates",
     "terms",
+    "tools",
+    "use-cases",
   ]) {
     write(directory, `${route}.html`, "<html></html>");
   }
@@ -125,6 +130,11 @@ function validOutput(directory, redirects = null) {
     "_redirects",
     redirects ??
       `/about/ /about 301
+/alternatives/ /alternatives 301
+/glossary/ /glossary 301
+/templates/ /templates 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 /badges/ /badges 301
 /blog/ /blog 301
 /bot/ /bot 301
@@ -259,6 +269,12 @@ test("single missing segments resolve to a root profile report", () => {
 test("reserved first segments are never published or resolved as profiles", () => {
   for (const segment of [
     "about",
+    "alternatives",
+    "glossary",
+    "templates",
+    "tools",
+    "use-cases",
+    "research",
     "badges",
     "blog",
     "bot",
@@ -335,6 +351,11 @@ test("requires the legacy /u profile prefix to reach the root in one hop", () =>
   validOutput(
     directory,
     `/about/ /about 301
+/alternatives/ /alternatives 301
+/glossary/ /glossary 301
+/templates/ /templates 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 /badges/ /badges 301
 /compare/ /compare 301
 /leaderboard/ /leaderboard 301
@@ -359,6 +380,11 @@ test("rejects a generic two-segment slash rule declared before /u/:login/", () =
   validOutput(
     directory,
     `/about/ /about 301
+/alternatives/ /alternatives 301
+/glossary/ /glossary 301
+/templates/ /templates 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 /badges/ /badges 301
 /compare/ /compare 301
 /leaderboard/ /leaderboard 301
@@ -385,6 +411,11 @@ test("rejects redirect loops, directory output, and asset-shadowing fallbacks", 
   validOutput(
     directory,
     `/about/ /about 301
+/alternatives/ /alternatives 301
+/glossary/ /glossary 301
+/templates/ /templates 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 /about /about/ 301
 /:owner/:repo /report?repo=:owner/:repo 302
 `,
@@ -414,6 +445,11 @@ test("proves badges slash canonicalization is one-way and exactly one hop", () =
   validOutput(
     directory,
     `/about/ /about 301
+/alternatives/ /alternatives 301
+/glossary/ /glossary 301
+/templates/ /templates 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 /badges/ /badges 301
 /badges /badges/ 301
 /compare/ /compare 301

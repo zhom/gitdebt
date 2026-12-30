@@ -29,7 +29,8 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(
 
 const guides = await allGuides();
 
-const title = "Guides · gitdebt";
+const heading = "README and star history guides";
+const title = `GitHub ${heading} · gitdebt`;
 const description =
   "Step-by-step guides for README star history charts, badges, contributor grids, profile stats and star history exports for public GitHub repositories.";
 const ogImage = `${apiBase}/api/og.png`;
@@ -91,7 +92,7 @@ const jsonLd: Record<string, unknown>[] = [
       <div
         class="mt-6 grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
       >
-        <h1 class={TITLE}>Guides</h1>
+        <h1 class={TITLE}>{heading}</h1>
         <div class="lg:text-right">
           <p class={FIELD}>Guides</p>
           <p class="mt-2 font-mono text-[0.8125rem] tabular-nums text-ink">

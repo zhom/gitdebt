@@ -72,12 +72,14 @@ function pagesRedirects(apiBase, markdownPages) {
     return `${file} ${file} 200`;
   });
   return `/about/ /about 301
+/alternatives/ /alternatives 301
 /badges/ /badges 301
 /blog/ /blog 301
 /bot/ /bot 301
 /compare/ /compare 301
 /docs/ /docs 301
 /fix/ /fix 301
+/glossary/ /glossary 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301
@@ -85,7 +87,10 @@ function pagesRedirects(apiBase, markdownPages) {
 /report/ /report 301
 /privacy/ /privacy 301
 /profile/ /profile 301
+/templates/ /templates 301
 /terms/ /terms 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 ${GUESSED_ADDRESSES.map(([from, to]) => `${from} ${to} 301`).join("\n")}
 # The built Markdown copies. A redirect is matched before the asset lookup, so
 # without a rule of its own each file would be shadowed by \`/*.md\` below. A

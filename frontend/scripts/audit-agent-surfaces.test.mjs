@@ -84,3 +84,79 @@ test("rejects an llms.txt entry that the build did not write", () => {
     "llms.txt: https://gitdebt.com/docs.md is not in this build",
   ]);
 });
+
+test("page sitemap and emitted comparison pages share one path source", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const sitemap = fs.readFileSync(path.join(root, "src/pages/sitemaps/pages.xml.ts"), "utf8");
+  const comparison = fs.readFileSync(path.join(root, "src/pages/vs/[owner1]/[repo1]/[owner2]/[repo2].astro"), "utf8");
+  assert.match(sitemap, /staticComparisonPaths\(\)/);
+  assert.match(comparison, /staticComparisonPaths\(\)/);
+});
+
+test("static repo pages share rate-aware snapshots and comparisons self-heal live", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const read = (relative) =>
+    fs.readFileSync(path.join(root, relative), "utf8");
+  for (const relative of [
+    "src/pages/[owner]/[repo].astro",
+    "src/pages/compare/[category].astro",
+    "src/pages/vs/[owner1]/[repo1]/[owner2]/[repo2].astro",
+  ]) {
+    assert.match(
+      read(relative),
+      /loadBuildRepoSnapshot/,
+      `${relative} bypasses the shared deploy snapshot scheduler`,
+    );
+  }
+  assert.match(
+    read("src/lib/build-repo-snapshot.ts"),
+    /STATIC_ANALYZE_INTERVAL_MS/,
+  );
+  assert.match(
+    read("src/pages/vs/[owner1]/[repo1]/[owner2]/[repo2].astro"),
+    /LiveVsComparison[\s\S]*client:load/,
+  );
+});
+
+test("profiles live at the root and share one login source", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
+
+  assert.ok(
+    !fs.existsSync(path.join(root, "src/pages/u")),
+    "the legacy /u profile route must be gone",
+  );
+  assert.match(read("src/pages/[login].astro"), /staticLoginPaths\(\)/);
+  assert.match(read("src/pages/sitemaps/profiles.xml.ts"), /staticLogins\(\)/);
+
+  for (const relative of [
+    "src/pages/[login].astro",
+    "src/pages/sitemaps/pages.xml.ts",
+    "src/pages/sitemaps/profiles.xml.ts",
+    "src/components/ProfilePeople.tsx",
+    "src/pages/[owner]/[repo].astro",
+  ]) {
+    assert.doesNotMatch(
+      read(relative),
+      /\/u\/\$\{/,
+      `${relative} still links the legacy /u profile prefix`,
+    );
+  }
+
+  const header = read("src/components/SiteHeader.astro");
+  const ownProfile = read("src/pages/profile.astro");
+  assert.doesNotMatch(header, /profile\?login=/);
+  assert.match(header, /profile\.href = `\/\$\{encodeURIComponent\(login\)\}`/);
+  assert.doesNotMatch(ownProfile, /LiveUserProfile|client:only/);
+  assert.match(ownProfile, /location\.replace\(`\/\$\{encodeURIComponent\(login\)\}`\)/);
+});
+
+test("the profile drops the monthly commit-volume surface", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const profile = fs.readFileSync(
+    path.join(root, "src/components/LiveUserProfile.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(profile, /name: "commit-trend"/);
+  assert.match(profile, /name: "languages"/);
+});

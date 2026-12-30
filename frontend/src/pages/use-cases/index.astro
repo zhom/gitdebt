@@ -1,0 +1,32 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { allUseCases } from "@/lib/reference";
+
+const useCases = await allUseCases();
+const updated = useCases.map((entry) => entry.data.updatedDate).sort().at(-1) ?? "";
+---
+
+<ReferencePage
+  heading="What people use gitdebt for"
+  metaTitle="GitHub repository analytics use cases"
+  description="Check a dependency, show growth in a README, measure a launch, or give an agent repository data. Each page has the steps and the addresses."
+  path="/use-cases"
+  updated={updated}
+  schemaType="CollectionPage"
+  related={[
+    { label: "Free GitHub tools", href: "/tools" },
+    { label: "README templates", href: "/templates" },
+    { label: "Terms in a repository report", href: "/glossary" },
+  ]}
+>
+  {
+    useCases.map((entry) => (
+      <>
+        <h2>
+          <a href={`/use-cases/${entry.id}`}>{entry.data.title}</a>
+        </h2>
+        <p>{entry.data.description}</p>
+      </>
+    ))
+  }
+</ReferencePage>

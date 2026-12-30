@@ -247,3 +247,34 @@ test("a canonical alias names its original and must be noindex", () => {
     errors.join("\n"),
   );
 });
+
+test("a link to a page the build did not emit is an error", () => {
+  const directory = fixture();
+  const home = page({ route: "/", title: "Home", description: "Home page" }).replace(
+    "</body>",
+    `<a href="/about">a</a><a href="/about.md">b</a><a href="/chart.svg">c</a>
+     <a href="/vs/a/b/c/d?x=1#y">d</a><a href="https://other.example/gone">e</a></body>`,
+  );
+  write(directory, "index.html", home);
+  write(directory, "chart.svg", "<svg/>");
+  write(directory, "about.html", page({ route: "/about", title: "About", description: "About page" }));
+  sitemaps(directory, ["/", "/about"]);
+  const { errors } = auditSeo({ distDir: directory, site: SITE });
+  assert.deepEqual(errors, ["/: links to missing pages: /vs/a/b/c/d"]);
+});
+
+test("an article's dead link is a warning", () => {
+  const directory = fixture();
+  write(
+    directory,
+    "blog/post.html",
+    page({ route: "/blog/post", title: "Post", description: "A post" }).replace(
+      "</body>",
+      '<a href="/openai/codex">x</a></body>',
+    ),
+  );
+  sitemaps(directory, ["/blog/post"]);
+  const { errors, warnings } = auditSeo({ distDir: directory, site: SITE });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(warnings, ["/blog/post: links to missing pages: /openai/codex"]);
+});

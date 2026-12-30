@@ -42,6 +42,15 @@ const explore = [
   { label: "How it works", href: "/#how-it-works" },
 ];
 
+const reference = [
+  { label: "Free tools", href: "/tools" },
+  { label: "Use cases", href: "/use-cases" },
+  { label: "Alternatives", href: "/alternatives" },
+  { label: "README templates", href: "/templates" },
+  { label: "Glossary", href: "/glossary" },
+  { label: "Star statistics", href: "/research/github-star-statistics" },
+];
+
 const legal = [
   { label: "About", href: "/about" },
   { label: "Pricing", href: "/pricing" },
@@ -60,7 +69,7 @@ import { EXTENSION_STORES } from "@/lib/extension-links";
       here has a field on each side of it.
     -->
     <div
-      class="grid grid-cols-1 border border-rule-strong bg-paper sm:grid-cols-2 lg:grid-cols-4 lg:divide-x divide-y lg:divide-y-0 divide-rule"
+      class="grid grid-cols-1 border border-rule-strong bg-paper sm:grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_0.75fr_1.5fr] lg:divide-x divide-y lg:divide-y-0 divide-rule"
     >
       <section class="p-5">
         <p class="drafted">Drawn by</p>
@@ -82,6 +91,24 @@ import { EXTENSION_STORES } from "@/lib/extension-links";
         <ul role="list" class="mt-3 flex flex-col">
           {
             explore.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  class="-mx-2 flex min-h-10 items-center px-2 text-[0.8125rem] text-ink-2 outline-none transition-colors duration-[--duration-ui] hover:bg-table hover:text-ink focus-visible:outline-2 focus-visible:outline-signal"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <nav class="p-5" aria-label="Reference">
+        <p class="drafted">Reference</p>
+        <ul role="list" class="mt-3 flex flex-col">
+          {
+            reference.map((link) => (
               <li>
                 <a
                   href={link.href}

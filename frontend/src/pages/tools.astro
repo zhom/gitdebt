@@ -1,0 +1,179 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { BODY, HEADING, MEASURE, PROSE_LINK } from "@/components/style-tokens";
+import { EXTENSION_STORES } from "@/lib/extension-links";
+
+type Tool = {
+  name: string;
+  href: string;
+  text: string;
+  action: string;
+  image?: { src: string; alt: string };
+};
+
+const tools: Tool[] = [
+  {
+    name: "GitHub star history chart",
+    href: "/#lookup",
+    text: "Enter a public repository and see its stars for each day since it was created, with its commits and contributors below.",
+    action: "Look up a repository",
+    image: {
+      src: "/screenshots/report.webp",
+      alt: "The gitdebt report of facebook/react: 251,696 stars, and a star history line from May 2013 to December 2026",
+    },
+  },
+  {
+    name: "README badge generator",
+    href: "/badges",
+    text: "Enter a repository and copy the code of a badge, a card or a chart. Each one has a light and a dark version.",
+    action: "Make a badge",
+    image: {
+      src: "/screenshots/badges.webp",
+      alt: "The gitdebt badge page with a repository field and the number of images, formats and parameters",
+    },
+  },
+  {
+    name: "README image checker",
+    href: "/fix",
+    text: "Find the images in a README that no longer load, and get the file back with working ones.",
+    action: "Check a README",
+    image: {
+      src: "/screenshots/fix.webp",
+      alt: "The gitdebt README image checker with a field for a login or a repository and a list of replacements",
+    },
+  },
+  {
+    name: "Repository comparison",
+    href: "/compare",
+    text: "Put up to eight repositories on one star chart, by date or by days since the first star, and compare their size and commits.",
+    action: "Compare repositories",
+    image: {
+      src: "/screenshots/compare.webp",
+      alt: "The gitdebt comparison builder with react, vue and svelte entered",
+    },
+  },
+  {
+    name: "Star leaderboard",
+    href: "/leaderboard",
+    text: "See which repositories gained the most stars in a day, a week, a month or a year. Filter by language and by age.",
+    action: "Open the leaderboard",
+    image: {
+      src: "/screenshots/leaderboard.webp",
+      alt: "The gitdebt leaderboard: repositories ordered by stars gained in 7 days, with a small line for the last 30 days",
+    },
+  },
+  {
+    name: "GitHub profile stats",
+    href: "/guides/github-profile-readme-stats",
+    text: "Add up the stars of all repositories of an account, see them over time, and put a card into the profile README.",
+    action: "Make a profile card",
+    image: {
+      src: "/screenshots/profile.webp",
+      alt: "The gitdebt profile of vercel with the star history of all repositories on one chart",
+    },
+  },
+  {
+    name: "GitHub bot",
+    href: "/bot",
+    text: "Write @gitdebt in an issue or a pull request of a public repository, and the bot answers with the chart that you name.",
+    action: "See the commands",
+  },
+  {
+    name: "README templates",
+    href: "/templates",
+    text: "Copy a README for a library, an application or a GitHub profile, with charts that update themselves.",
+    action: "Copy a template",
+  },
+];
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+
+const faq = [
+  {
+    question: "Are the tools free?",
+    answer: "Yes. gitdebt has no paid plan, and the code is open source under the MIT license.",
+  },
+  {
+    question: "Do I need a GitHub account or a token?",
+    answer: "No. Each tool works with the name of a public repository or account.",
+  },
+  {
+    question: "Do the tools work with private repositories?",
+    answer: "No. gitdebt reads public repositories only.",
+  },
+];
+---
+
+<ReferencePage
+  heading="Free GitHub repository tools"
+  metaTitle="Free GitHub repository tools"
+  description="Star history chart, README badge generator, README image checker, repository comparison and star leaderboard. Free, with no account and no token."
+  path="/tools"
+  lead="Each tool needs only the name of a public repository."
+  updated="2026-12-30"
+  schemaType="CollectionPage"
+  faq={faq}
+  related={[
+    { label: "What people use gitdebt for", href: "/use-cases" },
+    { label: "Star history tools compared", href: "/alternatives" },
+    { label: "Guides for README charts and star data", href: "/guides" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Free GitHub repository tools",
+      numberOfItems: tools.length,
+      itemListElement: tools.map((tool, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: tool.name,
+        url: `${site}${tool.href}`,
+      })),
+    },
+  ]}
+>
+  <p>
+    The star history chart is also in a browser extension for {
+      EXTENSION_STORES.map((store, index) => (
+        <>
+          {index > 0 && " and "}
+          <a href={store.url}>{store.name}</a>
+        </>
+      ))
+    }. It adds the chart to the side of a repository page on GitHub. Scripts and agents can read the same data
+    from the <a href="/guides/repository-stats-api">API</a>.
+  </p>
+
+  <Fragment slot="wide">
+    <section aria-label="Tools" class="border-b border-rule bg-table">
+      <ul
+        role="list"
+        class="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-14 px-6 py-16 sm:grid-cols-2"
+      >
+        {
+          tools.map((tool) => (
+            <li>
+              <h2 class={HEADING}>{tool.name}</h2>
+              <p class:list={["mt-3", BODY, MEASURE]}>{tool.text}</p>
+              <p class="mt-3 text-[0.875rem]">
+                <a href={tool.href} class={PROSE_LINK}>{tool.action}</a>
+              </p>
+              {tool.image && (
+                <img
+                  src={tool.image.src}
+                  alt={tool.image.alt}
+                  width="1200"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                  class="mt-5 h-auto w-full border border-rule-strong bg-paper"
+                />
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </Fragment>
+</ReferencePage>

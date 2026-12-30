@@ -1502,6 +1502,7 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "_astro",
     "404",
     "about",
+    "alternatives",
     "api",
     "badges",
     "blog",
@@ -1511,6 +1512,7 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "faq",
     "favicon.ico",
     "fix",
+    "glossary",
     "guides",
     "in-tweet",
     "leaderboard",
@@ -1520,12 +1522,16 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "profile",
     "quickstart",
     "report",
+    "research",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",
     "skills",
+    "templates",
     "terms",
+    "tools",
     "u",
+    "use-cases",
     "vs",
 ];
 
@@ -7318,11 +7324,13 @@ async fn sitemap_repos(
     let rows = cache.list_sitemap_repos(per, offset).await?;
     let repos: Vec<serde_json::Value> = rows
         .into_iter()
-        .map(|(slug, updated_at)| {
+        .map(|row| {
             serde_json::json!({
-                "slug": slug,
+                "slug": row.slug,
+                "stars": row.stars,
+                "topics": row.topics,
                 // RFC3339 (Z), matching the rest of the JSON contract.
-                "updated_at": updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                "updated_at": row.updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             })
         })
         .collect();
@@ -7873,6 +7881,7 @@ mod tests {
                 "_astro",
                 "404",
                 "about",
+                "alternatives",
                 "api",
                 "badges",
                 "blog",
@@ -7882,6 +7891,7 @@ mod tests {
                 "faq",
                 "favicon.ico",
                 "fix",
+                "glossary",
                 "guides",
                 "in-tweet",
                 "leaderboard",
@@ -7891,12 +7901,16 @@ mod tests {
                 "profile",
                 "quickstart",
                 "report",
+                "research",
                 "robots.txt",
                 "sitemap-index.xml",
                 "sitemaps",
                 "skills",
+                "templates",
                 "terms",
+                "tools",
                 "u",
+                "use-cases",
                 "vs",
             ]
             .as_slice()

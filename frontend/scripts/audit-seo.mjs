@@ -150,6 +150,40 @@ function xmlLocs(xml) {
   );
 }
 
+/**
+ * Links from one page to a page of this site that the build did not emit.
+ *
+ * The host answers 404 for such an address, although the 404 page may draw a
+ * live report in its place. `/*.md` is a redirect, and `/cdn-cgi/` is the
+ * host's own.
+ */
+function deadLinks(distDir, page, siteOrigin, known) {
+  const dead = new Set();
+  for (const tag of tags(page.html, "a")) {
+    const href = attribute(tag, "href");
+    if (!href) continue;
+    let url;
+    try {
+      url = new URL(href, `${siteOrigin}${page.route}`);
+    } catch {
+      dead.add(href);
+      continue;
+    }
+    if (url.origin !== siteOrigin) continue;
+    if (url.pathname.endsWith(".md") || url.pathname.startsWith("/cdn-cgi/")) continue;
+    if (!known.has(url.pathname)) {
+      const file = path.join(distDir, url.pathname);
+      known.set(
+        url.pathname,
+        htmlFileForUrl(distDir, url) !== null ||
+          (path.extname(file) !== "" && fs.existsSync(file)),
+      );
+    }
+    if (!known.get(url.pathname)) dead.add(url.pathname);
+  }
+  return [...dead];
+}
+
 function isNoindex(robots) {
   const directives = (robots ?? "")
     .toLowerCase()
@@ -468,6 +502,17 @@ export function auditSeo({
         errors.push(`${prefix}: invalid JSON-LD`);
       }
     }
+  }
+
+  // An article comes from an external publisher and can name any repository, so
+  // its dead link is reported and does not stop a deploy.
+  const knownPaths = new Map();
+  for (const page of pages) {
+    const dead = deadLinks(absoluteDist, page, siteOrigin, knownPaths);
+    if (dead.length === 0) continue;
+    const message = `${page.route}: links to missing pages: ${namedRoutes(dead)}`;
+    if (page.route.startsWith("/blog/")) warnings.push(message);
+    else errors.push(message);
   }
 
   pushDuplicateErrors(pages, "title", "title", errors);

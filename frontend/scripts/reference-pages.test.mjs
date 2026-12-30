@@ -105,6 +105,8 @@ test("each README template has light and dark images and no token", () => {
 test("the star statistics add up", () => {
   const { to1000, to10000, busiestWeek, firstYear, repositories } = STAR_GROWTH;
   assert.equal(to1000.count, repositories);
+  assert.equal(STAR_GROWTH.tiers[2].repositories, STAR_GROWTH.onGitHub.min1000);
+  assert.equal(STAR_GROWTH.tiers[3].repositories, STAR_GROWTH.onGitHub.min10000);
   assert.equal(busiestWeek.reduce((sum, row) => sum + row.count, 0), repositories);
   for (const row of [to1000, to10000]) {
     assert.ok(row.p25 < row.median && row.median < row.p75);

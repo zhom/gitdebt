@@ -25,6 +25,10 @@ const faq = [
     answer: `The median is ${DATA.to10000.median} days, among ${n(DATA.to10000.count)} repositories that reached it.`,
   },
   {
+    question: "What is a good number of stars on GitHub?",
+    answer: `It depends on the field, but the counts give a scale. A repository with 100 stars is among the top ${n(DATA.tiers[1].repositories)} public repositories. One with 1,000 is among the top ${n(DATA.tiers[2].repositories)}.`,
+  },
+  {
     question: "How many GitHub repositories have 1,000 stars or more?",
     answer: `${n(DATA.onGitHub.min1000)} public repositories, by GitHub search in December 2026. ${n(DATA.onGitHub.min10000)} of them have 10,000 or more.`,
   },
@@ -127,6 +131,27 @@ const faq = [
             <td>{n(row.reached)}</td>
             <td>{row.median} days</td>
             <td>{share(row.month, row.reached)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>How many repositories have so many stars</h2>
+  <p>These counts are for all public repositories on GitHub, from its search in December 2026.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Stars</th>
+        <th>Public repositories</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.tiers.map((tier) => (
+          <tr>
+            <th scope="row">{n(tier.stars)} or more</th>
+            <td>{n(tier.repositories)}</td>
           </tr>
         ))
       }

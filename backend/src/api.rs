@@ -1868,6 +1868,10 @@ async fn build_profile_markdown(
     } else {
         match aggregate::build_readonly(&state.analyzer, login).await {
             Ok(built) => Ok(Some(std::sync::Arc::new(built))),
+            // This page tells a 404 as "not a public account", which nobody checked.
+            Err(aggregate::AggregateError::NotListed) => {
+                Err(ApiError::unavailable("user not read yet"))
+            }
             Err(error) => Err(map_aggregate_err(error)),
         }
     };
@@ -2243,6 +2247,7 @@ async fn stars_json(
 fn map_aggregate_err(e: aggregate::AggregateError) -> ApiError {
     match e {
         aggregate::AggregateError::LoginNotFound => ApiError::not_found("user not found"),
+        aggregate::AggregateError::NotListed => ApiError::not_found("user not read yet"),
         aggregate::AggregateError::Busy => ApiError::unavailable("temporarily unavailable"),
         aggregate::AggregateError::Other(err) => err.into(),
     }

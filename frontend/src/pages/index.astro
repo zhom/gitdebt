@@ -41,7 +41,8 @@ import {
 } from "@/lib/history-freshness";
 import { repoEmbedAssets } from "@/lib/readme-embeds";
 import { EXTENSION_STORES } from "@/lib/extension-links";
-import { ORGANIZATION_SAME_AS, organizationId } from "@/lib/organization";
+import { organizationId } from "@/lib/organization";
+import { applicationJsonLd, faqJsonLd } from "@/lib/schema";
 import { staticApiBase } from "@/lib/static-api-base";
 
 const apiBase = staticApiBase();
@@ -53,29 +54,7 @@ const description =
 const ogImage = `${apiBase}/api/og.png`;
 
 const jsonLd = [
-  {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "@id": `${site}/#app`,
-    name: "gitdebt",
-    url: `${site}/`,
-    description,
-    applicationCategory: "DeveloperApplication",
-    operatingSystem: "Any",
-    browserRequirements: "Requires JavaScript for live report updates",
-    isAccessibleForFree: true,
-    license: "https://opensource.org/license/mit",
-    codeRepository: "https://github.com/zhom/gitdebt",
-    image: `${site}/icon-512.png`,
-    sameAs: [...ORGANIZATION_SAME_AS],
-    publisher: { "@id": organizationId(site) },
-    isPartOf: { "@id": `${site}/#website` },
-    author: {
-      "@type": "Organization",
-      name: "Internet Technology Services LLC",
-    },
-    offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-  },
+  applicationJsonLd(site, description),
   {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -85,6 +64,7 @@ const jsonLd = [
     description,
     publisher: { "@id": organizationId(site) },
   },
+  faqJsonLd(`${site}/`, FAQ),
 ];
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -353,7 +333,7 @@ const readings = [
       <div class="mx-auto max-w-6xl px-6 py-16">
         <div class={SECTION_HEADER}>
           <h2 class={HEADING}>Moving now</h2>
-          <a href="/leaderboard" class={SECTION_ACTION}>full leaderboard</a>
+          <a href="/leaderboard" class={SECTION_ACTION}>GitHub star leaderboard</a>
         </div>
         <div class="mt-6" data-mdast="ignore">
           <Leaderboard
@@ -374,7 +354,7 @@ const readings = [
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
         <h2 class={HEADING}>Compare star growth</h2>
-        <a href="/compare" class={SECTION_ACTION}>comparison builder</a>
+        <a href="/compare" class={SECTION_ACTION}>compare GitHub repositories</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
         Put up to eight star histories on one chart. Align them by calendar
@@ -423,7 +403,7 @@ const readings = [
     <div class="mx-auto max-w-6xl px-6 py-16">
       <div class={SECTION_HEADER}>
         <h2 class={HEADING}>README charts, ready to paste</h2>
-        <a href="/badges" class={SECTION_ACTION}>badge studio</a>
+        <a href="/badges" class={SECTION_ACTION}>README badge generator</a>
       </div>
       <p class:list={["mt-3", BODY, MEASURE]}>
         {embedAssetCount} images, {healthChartCount} of them health charts.

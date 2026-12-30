@@ -13,6 +13,8 @@ import {
   TITLE,
 } from "@/components/style-tokens";
 import { allDocs, docPath, type Doc } from "@/lib/docs";
+import { organizationId } from "@/lib/organization";
+import { breadcrumbJsonLd } from "@/lib/schema";
 import { staticApiBase } from "@/lib/static-api-base";
 
 /** The documentation, from `src/content/docs/`. `index.md` is `/docs`. */
@@ -34,6 +36,25 @@ const { doc, docs } = Astro.props;
 const { Content } = await render(doc);
 const { data } = doc;
 const home = doc.id === "index";
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: data.title,
+    description: data.description,
+    url: `${site}${docPath(doc)}`,
+    inLanguage: "en",
+    about: { "@id": `${site}/#app` },
+    author: { "@id": organizationId(site) },
+    publisher: { "@id": organizationId(site) },
+  },
+  breadcrumbJsonLd(site, [
+    { label: "gitdebt", href: "/" },
+    { label: "Docs", href: "/docs" },
+    ...(home ? [] : [{ label: data.title, href: docPath(doc) }]),
+  ]),
+];
 ---
 
 <Sheet
@@ -41,6 +62,8 @@ const home = doc.id === "index";
   description={data.description}
   canonicalPath={docPath(doc)}
   ogImage={`${staticApiBase()}/api/og.png`}
+  ogType="article"
+  jsonLd={jsonLd}
 >
   <header class="registered border-b border-rule bg-paper">
     <div class="mx-auto w-full max-w-6xl px-6 pt-8 pb-14">

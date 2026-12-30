@@ -20,7 +20,7 @@ tags:
   - commit cadence
   - starscout
 title: "Fake GitHub stars: what the research found and what to check"
-updatedDate: "2026-12-14"
+updatedDate: "2026-12-30"
 ---
 
 Fake GitHub stars exist at scale: a peer-reviewed [Carnegie Mellon University study](https://awesomeagents.ai/news/github-fake-stars-investigation/) published at ICSE 2026 reported millions of suspected fake stars, but no outsider can prove them for one repository. To judge a repository, weigh several signals together: star-history shape, commit cadence, contributor concentration, releases, issues and pull requests, and package downloads.

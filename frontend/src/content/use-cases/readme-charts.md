@@ -18,8 +18,8 @@ related:
     href: "/badges"
   - label: "README templates"
     href: "/templates"
-  - label: "Fix images that do not load"
-    href: "/fix"
+  - label: "Repair README images with a GitHub Action"
+    href: "/integrations/readme-images"
 ---
 
 A visitor decides in seconds if your project is alive. Three images answer most of that question: the stars over time, the people who work on it, and the commits of the last year.

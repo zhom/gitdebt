@@ -102,9 +102,12 @@ const emitPagesRedirects = {
 export default defineConfig({
   output: "static",
   build: {
-    // Cloudflare Pages serves `route.html` at `/route`. Directory output would
+    // The host serves `route.html` at `/route`. Directory output would
     // normalize `/route` to `/route/`, fighting our no-trailing-slash canonicals.
     format: "file",
+    // Most of a page's time is a wait for the API. The repository reads keep
+    // their own pace (`build-repo-snapshot.ts`).
+    concurrency: 4,
   },
   integrations: [react(), emitPagesRedirects],
   site: process.env.PUBLIC_SITE_URL ?? "https://gitdebt.com",

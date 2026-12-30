@@ -43,7 +43,7 @@ Maintainers link gitdebt from the READMEs of the repositories that it shows. The
 - A request never pages through GitHub. Cold work goes into the durable queue in Postgres.
 - A reader never serves partial data. A `*_complete` flag gates each read, and a writer replaces the data and sets the flag in one transaction. A change to `backend/src/db.rs` or `backend/src/cache.rs` needs a test for the invariant.
 - Renderers are deterministic: the same input gives the same bytes.
-- The site stays fully static: no server adapter, no Pages Functions and no `prerender = false`.
+- The site stays fully static: no server adapter and no `prerender = false`. The Worker in `frontend/worker/` serves the built files and never renders a page.
 - A visual change follows [frontend/DESIGN.md](frontend/DESIGN.md).
 
 [AGENTS.md](AGENTS.md) has the full list.
@@ -61,4 +61,4 @@ You can use AI to write code. Say in the pull request if you used it and what it
 
 ## License
 
-When you contribute, you agree that your contribution is licensed under the [MIT license](LICENSE) of the project. You keep all rights to use your contribution in other places.
+gitdebt is under the [MIT license](LICENSE). Before we can merge your pull request, you must agree to the [Contributor License Agreement](CONTRIBUTOR_LICENSE_AGREEMENT.md): tick its box in the pull request description. The agreement also lets us offer gitdebt under other licenses. You keep all rights to use your contribution in other places.

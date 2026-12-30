@@ -72,7 +72,8 @@ Confirmed from `CLAUDE.md` / `AGENTS.md`; these are binding.
 - **Two binaries.** `gitdebt-api` (HTTP, Postgres + Redis) and `gitdebt-worker`
   (ingestion, Postgres). Any replica count of either is safe.
 - **Static frontend, always.** Astro output stays fully static. No server
-  adapter, no Pages Functions, no middleware, no `prerender = false`.
+  adapter, no `prerender = false`. The Worker in front only serves the files and
+  reports agent reads.
 - **Deterministic renderers.** Identical inputs must produce identical bytes.
   SVGs bake concrete theme colors. README assets are static by default;
   animation is explicit. OG images are 1200x630 PNGs.

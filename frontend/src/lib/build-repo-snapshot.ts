@@ -53,10 +53,12 @@ function requestIntervalMs(): number {
   if (Number.isFinite(configured) && configured >= 0) {
     return Math.min(5_000, Math.floor(configured));
   }
-  // The public analyze budget is two starts/second. Production static builds
-  // share one egress IP, so pacing unique repo snapshots prevents hundreds of
-  // parallel pages from baking 429 responses into permanent HTML.
-  return import.meta.env.STATIC_CATALOG_REQUIRED === "1" ? 525 : 0;
+  // The public analyze budget is 40 requests in each 10-second window for one
+  // address (`analyze_limiter` in `backend/src/api.rs`). A production build
+  // comes from one address, so pacing its snapshots prevents hundreds of
+  // parallel pages from baking 429 responses into permanent HTML. The rest of
+  // the window is for the build's catalog, profile and leaderboard reads.
+  return import.meta.env.STATIC_CATALOG_REQUIRED === "1" ? 300 : 0;
 }
 
 async function waitForStartSlot() {

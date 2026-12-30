@@ -470,6 +470,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/og.webp", get(site_og_webp))
         .merge(crate::repo_endpoints::public_router())
         .merge(crate::people::router())
+        .merge(crate::shield::router())
         .merge(crate::readme_check::router())
         .layer(axum::middleware::from_fn_with_state(
             images_limiter,
@@ -2064,15 +2065,21 @@ async fn build_star_export(
 
 /// Cache headers shared by the export endpoints — same policy as
 /// `/analyze` (5 min edge, 1 min browser) so freshly-fetched history
-/// shows up promptly while SSR/scrape storms stay flat.
-fn export_response_headers(content_type: &'static str, history_kind: &str) -> HeaderMap {
+/// shows up promptly while SSR/scrape storms stay flat. The empty export of
+/// a repository that is not read yet is never stored: a client polls it, and
+/// an edge copy would hide the series after it is complete.
+fn export_response_headers(content_type: &'static str, export: &export::StarExport) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, s-maxage=300, max-age=60"),
+        HeaderValue::from_static(if export.complete {
+            "public, s-maxage=300, max-age=60"
+        } else {
+            "no-store"
+        }),
     );
-    if let Ok(value) = HeaderValue::from_str(history_kind) {
+    if let Ok(value) = HeaderValue::from_str(&export.history_kind) {
         headers.insert("x-gitdebt-history-kind", value);
     }
     headers
@@ -2090,7 +2097,7 @@ async fn stars_csv(
     }
     let spec = q.spec()?;
     let body = build_star_export(&state, &owner, &repo, &spec).await?;
-    let headers = export_response_headers("text/csv; charset=utf-8", &body.history_kind);
+    let headers = export_response_headers("text/csv; charset=utf-8", &body);
     Ok((headers, export::to_csv(&body.series)))
 }
 
@@ -2106,7 +2113,7 @@ async fn stars_json(
     }
     let spec = q.spec()?;
     let body = build_star_export(&state, &owner, &repo, &spec).await?;
-    let headers = export_response_headers("application/json", &body.history_kind);
+    let headers = export_response_headers("application/json", &body);
     Ok((headers, Json(body)))
 }
 

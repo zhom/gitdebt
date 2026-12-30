@@ -48,6 +48,7 @@ pub mod repo_history;
 pub mod repo_stats;
 mod safe_copy;
 pub mod sheet;
+pub mod shield;
 pub mod skyline;
 pub mod solids;
 pub mod star_history;

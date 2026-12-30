@@ -135,6 +135,7 @@ function validOutput(directory, redirects = null) {
 /compare/ /compare 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
+/integrations/ /integrations 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
 /privacy/ /privacy 301
@@ -270,6 +271,7 @@ test("reserved first segments are never published or resolved as profiles", () =
     "fix",
     "guides",
     "in-tweet",
+    "integrations",
     "leaderboard",
     "privacy",
     "profile",

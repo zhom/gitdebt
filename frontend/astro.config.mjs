@@ -60,6 +60,7 @@ function pagesRedirects(apiBase) {
 /glossary/ /glossary 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
+/integrations/ /integrations 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
 /privacy/ /privacy 301

@@ -161,7 +161,8 @@ const legal = defineCollection({
  * Pages that answer one search. The file name is the last part of the address:
  * `src/content/alternatives/{tool}.md` is at `/alternatives/{tool}`, and its
  * facts are in `src/data/competitors.ts`. `src/content/use-cases/{slug}.md` is
- * at `/use-cases/{slug}`.
+ * at `/use-cases/{slug}`. `src/content/integrations/{slug}.md` is at
+ * `/integrations/{slug}`, one page for each plugin that has its own repository.
  */
 const referenceSchema = z.strictObject({
   title: z.string(),
@@ -183,4 +184,9 @@ const useCases = defineCollection({
   schema: referenceSchema,
 });
 
-export const collections = { alternatives, blog, guides, legal, useCases };
+const integrations = defineCollection({
+  loader: glob({ base: "./src/content/integrations", pattern: "*.md" }),
+  schema: referenceSchema,
+});
+
+export const collections = { alternatives, blog, guides, integrations, legal, useCases };

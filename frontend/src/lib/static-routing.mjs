@@ -38,6 +38,7 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "glossary",
     "guides",
     "in-tweet",
+    "integrations",
     "leaderboard",
     "privacy",
     "profile",

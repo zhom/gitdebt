@@ -93,7 +93,7 @@ const MIME: Record<EmbedFormat, string> = {
   gif: "image/gif",
 };
 
-const title = "GitHub README badges and embeds · gitdebt";
+const title = "GitHub README badge generator · gitdebt";
 const description = `Point ${allAssets.length} README embeds at your repository: metrics and signal badges, the star-history chart, repository and maintainer cards, and ${healthCount} health charts.`;
 const ogImage = `${apiBase}/api/og.png`;
 
@@ -110,7 +110,7 @@ const jsonLd = [
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     "@id": `${site}/badges#page`,
-    name: "GitHub README badges and embeds",
+    name: "GitHub README badge generator",
     url: `${site}/badges`,
     description,
     isPartOf: {
@@ -193,7 +193,7 @@ const jsonLd = [
         <span class="text-ink">badges</span>
       </nav>
 
-      <h1 class:list={["mt-6", TITLE]}>Everything you can embed in a README</h1>
+      <h1 class:list={["mt-6", TITLE]}>GitHub README badge generator</h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>
         Badges, the star-history chart, repository and maintainer cards, a
         social preview, and repository-health charts. Every asset is a plain

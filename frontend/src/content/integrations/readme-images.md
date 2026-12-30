@@ -62,4 +62,4 @@ With `mode: check`, the action changes nothing. The job fails when an image does
 
 Only the address of an image changes. Your sizes, links and order stay. The repository must be public, because gitdebt reads the README from GitHub without a token.
 
-The [source and all outputs](https://github.com/zhom/gitdebt-readme-action) are on GitHub.
+The action is in the [GitHub Marketplace](https://github.com/marketplace/actions/fix-broken-readme-images), with its source and all outputs.

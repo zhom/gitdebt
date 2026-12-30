@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ site }) => {
       ),
       link("CLI", "https://github.com/zhom/gh-gitdebt", "`gh extension install zhom/gh-gitdebt`, then `gh gitdebt instructions`"),
       page("Pricing", "/pricing", "$0, one plan, and the request limits"),
-      link("Skill", `${origin}/skills/gitdebt/SKILL.md`, "install it with `npx skills add zhom/gitdebt`"),
+      link("Skill", `${origin}/skill.md`, "install it with `npx skills add zhom/gitdebt`"),
     ].join("\n"),
     "## Data about a repository",
     [

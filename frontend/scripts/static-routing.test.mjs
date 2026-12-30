@@ -57,6 +57,7 @@ const HEADERS = `/*
   X-Robots-Tag: noindex, follow
 
 /*.md
+  Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex, follow
 `;
 
@@ -497,20 +498,15 @@ test("every built Markdown file is served ahead of the splat to the API", () => 
   );
 });
 
-test("Markdown copies are noindex, and their header block types nothing", () => {
+test("Markdown copies are noindex, state their charset and have a lowercase address", () => {
   const directory = fixture();
   validOutput(directory);
-  write(
-    directory,
-    "_headers",
-    HEADERS.replace(
-      "/*.md\n  X-Robots-Tag: noindex, follow",
-      "/*.md\n  Content-Type: text/markdown; charset=utf-8",
-    ),
-  );
+  write(directory, "_headers", HEADERS.replace(/\/\*\.md[\s\S]*$/, "/*.md\n  X-Test: 1\n"));
+  write(directory, "SKILL.md", "# Skill");
   const errors = auditPagesRouting({ distDir: directory }).join("\n");
-  assert.match(errors, /must not set Content-Type/);
+  assert.match(errors, /must state its charset/);
   assert.match(errors, /must be noindex/);
+  assert.match(errors, /\/SKILL\.md must have a lowercase address/);
 });
 
 test("the API renders the Markdown of pages about a named subject only", () => {

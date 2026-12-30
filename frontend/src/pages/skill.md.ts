@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 
-import skill from "../../../../../skills/gitdebt/SKILL.md?raw";
+import skill from "../../../skills/gitdebt/SKILL.md?raw";
 
 /** The agent skill, from the folder that `npx skills add zhom/gitdebt` reads. */
 export const prerender = true;

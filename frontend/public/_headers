@@ -36,6 +36,7 @@
 
 # Each .md file is a copy of an HTML page, so only the page is indexed.
 /*.md
+  Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex, follow
 
 /llms*.txt

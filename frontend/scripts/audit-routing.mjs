@@ -665,6 +665,11 @@ export function auditPagesRouting({ distDir, apiBase }) {
     // first dynamic one.
     const firstDynamic = rules.findIndex(({ source }) => isDynamicSource(source));
     for (const file of emittedMarkdown(absoluteDist)) {
+      // The zone redirects an address with an uppercase letter to its
+      // lowercase form, so no reader can reach such a file.
+      if (file !== file.toLowerCase()) {
+        errors.push(`${file} must have a lowercase address`);
+      }
       const index = rules.findIndex(({ source }) => source === file);
       const rule = rules[index];
       if (!rule || rule.status !== "200" || rule.destination !== file) {
@@ -731,11 +736,10 @@ export function auditPagesRouting({ distDir, apiBase }) {
 
     errors.push(...framingErrors(rules));
 
-    // The host types a `.md` file itself, and the same block also covers the
-    // redirects to the API, which have no Markdown body to type.
+    // The host types a `.md` file without a charset, and a reader then guesses.
     const markdown = rules.find(({ source }) => source === "/*.md");
-    if (markdown?.headers.has("content-type")) {
-      errors.push("/*.md must not set Content-Type; it also covers redirects");
+    if (markdown?.headers.get("content-type") !== "text/markdown; charset=utf-8") {
+      errors.push("/*.md must state its charset: text/markdown; charset=utf-8");
     }
     if (!/\bnoindex\b/.test(markdown?.headers.get("x-robots-tag") ?? "")) {
       errors.push("/*.md must be noindex: each file is a copy of an HTML page");

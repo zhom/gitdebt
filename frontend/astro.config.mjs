@@ -56,7 +56,6 @@ const GUESSED_ADDRESSES = [
   ["/faq", "/#faq"],
   ["/mcp", "/docs/mcp"],
   ["/quickstart", "/docs"],
-  ["/skill.md", "/skills/gitdebt/SKILL.md"],
 ];
 
 /**
@@ -100,7 +99,7 @@ ${GUESSED_ADDRESSES.map(([from, to]) => `${from} ${to} 301`).join("\n")}
 # static once it has seen a dynamic one, and only static rules are matched
 # ahead of every splat.
 ${copies.join("\n")}
-/skills/gitdebt/SKILL.md /skills/gitdebt/SKILL.md 200
+/skill.md /skill.md 200
 /u/:login/ /:login 301
 /u/:login /:login 301
 /:first/:second/ /:first/:second 301

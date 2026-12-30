@@ -259,6 +259,18 @@ export async function staticLoginPaths() {
   return logins.map((login) => ({ params: { login } }));
 }
 
+/**
+ * The stars of every catalog repository under `login`. A profile that sums to
+ * far less is incomplete: GitHub moved the account's repositories to a new
+ * name, or gitdebt has not listed them yet.
+ */
+export async function catalogStarsFor(login: string): Promise<number> {
+  const prefix = `${login.toLowerCase()}/`;
+  return (await loadBuildCatalog())
+    .filter(({ slug }) => slug.startsWith(prefix))
+    .reduce((sum, repo) => sum + (repo.stars ?? 0), 0);
+}
+
 /** Catalog slugs owned by `login`, capped for display. */
 export async function catalogReposFor(
   login: string,

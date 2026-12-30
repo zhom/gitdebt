@@ -2,6 +2,7 @@
 import Sheet from "@/layouts/Sheet.astro";
 import {
   catalogReposFor,
+  catalogStarsFor,
   staticLoginPaths,
   withoutStaticPage,
 } from "@/lib/build-catalog";
@@ -84,7 +85,9 @@ const description = hasData
 
 const ogImage = `${apiBase}/api/users/${login}/og.png`;
 
-const noindex = !hasData || fetchError !== null;
+const incomplete =
+  data !== null && data.total_stars < (await catalogStarsFor(login)) / 2;
+const noindex = !hasData || incomplete || fetchError !== null;
 
 const jsonLd: Record<string, unknown>[] = [
   {

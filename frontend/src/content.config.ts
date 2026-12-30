@@ -151,4 +151,10 @@ const guides = defineCollection({
   }),
 });
 
-export const collections = { blog, guides };
+/** The legal texts: `src/content/legal/{id}.md`, published at `/{id}`. */
+const legal = defineCollection({
+  loader: glob({ base: "./src/content/legal", pattern: "*.md" }),
+  schema: z.strictObject({ updated: postDate }),
+});
+
+export const collections = { blog, guides, legal };

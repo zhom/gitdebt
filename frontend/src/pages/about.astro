@@ -16,6 +16,7 @@ import {
   PROSE_LINK,
   TITLE,
 } from "@/components/style-tokens";
+import { ABOUT_FACTS, ABOUT_FAQ } from "@/data/about";
 import { CATEGORIES } from "@/data/categories";
 import { staticApiBase } from "@/lib/static-api-base";
 
@@ -169,6 +170,16 @@ const jsonLd: Record<string, unknown>[] = [
       url: `${site}${signal.href}`,
     })),
   },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "@id": `${canonical}#faq`,
+    mainEntity: ABOUT_FAQ.map((entry) => ({
+      "@type": "Question",
+      name: entry.question,
+      acceptedAnswer: { "@type": "Answer", text: entry.answer },
+    })),
+  },
 ];
 
 /**
@@ -219,13 +230,35 @@ const access = [
         <span class="text-ink">about</span>
       </nav>
 
-      <h1 class:list={["mt-6", TITLE]}>How gitdebt works</h1>
+      <h1 class:list={["mt-6", TITLE]}>About gitdebt</h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>
         gitdebt charts the star history of any public GitHub repository, with
         health signals read from its git history: commit
         cadence, change frequency, top contributors, and recent TODO/FIXME
         movement.
       </p>
+
+      <table class="mt-10 w-full max-w-3xl border-collapse text-left">
+        <caption class="sr-only">Key facts about gitdebt</caption>
+        <tbody>
+          {
+            ABOUT_FACTS.map((fact) => (
+              <tr class="border-t border-rule">
+                <th scope="row" class:list={["w-36 py-3 pr-6 align-baseline sm:w-48", FIELD]}>
+                  {fact.term}
+                </th>
+                <td class:list={["py-3 align-baseline", BODY]}>
+                  {fact.href ? (
+                    <a href={fact.href} class={PROSE_LINK}>{fact.text}</a>
+                  ) : (
+                    fact.text
+                  )}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -310,6 +343,20 @@ const access = [
 
       <div class="mt-10">
         <SeriesProvenance client:visible variant="explainer" />
+      </div>
+
+      <h2 class:list={["mt-16", HEADING]}>Questions</h2>
+      <div class="mt-6 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          ABOUT_FAQ.map((entry) => (
+            <div>
+              <h3 class="font-sans text-[0.9375rem] font-semibold text-ink">
+                {entry.question}
+              </h3>
+              <p class:list={["mt-2", BODY]}>{entry.answer}</p>
+            </div>
+          ))
+        }
       </div>
     </div>
   </section>

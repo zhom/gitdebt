@@ -35,6 +35,13 @@ fn solid_body(ink: &str) -> String {
     logo_body().replace("fill=\"#000\"", &format!("fill=\"{ink}\""))
 }
 
+/// The robot as a standalone SVG document in one flat ink.
+pub fn logo_svg(ink: &str) -> String {
+    LOGO_SVG
+        .trim()
+        .replace("fill=\"#000\"", &format!("fill=\"{ink}\""))
+}
+
 /// Render the canonical robot with its ink bounds placed at
 /// (`x`, `y`, `width`, [`mark_height`]`(width)`).
 ///

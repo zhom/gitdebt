@@ -107,6 +107,10 @@ Read the relevant module before changing it. Important backend modules:
 - `cards.rs`, `badge.rs`, `og.rs`: cards, badges, social
 - `people.rs`: projects a person helped build, joined early, and their crew
 - `readme_fix.rs`, `readme_check.rs`: dead README images and what replaces them
+- `mcp.rs`: the MCP server at `/mcp`. A tool answers with the Markdown that the
+  pages use
+- `site_pages.rs`, `endpoints.rs`: the site's page list and the endpoint list,
+  which name the closest address in a 404
 - `bot.rs`: the `@gitdebt` mention bot; `assets/bot-commands.json` is its one
   command list
 - `cargo run -p backend --example gallery` draws all of them from recorded data
@@ -206,11 +210,23 @@ frontend grid.
 
 - Astro output stays fully static; do not add a server adapter or
   `prerender = false`. The Worker in `frontend/worker/` serves the built files
-  and reports the page reads of crawlers and AI agents to Micaforge. It never
-  renders, rewrites or routes: that stays in the build, `_redirects` and
+  and reports the page reads of crawlers and AI agents to Micaforge. For a
+  reader without a browser it does two things more: it answers
+  `Accept: text/markdown` with the page's copy, and it writes the closest pages
+  into `404.html`. Rendering and routes stay in the build, `_redirects` and
   `_headers`.
 - `.github/workflows/deploy-site.yml` deploys the site on each push and every two
   hours, then sends new and edited pages to IndexNow.
+- Every page has a Markdown copy at its address plus `.md`. The API renders the
+  pages that `hasLiveMarkdown` in `static-routing.mjs` names. The build writes
+  the others from their own HTML (`page-markdown.mjs`), so a new page needs no
+  extra work. Put `data-mdast="ignore"` on a control or a drawing that is not
+  text.
+- `src/data/facts.ts` has the product facts, the limits and the home page's
+  questions. `/pricing`, `/docs`, `llms.txt` and the README repeat its words, and
+  `facts.test.mjs` compares them.
+- `src/content/docs/*.md` is the documentation. A change to an endpoint, a limit
+  or an MCP tool changes it in the same commit.
 - `build-catalog.ts` is the single build-time catalog source.
 - Production catalog failures must fail the build instead of publishing an
   accidentally empty catalog.

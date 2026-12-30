@@ -3,6 +3,7 @@ export const prerender = true;
 
 import Sheet from "@/layouts/Sheet.astro";
 import { ButtonLink } from "@/components/ButtonLink";
+import KeyFacts from "@/components/KeyFacts.astro";
 import { ComparisonSheet } from "@/components/ComparisonSheet";
 import { LandingRepoLookup } from "@/components/LandingRepoLookup";
 import { Leaderboard } from "@/components/leaderboard/Leaderboard";
@@ -23,6 +24,7 @@ import {
   TITLE,
 } from "@/components/style-tokens";
 import { CATEGORIES } from "@/data/categories";
+import { FAQ } from "@/data/facts";
 import { loadBuildRepoSnapshot } from "@/lib/build-repo-snapshot";
 import { withoutStaticPage } from "@/lib/build-catalog";
 import { loadBuildBoard } from "@/lib/build-leaderboard";
@@ -239,7 +241,7 @@ const readings = [
         title at full measure: a field on the drawing, labelled the way a
         drawing labels a field.
       */}
-      <div id="lookup" class="mt-10 max-w-2xl scroll-mt-24">
+      <div id="lookup" class="mt-10 max-w-2xl scroll-mt-24" data-mdast="ignore">
         <p class={FIELD}>Repository</p>
         <div class="mt-2">
           <LandingRepoLookup client:load />
@@ -259,7 +261,7 @@ const readings = [
       measuring a real sampled datum rather than an interpolated one.
     */}
     {heroHistory.length > 1 && (
-      <div class="mx-auto max-w-6xl px-6 pb-12">
+      <div class="mx-auto max-w-6xl px-6 pb-12" data-mdast="ignore">
         <div class={SECTION_HEADER}>
           <p class={FIELD}>Drawing of {HERO_REPO}</p>
           <a href={`/${HERO_REPO}`} class={SECTION_ACTION}>
@@ -353,7 +355,7 @@ const readings = [
           <h2 class={HEADING}>Moving now</h2>
           <a href="/leaderboard" class={SECTION_ACTION}>full leaderboard</a>
         </div>
-        <div class="mt-6">
+        <div class="mt-6" data-mdast="ignore">
           <Leaderboard
             client:visible
             variant="compact"
@@ -381,7 +383,7 @@ const readings = [
       </p>
 
       {specimenCategory && specimenSeries.length >= 2 && (
-        <div class="mt-8 min-w-0">
+        <div class="mt-8 min-w-0" data-mdast="ignore">
           <ComparisonSheet
             client:visible
             apiBase={apiBase}
@@ -429,7 +431,7 @@ const readings = [
         and renders without JavaScript.
       </p>
 
-      <div class="mt-8">
+      <div class="mt-8" data-mdast="ignore">
         <ThemeEmbedPreview client:idle />
       </div>
     </div>
@@ -467,6 +469,27 @@ const readings = [
         alt="The gitdebt section in the GitHub sidebar of facebook/react: a star history sparkline, the stars of the last 7 and 30 days, and links to the full report and to compare."
         class="border border-rule"
       />
+    </div>
+  </section>
+
+  {/* ── Key facts and questions ──────────────────────────────────────────── */}
+  <section id="faq" class="scroll-mt-24 border-t border-rule bg-paper">
+    <div class="mx-auto max-w-6xl px-6 py-16">
+      <h2 class={HEADING}>Key facts</h2>
+      <KeyFacts class="mt-8" />
+      <h2 class:list={["mt-16", HEADING]}>Questions</h2>
+      <dl class="mt-8 grid grid-cols-1 gap-px border border-rule-strong bg-rule">
+        {
+          FAQ.map((item) => (
+            <div class="bg-paper p-5 sm:p-6">
+              <dt class="font-draft text-[1.0625rem] leading-[1.2] text-ink">
+                {item.question}
+              </dt>
+              <dd class:list={["mt-2.5", BODY, MEASURE]}>{item.answer}</dd>
+            </div>
+          ))
+        }
+      </dl>
     </div>
   </section>
 

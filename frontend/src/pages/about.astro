@@ -18,6 +18,7 @@ import {
 } from "@/components/style-tokens";
 import { ABOUT_FACTS, ABOUT_FAQ } from "@/data/about";
 import { CATEGORIES } from "@/data/categories";
+import { SUMMARY } from "@/data/facts";
 import { staticApiBase } from "@/lib/static-api-base";
 
 const apiBase = staticApiBase();
@@ -232,10 +233,7 @@ const access = [
 
       <h1 class:list={["mt-6", TITLE]}>About gitdebt</h1>
       <p class:list={["mt-5", LEAD, MEASURE]}>
-        gitdebt charts the star history of any public GitHub repository, with
-        health signals read from its git history: commit
-        cadence, change frequency, top contributors, and recent TODO/FIXME
-        movement.
+        {SUMMARY}
       </p>
 
       <table class="mt-10 w-full max-w-3xl border-collapse text-left">

@@ -33,6 +33,8 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "blog",
     "bot",
     "compare",
+    "docs",
+    "faq",
     "favicon.ico",
     "fix",
     "glossary",
@@ -40,13 +42,17 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "in-tweet",
     "integrations",
     "leaderboard",
+    "mcp",
+    "pricing",
     "privacy",
     "profile",
     "report",
+    "quickstart",
     "research",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",
+    "skills",
     "templates",
     "terms",
     "tools",
@@ -55,6 +61,49 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "vs",
   ]),
 );
+
+const LIVE_MARKDOWN_PAGES = new Set([
+  "404",
+  "badges",
+  "leaderboard",
+  "profile",
+  "report",
+]);
+
+/**
+ * Whether the API renders a page's Markdown live. These are the pages about a
+ * subject anyone can name (a repository, a login, a pair, a category) and the
+ * two lookups that find one, plus the leaderboard, `/badges`, whose Markdown is
+ * the whole embed catalog, and the 404 page, where the API names the closest
+ * real pages. Every other page has a `.md` file that the build writes from its HTML
+ * (`page-markdown.mjs`).
+ *
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+export function hasLiveMarkdown(pathname) {
+  const segments = pathname.split("/").filter(Boolean);
+  const [first] = segments;
+  if (first === undefined) return false;
+  if (first === "vs") return segments.length === 5;
+  if (first === "compare") return segments.length === 2;
+  if (isReservedFirstSegment(first)) {
+    return segments.length === 1 && LIVE_MARKDOWN_PAGES.has(first);
+  }
+  return segments.length <= 2;
+}
+
+/**
+ * The address of a page's Markdown copy.
+ *
+ * @param {string} pathname
+ * @param {{ site: string; api: string }} origins
+ * @returns {string}
+ */
+export function markdownHref(pathname, { site, api }) {
+  if (hasLiveMarkdown(pathname)) return `${api}/api/md${pathname}`;
+  return `${site}${pathname === "/" ? "/index" : pathname}.md`;
+}
 
 const REPO_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 

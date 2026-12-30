@@ -86,6 +86,10 @@ async fn api_state_without_api_origin(db: Db) -> ApiState {
 }
 
 async fn api_state(db: Db) -> ApiState {
+    api_state_at(db, SITE_ORIGIN).await
+}
+
+async fn api_state_at(db: Db, site_origin: &str) -> ApiState {
     let rate = std::sync::Arc::new(
         gitdebt::rate_limit::RateLimitTracker::load(db.clone())
             .await
@@ -101,7 +105,7 @@ async fn api_state(db: Db) -> ApiState {
         None,
         std::sync::Arc::new(RepoStorage::from_env()),
         None,
-        SITE_ORIGIN.to_string(),
+        site_origin.to_string(),
         Some(API_ORIGIN.to_string()),
         None,
     )
@@ -383,9 +387,7 @@ async fn compiled_pages_answer_200_at_the_site_path_that_backs_them() {
     let state = api_state(db).await;
 
     for (uri, canonical) in [
-        ("/api/md", "/"),
-        ("/api/md/", "/"),
-        ("/api/md/about", "/about"),
+        ("/api/md/report", "/report"),
         ("/api/md/badges", "/badges"),
         (
             "/api/md/compare/frontend-frameworks",
@@ -407,6 +409,12 @@ async fn compiled_pages_answer_200_at_the_site_path_that_backs_them() {
         assert!(!body.contains("gitdebt.com"), "{uri} hardcodes an origin");
     }
 
+    let board = get(state.clone(), "/api/md/leaderboard").await;
+    assert_eq!(board.status(), StatusCode::OK);
+    assert_report_headers(&board, "/leaderboard");
+    let board = body_text(board).await;
+    assert!(board.contains("| Rank | Repository | Stars |"), "{board}");
+
     // `/badges` is a static page AND the embed catalog; the Markdown
     // representation is the catalog, which the landing page's prose is not.
     let body = body_text(get(state, "/api/md/badges").await).await;
@@ -427,10 +435,10 @@ async fn an_unknown_category_answers_a_cacheable_markdown_404() {
     assert_report_headers(&response, "/");
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
-        "public, s-maxage=86400"
+        "public, s-maxage=600"
     );
     let body = body_text(response).await;
-    assert!(body.starts_with("# No Markdown at this path"));
+    assert!(body.starts_with("# No page at this address"));
     // The 404 is still Markdown, and still tells an agent the route shapes.
     assert!(body.contains(&format!("{API_ORIGIN}/api/md/compare/")));
 }
@@ -452,13 +460,62 @@ async fn a_reserved_segment_is_never_served_as_a_profile() {
         let response = get(state.clone(), uri).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
         let body = body_text(response).await;
-        assert!(body.starts_with("# No Markdown at this path"), "{uri}");
+        assert!(body.starts_with("# No page at this address"), "{uri}");
+    }
+}
+
+/// A site that lists its pages, as its build writes them.
+async fn site_with_pages(pages: serde_json::Value) -> String {
+    let app = axum::Router::new().route(
+        "/pages.json",
+        axum::routing::get(move || std::future::ready(axum::Json(pages.clone()))),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    origin
+}
+
+/// The site's build writes the Markdown of its own pages. This API sends a
+/// reader there, and names the closest pages for an address that is not one.
+#[tokio::test]
+async fn a_page_of_the_site_redirects_to_its_copy_and_a_wrong_address_finds_it() {
+    let Some(db) = test_db().await else {
+        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+        return;
+    };
+    let site = site_with_pages(serde_json::json!({ "pages": [
+        { "path": "/blog/bus-factor", "title": "Bus factor", "description": "Who writes half." },
+        { "path": "/pricing", "title": "Pricing", "description": "Free." },
+    ] }))
+    .await;
+    let state = api_state_at(db, &site).await;
+
+    for (uri, target) in [
+        ("/api/md/", "/index.md"),
+        ("/api/md/pricing", "/pricing.md"),
+        ("/api/md/blog/bus-factor", "/blog/bus-factor.md"),
+    ] {
+        let response = get(state.clone(), uri).await;
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT, "{uri}");
+        assert_eq!(
+            header_value(&response, header::LOCATION),
+            format!("{site}{target}")
+        );
     }
 
-    // A reserved segment that IS a page still answers as that page.
-    let response = get(state, "/api/md/leaderboard").await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_report_headers(&response, "/leaderboard");
+    let response = get(state, "/api/md/blog/the-bus-factor-explained").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let body = body_text(response).await;
+    assert!(
+        body.contains(&format!(
+            "- [Bus factor]({site}/blog/bus-factor.md): Who writes half."
+        )),
+        "{body}"
+    );
+    assert!(!body.contains("explained"), "the address is not repeated");
 }
 
 #[tokio::test]
@@ -776,4 +833,126 @@ async fn markdown_routes_degrade_alone_when_the_api_origin_is_unconfigured() {
     // outage.
     let healthy = get(state, "/health").await;
     assert_eq!(healthy.status(), StatusCode::OK);
+}
+
+/// One MCP tool call through the router: the text, and whether it is an error.
+async fn call_tool(state: &ApiState, name: &str, arguments: serde_json::Value) -> (String, bool) {
+    let message = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": name, "arguments": arguments },
+    });
+    let response = router(state.clone())
+        .oneshot(
+            Request::post("/mcp")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(message.to_string()))
+                .expect("build request"),
+        )
+        .await
+        .expect("router response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let answer: serde_json::Value =
+        serde_json::from_str(&body_text(response).await).expect("json answer");
+    let result = &answer["result"];
+    (
+        result["content"][0]["text"]
+            .as_str()
+            .expect("text")
+            .to_string(),
+        result["isError"].as_bool().expect("isError"),
+    )
+}
+
+/// The tools read what the pages read, and a repository without a complete
+/// history never becomes a figure.
+#[tokio::test]
+async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
+    let Some(db) = test_db().await else {
+        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+        return;
+    };
+    let owner = "gitdebt-test-mcp-tools";
+    cleanup(&db, owner).await;
+    let state = api_state(db.clone()).await;
+    let (ready, cold) = (format!("{owner}/ready"), format!("{owner}/cold"));
+    seed_complete_history(&state, &ready, 5).await;
+    seed_public_repo(&state, &cold, 9).await;
+
+    let repository = serde_json::json!({ "repository": format!("https://github.com/{ready}") });
+    let (report, is_error) = call_tool(&state, "get_repository_report", repository.clone()).await;
+    assert!(!is_error, "{report}");
+    let page = body_text(get(state.clone(), &format!("/api/md/{ready}")).await).await;
+    assert_eq!(report, page);
+
+    // Five stars in five seconds of 2023-11-14.
+    let (series, is_error) = call_tool(&state, "get_star_history", repository).await;
+    assert!(!is_error, "{series}");
+    assert!(
+        series.contains("period,total,gained\n2023-11,5,5\n"),
+        "{series}"
+    );
+    assert!(series.contains(&format!("{API_ORIGIN}/api/repos/{ready}/chart.svg")));
+
+    let both = serde_json::json!({ "repositories": [ready, cold] });
+    let (table, is_error) = call_tool(&state, "compare_repositories", both).await;
+    assert!(!is_error, "{table}");
+    assert!(table.contains(&format!("| `{ready}` | 5 |")), "{table}");
+    assert!(table.contains(&format!("| `{cold}` | — |")), "{table}");
+
+    let (queued, is_error) = call_tool(
+        &state,
+        "get_star_history",
+        serde_json::json!({ "repository": cold }),
+    )
+    .await;
+    assert!(!is_error, "{queued}");
+    assert!(
+        queued.contains("Call this tool again in 30 seconds."),
+        "{queued}"
+    );
+
+    cleanup(&db, owner).await;
+}
+
+#[tokio::test]
+async fn mcp_tools_say_how_to_put_a_wrong_argument_right() {
+    let Some(db) = test_db().await else {
+        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+        return;
+    };
+    let state = api_state(db).await;
+    for (tool, arguments, advice) in [
+        (
+            "get_repository_report",
+            serde_json::json!({ "repository": "react" }),
+            "OWNER/REPO",
+        ),
+        (
+            "get_star_history",
+            serde_json::json!({ "repository": "a/b", "from": "2026" }),
+            "YYYY-MM-DD",
+        ),
+        (
+            "get_leaderboard",
+            serde_json::json!({ "days": 14 }),
+            "1, 7, 30, or 365",
+        ),
+        (
+            "compare_repositories",
+            serde_json::json!({ "repositories": ["a/b"] }),
+            "two to 8",
+        ),
+        ("get_readme_images", serde_json::json!({}), "`login`"),
+    ] {
+        let (text, is_error) = call_tool(&state, tool, arguments).await;
+        assert!(is_error, "{tool}: {text}");
+        assert!(text.contains(advice), "{tool}: {text}");
+    }
+
+    // A browser that opens the address is told what it is.
+    let response = get(state, "/mcp").await;
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert!(body_text(response).await.contains("docs/mcp"));
 }

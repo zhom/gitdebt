@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { CATEGORIES } from "@/data/categories";
 import { postDay, publishedPosts } from "@/lib/blog";
 import { allGuides } from "@/lib/guides";
-import { allAlternatives, allUseCases } from "@/lib/reference";
+import { allAlternatives, allIntegrations, allUseCases } from "@/lib/reference";
 import { staticComparisonPaths } from "@/lib/build-catalog";
 
 // The pages this repository writes. Repository reports and profiles have
@@ -32,8 +32,13 @@ const PAGES: SitemapPage[] = [
   // Listed even while the blog is empty: the empty index is `noindex`, and the
   // post-build SEO pass prunes it from the sitemap until a post exists.
   { path: "/blog", changefreq: "weekly", priority: "0.6" },
+  { path: "/docs", changefreq: "monthly", priority: "0.7" },
+  { path: "/docs/api", changefreq: "monthly", priority: "0.7" },
+  { path: "/docs/mcp", changefreq: "monthly", priority: "0.7" },
+  { path: "/pricing", changefreq: "yearly", priority: "0.5" },
   { path: "/tools", changefreq: "monthly", priority: "0.8" },
   { path: "/alternatives", changefreq: "monthly", priority: "0.7" },
+  { path: "/integrations", changefreq: "monthly", priority: "0.8" },
   { path: "/use-cases", changefreq: "monthly", priority: "0.7" },
   { path: "/templates", changefreq: "monthly", priority: "0.7" },
   { path: "/glossary", changefreq: "monthly", priority: "0.6" },
@@ -83,6 +88,7 @@ export const GET: APIRoute = async ({ site }) => {
   };
   const referencePages: SitemapPage[] = [
     ...(await allAlternatives()).map((entry) => ({ base: "/alternatives", entry })),
+    ...(await allIntegrations()).map((entry) => ({ base: "/integrations", entry })),
     ...(await allUseCases()).map((entry) => ({ base: "/use-cases", entry })),
   ].map(({ base, entry }) => ({
     path: `${base}/${entry.id}`,

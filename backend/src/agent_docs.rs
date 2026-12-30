@@ -1,11 +1,7 @@
-//! The Markdown documents that are not about one repository: the home page,
-//! the site's static pages, and the complete README embed catalog.
-//!
-//! A port of `staticMarkdown` / `badgeCatalogMarkdown` in
-//! `frontend/src/lib/agent-markdown.ts` plus `frontend/src/pages/index.md.ts`.
-//! The static site no longer emits `.md` at all; `<page>.md` redirects here, so
-//! these renderers are the only surface serving them and the wording is the
-//! wording that shipped.
+//! The Markdown documents the API writes itself and that are not about one
+//! repository: the complete README embed catalog, and the pages that only look
+//! a subject up. Every other page of the site has a Markdown copy that its own
+//! build writes, and `/api/md/{path}` redirects there.
 //!
 //! `/badges` is the one document worth an agent's full attention: every asset
 //! gitdebt can embed, each as a headed paste-ready snippet, the query reference,
@@ -26,139 +22,24 @@ use crate::agent_prompt::{PLACEHOLDER_SLUG, repo_agent_prompt};
 /// counterpart of [`PLACEHOLDER_SLUG`] for `/api/users/...` assets.
 const PLACEHOLDER_LOGIN: &str = "LOGIN";
 
-/// One page of the static site, in the words its HTML counterpart uses. The
-/// list is the frontend's `STATIC_PAGES`, and the titles and descriptions are
-/// the ones the HTML `<title>`/`<meta>` carry, so an agent that reads the
-/// Markdown and an agent that reads the page agree on what the page is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StaticPage {
-    pub path: &'static str,
-    pub title: &'static str,
-    pub description: &'static str,
-}
-
-const STATIC_PAGES: &[StaticPage] = &[
-    StaticPage {
-        path: "404",
-        title: "Page not found",
-        description: "Search for a public GitHub repository report on gitdebt.",
-    },
-    StaticPage {
-        path: "about",
-        title: "About gitdebt",
-        description: "How gitdebt collects and presents public GitHub repository analytics.",
-    },
-    StaticPage {
-        path: "badges",
-        title: "GitHub repository badges",
-        description: "Badges and README images for public GitHub repositories.",
-    },
-    StaticPage {
-        path: "compare",
-        title: "Compare GitHub repositories",
-        description: "Compare star history and growth for public GitHub repositories.",
-    },
-    StaticPage {
-        path: "fix",
-        title: "Fix broken README images",
-        description: "Find the images of a public README that no longer load, and replace them.",
-    },
-    StaticPage {
-        path: "leaderboard",
-        title: "GitHub repository leaderboard",
-        description: "Public repositories ranked by stars and recent growth.",
-    },
-    StaticPage {
-        path: "privacy",
-        title: "gitdebt privacy policy",
-        description: "The gitdebt privacy and public-data policy.",
-    },
-    StaticPage {
-        path: "profile",
-        title: "GitHub profile statistics",
-        description: "Open aggregate statistics for a user's public GitHub repositories.",
-    },
-    StaticPage {
-        path: "report",
-        title: "GitHub repository report",
-        description: "Open the live analysis of a public repository.",
-    },
-    StaticPage {
-        path: "terms",
-        title: "gitdebt terms",
-        description: "Terms for using gitdebt and its public analytics API.",
-    },
-];
-
-/// The static page at a site path, if there is one.
-///
-/// Surrounding slashes are tolerated so the route can hand over whatever the
-/// URL carried; nothing else is normalized, because a static path that differs
-/// in case is a different URL and must not be answered from here.
-pub fn static_page(path: &str) -> Option<&'static StaticPage> {
-    let path = path.trim_matches('/');
-    STATIC_PAGES.iter().find(|page| page.path == path)
-}
-
-/// `/` — the entry document. Reached at `/api/md/`, so it names the one URL
-/// shape that answers for any public repository rather than only the curated
-/// links the HTML home page offers.
-pub fn render_home(site: &str, api: &str) -> String {
+/// `/report` and `/profile`: pages that are a search field. As Markdown there
+/// is nothing to search, so the document names the addresses that answer.
+pub fn render_lookup(site: &str, api: &str) -> String {
     let (site, api) = (origin(site), origin(api));
-    let sections = [
-        document_header("gitdebt", &format!("{site}/")),
-        "> Star history and repository-health analytics for public GitHub repositories."
-            .to_string(),
-        "gitdebt shows star history, growth, contributors, ownership, language activity, \
-         file change frequency, fix-labelled changes, maintenance cadence, and \
-         README-ready media. Private repositories are never analyzed or counted."
-            .to_string(),
-        "The homepage carries a live health scorecard: four readings from a repository's \
-         own commit history. They are maintenance (commits in the trailing 90 days \
-         against the 90 before), ownership (how many contributors write half the \
-         commits), repair load (the fix-labelled share of file changes), and debt \
-         markers (TODO/FIXME movement)."
+    document(&[
+        document_header(
+            "Report of a repository, a user or an organization",
+            &format!("{site}/report"),
+        ),
+        "In a browser, this page looks up a name. Here, ask for the name directly. It \
+         works for anything public on GitHub."
             .to_string(),
         bullet([
-            format!("[Analyze a repository]({site}/report)"),
-            format!("[Repository leaderboard]({site}/leaderboard)"),
-            format!("[Compare repositories]({site}/compare)"),
-            format!("[Badge catalog]({site}/badges)"),
-            format!("[About and API behavior]({site}/about)"),
-            format!(
-                "[Live Markdown report for any public repository]({api}/api/repos/{PLACEHOLDER_SLUG}/report.md)"
-            ),
+            format!("`{api}/api/md/OWNER/REPO`: star history and repository health"),
+            format!("`{api}/api/md/LOGIN`: totals over the public repositories of an account"),
+            format!("`{api}/api/md/vs/OWNER/REPO/OWNER/REPO`: two repositories side by side"),
         ]),
-    ];
-    document(&sections)
-}
-
-/// One static page. `/badges` is the catalog rather than a stub, exactly as the
-/// prerendered site served it.
-pub fn render_static(page: &StaticPage, site: &str, api: &str) -> String {
-    if page.path == "badges" {
-        return render_badge_catalog(site, api);
-    }
-
-    let site = origin(site);
-    let sections = [
-        document_header(page.title, &format!("{site}/{}", page.path)),
-        format!("> {}", page.description),
-        "gitdebt reports star history, growth, contributors, ownership \
-         concentration, language activity, file change frequency, fix-labelled \
-         changes, maintenance cadence, and README-ready media for public GitHub \
-         repositories."
-            .to_string(),
-        bullet([
-            format!("Repository report: {site}/report"),
-            format!("Repository leaderboard: {site}/leaderboard"),
-            format!("Compare repositories: {site}/compare"),
-            format!("README asset catalog: {site}/badges.md"),
-            format!("API behaviour and methodology: {site}/about"),
-            format!("Agent index: {site}/llms.txt"),
-        ]),
-    ];
-    document(&sections)
+    ])
 }
 
 /// `/badges` — every asset, every snippet, in a form an agent can act on
@@ -248,76 +129,22 @@ mod tests {
     const API: &str = "https://api.gitdebt.com";
 
     #[test]
-    fn static_pages_resolve_by_exact_path() {
-        assert_eq!(
-            static_page("about").map(|page| page.title),
-            Some("About gitdebt")
-        );
-        // The route may hand over the path with its slashes still attached.
-        assert_eq!(static_page("/terms/"), static_page("terms"));
-        // A repository slug must fall through to the repository renderer.
-        assert!(static_page("facebook/react").is_none());
-        assert!(static_page("About").is_none());
-        assert!(static_page("").is_none());
-    }
+    fn lookup_document_names_every_address() {
+        let expected = r##"# Report of a repository, a user or an organization
 
-    #[test]
-    fn home_document_is_stable() {
-        let expected = r##"# gitdebt
+Canonical HTML: https://gitdebt.com/report
 
-Canonical HTML: https://gitdebt.com/
+In a browser, this page looks up a name. Here, ask for the name directly. It works for anything public on GitHub.
 
-> Star history and repository-health analytics for public GitHub repositories.
-
-gitdebt shows star history, growth, contributors, ownership, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media. Private repositories are never analyzed or counted.
-
-The homepage carries a live health scorecard: four readings from a repository's own commit history. They are maintenance (commits in the trailing 90 days against the 90 before), ownership (how many contributors write half the commits), repair load (the fix-labelled share of file changes), and debt markers (TODO/FIXME movement).
-
-- [Analyze a repository](https://gitdebt.com/report)
-- [Repository leaderboard](https://gitdebt.com/leaderboard)
-- [Compare repositories](https://gitdebt.com/compare)
-- [Badge catalog](https://gitdebt.com/badges)
-- [About and API behavior](https://gitdebt.com/about)
-- [Live Markdown report for any public repository](https://api.gitdebt.com/api/repos/OWNER/REPO/report.md)
+- `https://api.gitdebt.com/api/md/OWNER/REPO`: star history and repository health
+- `https://api.gitdebt.com/api/md/LOGIN`: totals over the public repositories of an account
+- `https://api.gitdebt.com/api/md/vs/OWNER/REPO/OWNER/REPO`: two repositories side by side
 "##;
-        assert_eq!(render_home(SITE, API), expected);
-        // A configured origin with a trailing slash must not double it, and
-        // that holds for the API origin as much as for the site's.
+        assert_eq!(render_lookup(SITE, API), expected);
+        // A configured origin with a trailing slash must not double it.
         assert_eq!(
-            render_home("https://gitdebt.com/", "https://api.gitdebt.com/"),
+            render_lookup("https://gitdebt.com/", "https://api.gitdebt.com/"),
             expected
-        );
-    }
-
-    #[test]
-    fn static_document_is_stable() {
-        let expected = r##"# About gitdebt
-
-Canonical HTML: https://gitdebt.com/about
-
-> How gitdebt collects and presents public GitHub repository analytics.
-
-gitdebt reports star history, growth, contributors, ownership concentration, language activity, file change frequency, fix-labelled changes, maintenance cadence, and README-ready media for public GitHub repositories.
-
-- Repository report: https://gitdebt.com/report
-- Repository leaderboard: https://gitdebt.com/leaderboard
-- Compare repositories: https://gitdebt.com/compare
-- README asset catalog: https://gitdebt.com/badges.md
-- API behaviour and methodology: https://gitdebt.com/about
-- Agent index: https://gitdebt.com/llms.txt
-"##;
-        let page = static_page("about").expect("about page");
-        assert_eq!(render_static(page, SITE, API), expected);
-    }
-
-    /// `/badges` is the catalog, not a stub, exactly as the prerendered site
-    /// served it — the route dispatches on the page list alone.
-    #[test]
-    fn badges_static_page_renders_the_catalog() {
-        let page = static_page("badges").expect("badges page");
-        assert_eq!(
-            render_static(page, SITE, API),
-            render_badge_catalog(SITE, API)
         );
     }
 
@@ -909,16 +736,10 @@ The `/badges` page and every repository report carry an *Ask an agent* button th
 
     #[test]
     fn identical_input_renders_identical_bytes() {
-        assert_eq!(render_home(SITE, API), render_home(SITE, API));
         // Both origins are normalized upstream; neither may produce `host//path`.
         assert_eq!(
             render_badge_catalog(SITE, API),
             render_badge_catalog("https://gitdebt.com/", "https://api.gitdebt.com/")
-        );
-        let page = static_page("privacy").expect("privacy page");
-        assert_eq!(
-            render_static(page, SITE, API),
-            render_static(page, SITE, API)
         );
     }
 
@@ -930,8 +751,8 @@ The `/badges` page and every repository report carry an *Ask an agent* button th
         assert!(!rendered.contains("gitdebt.com"));
         assert!(rendered.contains("Canonical HTML: https://staging.example/badges"));
         assert!(
-            render_home("https://staging.example", "https://api.staging.example")
-                .contains("https://api.staging.example/api/repos/OWNER/REPO/report.md")
+            render_lookup("https://staging.example", "https://api.staging.example")
+                .contains("https://api.staging.example/api/md/OWNER/REPO")
         );
     }
 }

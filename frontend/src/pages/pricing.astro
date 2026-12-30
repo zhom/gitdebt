@@ -1,0 +1,118 @@
+---
+export const prerender = true;
+
+import Sheet from "@/layouts/Sheet.astro";
+import KeyFacts from "@/components/KeyFacts.astro";
+import {
+  BODY,
+  BREADCRUMB,
+  CRUMB,
+  HEADING,
+  LEAD,
+  MEASURE,
+  PROSE_LINK,
+  TITLE,
+} from "@/components/style-tokens";
+import { RATE_LIMITS } from "@/data/facts";
+import { staticApiBase } from "@/lib/static-api-base";
+
+const rows = [
+  ["Price", "$0"],
+  ["Who it is for", "Everyone: developers, maintainers, companies and AI agents"],
+  ["Sign-up", "Not needed. No credit card"],
+  ["Repositories", "Every public GitHub repository"],
+  ["README images", "Every chart, card and badge"],
+  ["API and MCP server", "Included, with no key"],
+  ["Fees", "None"],
+];
+---
+
+<Sheet
+  title="Pricing: gitdebt is free · gitdebt"
+  description="gitdebt is free: $0, no paid plan, no account and no credit card. What it includes, and the request limits of the API."
+  canonicalPath="/pricing"
+  ogImage={`${staticApiBase()}/api/og.png`}
+>
+  <section class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-8 pb-14">
+      <nav aria-label="Breadcrumb" class={BREADCRUMB}>
+        <a href="/" class={CRUMB}>gitdebt</a>
+        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+        <span class="text-ink">pricing</span>
+      </nav>
+      <h1 class:list={["mt-6", TITLE]}>gitdebt is free</h1>
+      <p class:list={["mt-5", LEAD, MEASURE]}>
+        There is one plan, it costs $0, and it includes everything. You need no
+        account and no credit card.
+      </p>
+    </div>
+  </section>
+
+  <section class="border-b border-rule bg-table">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <h2 class={HEADING}>What you get</h2>
+      <table class="mt-8 w-full border border-rule-strong bg-paper text-left text-[0.875rem] leading-[1.65]">
+        <thead class="border-b border-rule">
+          <tr>
+            <th scope="col" class="w-1/3 px-4 py-3 font-normal text-ink-3 sm:w-1/4">
+              Plan
+            </th>
+            <th scope="col" class="px-4 py-3 font-draft text-[1.0625rem] font-normal text-ink">
+              Free
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-rule">
+          {
+            rows.map(([term, value]) => (
+              <tr class="align-top">
+                <th scope="row" class="px-4 py-3 font-normal text-ink">{term}</th>
+                <td class="px-4 py-3 text-ink-2">{value}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <h2 class:list={["mt-16", HEADING]}>Request limits</h2>
+      <p class:list={["mt-4", BODY, MEASURE]}>
+        For one IP address, in 10 seconds:
+      </p>
+      <table class="mt-6 w-full border border-rule-strong bg-paper text-left text-[0.875rem] leading-[1.65]">
+        <thead class="border-b border-rule">
+          <tr class="text-ink-3">
+            <th scope="col" class="px-4 py-3 font-normal">Requests for</th>
+            <th scope="col" class="px-4 py-3 text-right font-normal">Limit</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-rule">
+          {
+            RATE_LIMITS.map((entry) => (
+              <tr class="align-top">
+                <th scope="row" class="px-4 py-3 font-normal text-ink">{entry.covers}</th>
+                <td class="px-4 py-3 text-right font-mono tabular-nums text-ink-2">{entry.limit}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+      <p class:list={["mt-6", BODY, MEASURE]}>
+        A request over the limit gets the status 429 with the seconds to wait. If
+        you need more, <a
+          href="https://github.com/zhom/gitdebt#self-host-and-develop"
+          class={PROSE_LINK}>run gitdebt on your own server</a
+        >. The code has the MIT license.
+      </p>
+    </div>
+  </section>
+
+  <section class="bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <h2 class={HEADING}>Key facts</h2>
+      <KeyFacts class="mt-8" />
+      <p class:list={["mt-8", BODY]}>
+        Next: <a href="/docs" class={PROSE_LINK}>Quickstart</a>
+      </p>
+    </div>
+  </section>
+</Sheet>

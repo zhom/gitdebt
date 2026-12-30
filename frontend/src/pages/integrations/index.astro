@@ -1,0 +1,48 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { allIntegrations } from "@/lib/reference";
+
+const integrations = await allIntegrations();
+const updated = integrations.map((entry) => entry.data.updatedDate).sort().at(-1) ?? "";
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+---
+
+<ReferencePage
+  heading="Star history in the tools you use"
+  metaTitle="Star history for GitHub Actions, Renovate and more"
+  description="Free gitdebt integrations for GitHub Actions, Renovate, the GitHub CLI, Shields.io and browsers. Open source, with no account and no key."
+  path="/integrations"
+  lead="Each integration is free and open source, and needs no account or key."
+  updated={updated}
+  schemaType="CollectionPage"
+  related={[
+    { label: "Repository stats API", href: "/guides/repository-stats-api" },
+    { label: "Free GitHub tools", href: "/tools" },
+    { label: "GitHub bot", href: "/bot" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "gitdebt integrations",
+      numberOfItems: integrations.length,
+      itemListElement: integrations.map((entry, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: entry.data.title,
+        url: `${site}/integrations/${entry.id}`,
+      })),
+    },
+  ]}
+>
+  {
+    integrations.map((entry) => (
+      <>
+        <h2>
+          <a href={`/integrations/${entry.id}`}>{entry.data.title}</a>
+        </h2>
+        <p>{entry.data.description}</p>
+      </>
+    ))
+  }
+</ReferencePage>

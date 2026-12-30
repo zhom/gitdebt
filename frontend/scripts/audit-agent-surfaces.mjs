@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { hasLiveMarkdown, markdownHref } from "../src/lib/static-routing.mjs";
 import { CANONICAL_ALIASES } from "./audit-seo.mjs";
 
 const DEFAULT_SITE = "https://gitdebt.com";
@@ -43,11 +44,8 @@ function markdownAlternate(html) {
 }
 
 /**
- * Every page must advertise its Markdown representation, and every one of
- * those now lives on the API at `/api/md/{path}` — the site prerenders none.
- * The two halves are one invariant: an emitted `.md` file would be shadowed by
- * the `/*.md` redirect and served as HTML by the 404 fallback instead, so a
- * page pointing at itself is the failure this audit exists to catch.
+ * Every page names its Markdown, and the address it names answers: the API's
+ * for a page that the API renders live, else a file of this build.
  */
 export function auditAgentSurfaces({
   distDir,
@@ -57,55 +55,64 @@ export function auditAgentSurfaces({
   const absoluteDist = path.resolve(distDir);
   const errors = [];
   const htmlFiles = walk(absoluteDist, ".html");
-  const apiOrigin = new URL(apiBase).origin;
+  const origins = { site: new URL(site).origin, api: new URL(apiBase).origin };
+  let copies = 0;
 
   for (const file of htmlFiles) {
     const route = routeForHtml(absoluteDist, file);
     // A canonical alias is a copy of another page, and so is its Markdown.
     const source = CANONICAL_ALIASES.get(route) ?? route;
-    // The home page is the empty path, not a segment named `index`.
-    const expectedPath = source === "/" ? "/api/md/" : `/api/md${source}`;
-    const html = fs.readFileSync(file, "utf8");
-    const alternate = markdownAlternate(html);
-    if (!alternate) {
-      errors.push(`${route}: missing text/markdown alternate`);
-      continue;
-    }
-    let url;
-    try {
-      url = new URL(alternate, site);
-    } catch {
-      errors.push(`${route}: invalid Markdown alternate`);
-      continue;
-    }
-    if (url.origin !== apiOrigin || url.pathname !== expectedPath) {
+    const expected = markdownHref(source, origins);
+    const alternate = markdownAlternate(fs.readFileSync(file, "utf8"));
+    if (alternate !== expected) {
       errors.push(
-        `${route}: Markdown alternate is ${url.href}, expected ${apiOrigin}${expectedPath}`,
+        alternate
+          ? `${route}: Markdown alternate is ${alternate}, expected ${expected}`
+          : `${route}: missing text/markdown alternate`,
       );
+      continue;
+    }
+    if (hasLiveMarkdown(source)) continue;
+    copies += 1;
+    const copy = path.join(absoluteDist, new URL(expected).pathname);
+    if (!fs.existsSync(copy)) {
+      errors.push(`${route}: names ${expected}, which the build did not write`);
     }
   }
 
-  for (const file of walk(absoluteDist, ".md")) {
-    errors.push(
-      `${path.relative(absoluteDist, file)}: Markdown is served by the API, not prerendered`,
-    );
-  }
-
-  for (const required of ["llms.txt", "llms-full.txt"]) {
+  for (const required of ["llms.txt", "llms-full.txt", "pages.json"]) {
     if (!fs.existsSync(path.join(absoluteDist, required))) {
       errors.push(`missing ${required}`);
+    }
+  }
+  // An agent starts here, so an address in it that leads nowhere costs the most.
+  const index = path.join(absoluteDist, "llms.txt");
+  const listed = fs.existsSync(index) ? fs.readFileSync(index, "utf8") : "";
+  for (const [, href] of listed.matchAll(/\]\((https?:[^)]+)\)/g)) {
+    const url = new URL(href);
+    if (url.origin !== origins.site) continue;
+    if (!fs.existsSync(path.join(absoluteDist, url.pathname))) {
+      errors.push(`llms.txt: ${href} is not in this build`);
     }
   }
   const robots = fs.existsSync(path.join(absoluteDist, "robots.txt"))
     ? fs.readFileSync(path.join(absoluteDist, "robots.txt"), "utf8")
     : "";
-  for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) {
-    if (!new RegExp(`User-agent:\\s*${bot}[\\s\\S]*?Allow:\\s*/`, "i").test(robots)) {
+  for (const bot of [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "ClaudeBot",
+    "Claude-User",
+    "PerplexityBot",
+    "Google-Extended",
+  ]) {
+    if (!new RegExp(`User-agent:\\s*${bot}\\b[\\s\\S]*?Allow:\\s*/`, "i").test(robots)) {
       errors.push(`robots.txt does not explicitly allow ${bot}`);
     }
   }
 
-  return { pages: htmlFiles.length, errors };
+  return { pages: htmlFiles.length, copies, errors };
 }
 
 function main() {
@@ -117,7 +124,7 @@ function main() {
     return;
   }
   console.log(
-    `Agent surfaces audit: ${result.pages} HTML pages point at /api/md, none prerender Markdown`,
+    `Agent surfaces audit: ${result.pages} HTML pages name their Markdown, ${result.copies} from this build`,
   );
 }
 

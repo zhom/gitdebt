@@ -19,6 +19,13 @@ curl "https://api.gitdebt.com/api/repos/facebook/react/stars.json?from=2026-01-0
 
 `report.md` answers 200 with the report. For a repository that nobody opened before, it answers 202, puts the repository in a queue and tells you when to ask again.
 
+The [GitHub CLI](https://cli.github.com) can print the same data. Run `gh gitdebt instructions` for a summary written for coding agents:
+
+```bash
+gh extension install zhom/gh-gitdebt
+gh gitdebt facebook/react --json
+```
+
 ## Put a chart in a README
 
 Paste this into `README.md` and replace `OWNER/REPO`:
@@ -53,7 +60,7 @@ claude mcp add --transport http gitdebt https://api.gitdebt.com/mcp
 
 [MCP server](/docs/mcp) has the setup for other clients and the list of tools.
 
-An agent with a shell and no MCP client can install the skill, which points it to these docs:
+An agent with a shell and no MCP client can install the skill, which sends it to the CLI and to these docs:
 
 ```bash
 npx skills add zhom/gitdebt

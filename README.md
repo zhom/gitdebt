@@ -276,6 +276,7 @@ For a repository that gitdebt has not read yet, `report.md` answers 202 and puts
 For AI agents:
 
 - MCP server, no key: `claude mcp add --transport http gitdebt https://api.gitdebt.com/mcp`. The [setup page](https://gitdebt.com/docs/mcp) has other clients and the tools.
+- CLI: `gh extension install zhom/gh-gitdebt`, then `gh gitdebt instructions`.
 - Skill: `npx skills add zhom/gitdebt`.
 - Add `.md` to the address of any page for its Markdown copy, for example `https://gitdebt.com/facebook/react.md`.
 - [llms.txt](https://gitdebt.com/llms.txt) lists where to start, and [llms-full.txt](https://gitdebt.com/llms-full.txt) has all the docs in one file.

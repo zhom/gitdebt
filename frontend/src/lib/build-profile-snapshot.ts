@@ -1,4 +1,5 @@
 import type { UserAnalyze, UserStats } from "@/components/LiveUserProfile";
+import { retryDelay, waitForStartSlot } from "@/lib/build-pace";
 import { staticApiBase } from "@/lib/static-api-base";
 
 export type BuildProfileSnapshot = {
@@ -33,12 +34,14 @@ type Read<T> = { data: T | null; status: number; error: string | null };
 
 async function read<T>(path: string): Promise<Read<T>> {
   let last: Read<T> = { data: null, status: 0, error: null };
+  let wait = 0;
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       if (retriesLeft <= 0) return last;
       retriesLeft -= 1;
-      await new Promise((resolve) => setTimeout(resolve, 1_000 * 2 ** (attempt - 1)));
+      await new Promise((resolve) => setTimeout(resolve, wait));
     }
+    await waitForStartSlot();
     try {
       const response = await fetch(`${staticApiBase()}${path}`, {
         headers: { accept: "application/json" },
@@ -48,9 +51,11 @@ async function read<T>(path: string): Promise<Read<T>> {
       if (response.ok) return { data: (await response.json()) as T, status, error: null };
       last = { data: null, status, error: `backend returned ${status}` };
       if (status < 500 && status !== 429) return last;
+      wait = retryDelay(response, attempt);
     } catch (thrown) {
       const error = thrown instanceof Error ? thrown.message : String(thrown);
       last = { data: null, status: 0, error };
+      wait = 1_000;
     }
   }
   return last;

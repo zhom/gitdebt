@@ -108,10 +108,10 @@ test("static repo pages share rate-aware snapshots and comparisons self-heal liv
       `${relative} bypasses the shared deploy snapshot scheduler`,
     );
   }
-  assert.match(
-    read("src/lib/build-repo-snapshot.ts"),
-    /STATIC_ANALYZE_INTERVAL_MS/,
-  );
+  assert.match(read("src/lib/build-pace.ts"), /STATIC_ANALYZE_INTERVAL_MS/);
+  for (const relative of ["src/lib/build-repo-snapshot.ts", "src/lib/build-profile-snapshot.ts"]) {
+    assert.match(read(relative), /await waitForStartSlot\(\)/, `${relative} reads the API unpaced`);
+  }
   assert.match(
     read("src/pages/vs/[owner1]/[repo1]/[owner2]/[repo2].astro"),
     /LiveVsComparison[\s\S]*client:load/,

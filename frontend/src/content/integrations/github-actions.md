@@ -55,4 +55,4 @@ The comment stays current when the pull request changes, and goes away when it a
 
 The action sends the names of the new packages to gitdebt, and no token. Do not use it when your package names are private.
 
-See [an example pull request](https://github.com/zhom/gitdebt-dependency-action/pull/1) or the [source and all inputs](https://github.com/zhom/gitdebt-dependency-action).
+The action is in the [GitHub Marketplace](https://github.com/marketplace/actions/new-dependency-report). See [an example pull request](https://github.com/zhom/gitdebt-dependency-action/pull/1) or the [source and all inputs](https://github.com/zhom/gitdebt-dependency-action).

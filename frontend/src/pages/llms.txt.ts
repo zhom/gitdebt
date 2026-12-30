@@ -66,7 +66,7 @@ export const GET: APIRoute = async ({ site }) => {
     "## Choose and compare",
     [
       page("Tools", "/tools", "what each page of gitdebt does"),
-      page("Integrations", "/integrations", "GitHub Actions, Renovate, the GitHub CLI, Shields.io and browsers"),
+      page("Integrations", "/integrations", "VS Code, GitHub Actions, Renovate, the GitHub CLI, Shields.io and browsers"),
       page("Use cases", "/use-cases", "check a dependency, measure a launch, give an agent GitHub data"),
       page("Alternatives", "/alternatives", "tools that chart GitHub stars, contributors or activity, side by side"),
       page("README templates", "/templates", "README.md templates for a library, an application or a profile"),

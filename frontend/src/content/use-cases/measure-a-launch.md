@@ -34,6 +34,8 @@ Note the average stars per day of the last 30 days. The report of your repositor
 2. Point at a day to read its stars, or use the arrow keys to go from day to day.
 3. Write down which post went out on which day. A curve cannot tell you the source of a star.
 
+To get a message when the repository passes a star milestone, start a workflow with the [n8n trigger](/integrations/n8n).
+
 A second, smaller rise some days later is often a newsletter or a video that picked up the first post.
 
 ## Two weeks later

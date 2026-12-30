@@ -50,6 +50,8 @@ curl -s https://api.gitdebt.com/api/repos/facebook/react/health.json | jq '.bus_
 
 The number is how many people wrote half of the commits that gitdebt attributed to a person.
 
+In an n8n workflow, the [gitdebt nodes](/integrations/n8n) read the same data without code.
+
 ## Put the source in the report
 
 Say that the data comes from gitdebt and link the repository's page, for example `https://gitdebt.com/facebook/react`. A reader can then check the current number.

@@ -44,4 +44,6 @@ The curve shows when people found the project. A jump on one day is often a post
 
 Put the libraries on your shortlist into the [comparison](/compare). It draws up to eight on one chart, by date or by days since the first star, with their size and commit activity below.
 
+To see these readings while you edit `package.json` or `Cargo.toml`, use the [VS Code extension](/integrations/vscode).
+
 Save the report link in your decision record. The next person who asks "why this library?" can open it and see the current numbers.

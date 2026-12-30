@@ -30,14 +30,15 @@ function read(folder) {
 }
 
 const alternatives = read("alternatives");
+const integrations = read("integrations");
 const useCases = read("use-cases");
-const pages = [...alternatives, ...useCases];
+const pages = [...alternatives, ...integrations, ...useCases];
 
 function exists(href) {
   const route = href.split(/[?#]/)[0];
   if (route === "/") return true;
   const [, first, second] = route.split("/");
-  if (second && ["blog", "guides", "alternatives", "use-cases"].includes(first)) {
+  if (second && ["blog", "guides", "alternatives", "integrations", "use-cases"].includes(first)) {
     return fs.existsSync(path.join(ROOT, "src/content", first, `${second}.md`));
   }
   return (

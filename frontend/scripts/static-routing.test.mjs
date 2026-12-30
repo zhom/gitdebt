@@ -82,6 +82,7 @@ function validOutput(directory, redirects = null) {
     "fix",
     "glossary",
     "guides",
+    "integrations",
     "leaderboard",
     "pricing",
     "privacy",
@@ -142,6 +143,7 @@ function validOutput(directory, redirects = null) {
 /compare/ /compare 301
 /docs/ /docs 301
 /guides/ /guides 301
+/integrations/ /integrations 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301
 /pricing/ /pricing 301

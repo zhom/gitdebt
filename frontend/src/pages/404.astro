@@ -4,7 +4,15 @@ export const prerender = true;
 import Sheet from "@/layouts/Sheet.astro";
 import { LiveRepoReport } from "@/components/LiveRepoReport";
 import { SeriesProvenance } from "@/components/SeriesProvenance";
-import { BODY, CAPTION, MEASURE, PANEL, TITLE } from "@/components/style-tokens";
+import {
+  BODY,
+  CAPTION,
+  HEADING,
+  MEASURE,
+  PANEL,
+  PROSE_LINK,
+  TITLE,
+} from "@/components/style-tokens";
 import { staticApiBase } from "@/lib/static-api-base";
 
 const apiBase = staticApiBase();
@@ -13,6 +21,20 @@ const apiBase = staticApiBase();
 // site prerenders none, so this route answers for any public repository —
 // including the one whose missing static page brought the agent here.
 const agentMarkdown = `${apiBase}/api/md/{owner}/{repo}`;
+
+/** In the served HTML, for a reader that runs no script and has a wrong address. */
+const pages = [
+  { path: "/docs", what: "Quickstart: read a repository, add a chart, connect an agent" },
+  { path: "/docs/api", what: "API reference: every endpoint, status code and limit" },
+  { path: "/docs/mcp", what: "MCP server: setup and tools" },
+  { path: "/badges", what: "Charts, cards and badges for a README" },
+  { path: "/fix", what: "Replace README images that no longer load" },
+  { path: "/compare", what: "Star growth of up to eight repositories" },
+  { path: "/leaderboard", what: "Repositories by stars and by stars gained" },
+  { path: "/guides", what: "Guides for README images and repository data" },
+  { path: "/pricing", what: "gitdebt is free" },
+  { path: "/about", what: "Where each figure comes from" },
+];
 
 /**
  * The served title stays "Page not found", and that is correct.
@@ -77,6 +99,22 @@ const ogImage = `${apiBase}/api/og.png`;
       <p class:list={["mt-8", CAPTION, MEASURE]}>
         A repository gitdebt has already drawn has its own page at
         <span class="font-mono">gitdebt.com/owner/name</span>.
+      </p>
+
+      <h2 class:list={["mt-16", HEADING]}>Pages on gitdebt</h2>
+      <ul role="list" class="mt-6 grid gap-x-12 gap-y-3 sm:grid-cols-2">
+        {
+          pages.map((page) => (
+            <li class={BODY}>
+              <a href={page.path} class:list={[PROSE_LINK, "text-ink"]}>{page.path}</a>
+              <span class="block">{page.what}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class:list={["mt-8", CAPTION, MEASURE]}>
+        For the addresses closest to the one you tried, request
+        <span class="font-mono">{apiBase}/api/md/PATH</span> with its path.
       </p>
     </div>
   </section>

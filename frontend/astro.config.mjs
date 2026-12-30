@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
+import { writePageMarkdown } from "./src/lib/agent-pages.mjs";
 
 /**
  * The API origin Vite resolved for this build, i.e. the exact value
@@ -44,57 +46,85 @@ function apiBaseForRedirects() {
 }
 
 /**
+ * Addresses that agents and people try and that were never pages here, each
+ * with the page that answers the question. Their first segments are reserved
+ * in `static-routing.mjs`, so none of them hides a GitHub login's profile.
+ */
+const GUESSED_ADDRESSES = [
+  ["/api", "/docs/api"],
+  ["/docs/quickstart", "/docs"],
+  ["/faq", "/#faq"],
+  ["/mcp", "/docs/mcp"],
+  ["/quickstart", "/docs"],
+  ["/skill.md", "/skills/gitdebt/SKILL.md"],
+];
+
+/**
  * The only source of `_redirects`. It cannot live in `public/` because the
  * Markdown destinations have to carry the per-deploy API origin, and it cannot
  * be an Astro endpoint because `src/pages/` skips every `_`-prefixed entry.
  * @param {string} apiBase
+ * @param {string[]} markdownPages Site paths that have a built `.md` file.
  */
-function pagesRedirects(apiBase) {
+function pagesRedirects(apiBase, markdownPages) {
+  const copies = markdownPages.map((page) => {
+    const file = `${page === "/" ? "/index" : page}.md`;
+    return `${file} ${file} 200`;
+  });
   return `/about/ /about 301
 /badges/ /badges 301
 /blog/ /blog 301
 /bot/ /bot 301
 /compare/ /compare 301
+/docs/ /docs 301
 /fix/ /fix 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301
+/pricing/ /pricing 301
 /report/ /report 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301
-# \`/*.md\` captures the site path without the extension, and the home page's
-# path is empty, so \`/.md\` already lands on \`/api/md/\`. \`/index.md\` does not:
-# \`index\` would ride through as a literal path segment. It has to stay above
-# the first placeholder rule — Cloudflare stops classifying rules as static
-# once it has seen a dynamic one, and only static rules are matched ahead of
-# every splat.
-/index.md ${apiBase}/api/md/ 302
+${GUESSED_ADDRESSES.map(([from, to]) => `${from} ${to} 301`).join("\n")}
+# The built Markdown copies. A redirect is matched before the asset lookup, so
+# without a rule of its own each file would be shadowed by \`/*.md\` below. A
+# rewrite to itself serves the file. These rules are static and have to stay
+# above the first placeholder rule: Cloudflare stops classifying rules as
+# static once it has seen a dynamic one, and only static rules are matched
+# ahead of every splat.
+${copies.join("\n")}
+/skills/gitdebt/SKILL.md /skills/gitdebt/SKILL.md 200
 /u/:login/ /:login 301
 /u/:login /:login 301
 /:first/:second/ /:first/:second 301
 /vs/:owner1/:repo1/:owner2/:repo2/ /vs/:owner1/:repo1/:owner2/:repo2 301
-# Every Markdown representation is rendered live by the API; the site emits
-# none. Redirects are evaluated before asset lookup, so reintroducing a
-# prerendered \`.md\` page would be shadowed by this rule and silently never
-# served. Declared after \`/u/:login\` so a legacy \`/u/{login}.md\` canonicalizes
+# Every other Markdown address is rendered live by the API: repositories,
+# logins, comparisons and categories, and the notice for a path that does not
+# exist. Declared after \`/u/:login\` so a legacy \`/u/{login}.md\` canonicalizes
 # to \`/{login}.md\` first and reaches \`/api/md/{login}\`, not \`/api/md/u/{login}\`.
 /*.md ${apiBase}/api/md/:splat 302
 `;
 }
 
 /** @type {import("astro").AstroIntegration} */
-const emitPagesRedirects = {
-  name: "gitdebt:pages-redirects",
+const emitAgentPages = {
+  name: "gitdebt:agent-pages",
   hooks: {
     "astro:build:done": async ({ dir, logger }) => {
       const apiBase = apiBaseForRedirects();
+      const pages = await writePageMarkdown(fileURLToPath(dir));
       await fs.writeFile(
         new URL("./_redirects", dir),
-        pagesRedirects(apiBase),
+        pagesRedirects(
+          apiBase,
+          pages.map((page) => page.path),
+        ),
         "utf8",
       );
-      logger.info(`_redirects: Markdown routes resolve to ${apiBase}/api/md/`);
+      logger.info(
+        `${pages.length} pages have a .md copy, the rest resolve to ${apiBase}/api/md/`,
+      );
     },
   },
 };
@@ -106,7 +136,7 @@ export default defineConfig({
     // normalize `/route` to `/route/`, fighting our no-trailing-slash canonicals.
     format: "file",
   },
-  integrations: [react(), emitPagesRedirects],
+  integrations: [react(), emitAgentPages],
   site: process.env.PUBLIC_SITE_URL ?? "https://gitdebt.com",
   trailingSlash: "never",
   prerenderConflictBehavior: "error",

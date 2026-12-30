@@ -157,4 +157,18 @@ const legal = defineCollection({
   schema: z.strictObject({ updated: postDate }),
 });
 
-export const collections = { blog, guides, legal };
+/**
+ * The documentation: `src/content/docs/{slug}.md` is published at
+ * `/docs/{slug}`, and `index.md` at `/docs`. `order` is the reading order.
+ */
+const docs = defineCollection({
+  loader: glob({ base: "./src/content/docs", pattern: "*.md" }),
+  schema: z.strictObject({
+    title: z.string(),
+    metaTitle: z.string(),
+    description: z.string(),
+    order: z.number().int().positive(),
+  }),
+});
+
+export const collections = { blog, docs, guides, legal };

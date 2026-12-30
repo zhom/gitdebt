@@ -11,10 +11,12 @@ const REQUIRED_FILE_ROUTES = [
   "blog.html",
   "bot.html",
   "compare.html",
+  "docs.html",
   "fix.html",
   "guides.html",
   "in-tweet.html",
   "leaderboard.html",
+  "pricing.html",
   "privacy.html",
   "profile.html",
   "report.html",
@@ -27,10 +29,12 @@ const CANONICAL_SLASH_ROUTES = [
   ["/blog/", "/blog"],
   ["/bot/", "/bot"],
   ["/compare/", "/compare"],
+  ["/docs/", "/docs"],
   ["/fix/", "/fix"],
   ["/guides/", "/guides"],
   ["/in-tweet/", "/in-tweet"],
   ["/leaderboard/", "/leaderboard"],
+  ["/pricing/", "/pricing"],
   ["/privacy/", "/privacy"],
   ["/profile/", "/profile"],
   ["/report/", "/report"],
@@ -375,6 +379,14 @@ function emittedHtmlRoutes(absoluteDist) {
   return [...routes];
 }
 
+/** The Markdown files of the output, as site paths. */
+function emittedMarkdown(absoluteDist) {
+  return fs
+    .readdirSync(absoluteDist, { recursive: true })
+    .filter((entry) => entry.endsWith(".md"))
+    .map((entry) => `/${entry.split(path.sep).join("/")}`);
+}
+
 function exactRedirectChain(rules, source) {
   const exact = new Map(
     rules
@@ -408,7 +420,9 @@ function exactRedirectCycles(rules) {
   const exact = new Map(
     rules
       .filter(
-        ({ source, destination }) =>
+        ({ source, destination, status }) =>
+          // A 200 rewrites the asset lookup. The client is sent nowhere.
+          status !== "200" &&
           !/[*:]/.test(source) &&
           destination.startsWith("/") &&
           !/[*:]/.test(destination),
@@ -621,29 +635,31 @@ export function auditPagesRouting({ distDir, apiBase }) {
         return false;
       }
     });
-    // Both Markdown rules must exist and must be 302s, whatever origin they
-    // point at — that is a property of the file, not of the deployment, so it
-    // is enforced every time. `/index.md` is separate because the splat would
-    // otherwise send it to `/api/md/index`, which is not the home page.
-    for (const [source, expectedPath] of [
-      ["/index.md", "/api/md/"],
-      ["/*.md", "/api/md/:splat"],
-    ]) {
-      const rule = rules.find((candidate) => candidate.source === source);
-      if (!rule || rule.status !== "302") {
-        errors.push(`Missing Markdown redirect: ${source} → …${expectedPath} 302`);
-        continue;
-      }
-      let destinationPath = null;
-      try {
-        destinationPath = new URL(rule.destination).pathname;
-      } catch {
-        // A relative destination cannot reach the API at all.
-      }
-      if (destinationPath !== expectedPath) {
+    // Whatever has no built copy is rendered by the API. That is a property of
+    // the file, not of the deployment, so it is enforced every time.
+    const splat = rules.find(({ source }) => source === "/*.md");
+    if (!splat || splat.status !== "302") {
+      errors.push("Missing Markdown redirect: /*.md → …/api/md/:splat 302");
+    } else if (!markdownRules.includes(splat) || !splat.destination.endsWith("/api/md/:splat")) {
+      errors.push(
+        `Markdown redirect /*.md targets ${splat.destination}, expected a path of /api/md/:splat`,
+      );
+    }
+
+    // A rule is matched before the asset lookup, so a built `.md` file is
+    // served only when a rewrite to itself comes ahead of the splat. It has to
+    // be static too: Cloudflare stops classifying rules as static after the
+    // first dynamic one.
+    const firstDynamic = rules.findIndex(({ source }) => isDynamicSource(source));
+    for (const file of emittedMarkdown(absoluteDist)) {
+      const index = rules.findIndex(({ source }) => source === file);
+      const rule = rules[index];
+      if (!rule || rule.status !== "200" || rule.destination !== file) {
+        errors.push(`${file} is shadowed by /*.md: it needs the rule ${file} ${file} 200`);
+      } else if (firstDynamic !== -1 && index > firstDynamic) {
         errors.push(
-          `Markdown redirect ${source} targets ${rule.destination}, ` +
-            `expected a path of ${expectedPath}`,
+          `${file} must be declared before ${rules[firstDynamic].source} ` +
+            "or Cloudflare demotes it below the splat rules",
         );
       }
     }
@@ -659,26 +675,6 @@ export function auditPagesRouting({ distDir, apiBase }) {
           );
         }
       }
-    }
-
-    // Cloudflare stops classifying rules as static after the first dynamic
-    // one, and only static rules are matched ahead of every splat, so a
-    // `/index.md` declared below a placeholder rule is never reached.
-    const indexMarkdownIndex = rules.findIndex(
-      ({ source }) => source === "/index.md",
-    );
-    const firstDynamicIndex = rules.findIndex(({ source }) =>
-      isDynamicSource(source),
-    );
-    if (
-      indexMarkdownIndex !== -1 &&
-      firstDynamicIndex !== -1 &&
-      indexMarkdownIndex > firstDynamicIndex
-    ) {
-      errors.push(
-        `/index.md must be declared before ${rules[firstDynamicIndex].source} ` +
-          "or Cloudflare demotes it below the splat rules",
-      );
     }
 
     // `/u/{login}.md` has to canonicalize to `/{login}.md` first, or it
@@ -722,13 +718,14 @@ export function auditPagesRouting({ distDir, apiBase }) {
 
     errors.push(...framingErrors(rules));
 
-    // The site emits no Markdown, so a `/*.md` block types nothing but the
-    // HTML 404 fallback Cloudflare serves for an unmatched `.md` path — and
-    // `nosniff` then makes that mislabel unrecoverable for the client.
-    if (rules.some(({ source }) => source === "/*.md")) {
-      errors.push(
-        "/*.md headers mislabel the HTML 404 fallback; Markdown is served by the API",
-      );
+    // The host types a `.md` file itself, and the same block also covers the
+    // redirects to the API, which have no Markdown body to type.
+    const markdown = rules.find(({ source }) => source === "/*.md");
+    if (markdown?.headers.has("content-type")) {
+      errors.push("/*.md must not set Content-Type; it also covers redirects");
+    }
+    if (!/\bnoindex\b/.test(markdown?.headers.get("x-robots-tag") ?? "")) {
+      errors.push("/*.md must be noindex: each file is a copy of an HTML page");
     }
   }
 

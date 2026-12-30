@@ -32,22 +32,61 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "blog",
     "bot",
     "compare",
+    "docs",
+    "faq",
     "favicon.ico",
     "fix",
     "guides",
     "in-tweet",
     "leaderboard",
+    "mcp",
+    "pricing",
     "privacy",
     "profile",
     "report",
+    "quickstart",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",
+    "skills",
     "terms",
     "u",
     "vs",
   ]),
 );
+
+const LIVE_MARKDOWN_SEGMENTS = new Set(["404", "badges", "profile", "report", "vs"]);
+
+/**
+ * Whether the API renders a page's Markdown live. These are the pages about a
+ * subject anyone can name (a repository, a login, a pair, a category) and the
+ * two lookups that find one, plus `/badges`, whose Markdown is the whole embed
+ * catalog, and the 404 page, where the API names the closest real pages. Every
+ * other page has a `.md` file that the build writes from its HTML
+ * (`page-markdown.mjs`).
+ *
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+export function hasLiveMarkdown(pathname) {
+  const [first, second] = pathname.split("/").filter(Boolean);
+  if (first === undefined) return false;
+  if (LIVE_MARKDOWN_SEGMENTS.has(first)) return true;
+  if (first === "compare") return second !== undefined;
+  return !isReservedFirstSegment(first);
+}
+
+/**
+ * The address of a page's Markdown copy.
+ *
+ * @param {string} pathname
+ * @param {{ site: string; api: string }} origins
+ * @returns {string}
+ */
+export function markdownHref(pathname, { site, api }) {
+  if (hasLiveMarkdown(pathname)) return `${api}/api/md${pathname}`;
+  return `${site}${pathname === "/" ? "/index" : pathname}.md`;
+}
 
 const REPO_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 

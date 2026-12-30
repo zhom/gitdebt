@@ -35,6 +35,15 @@
   <sub>Node.js, Deno and Bun, raced by gitdebt. The GIF comes live from the gitdebt API.</sub>
 </p>
 
+## Key facts
+
+| | |
+| --- | --- |
+| What it is | gitdebt shows the star history of any public GitHub repository, and what its commits say about upkeep, as reports, README images, an API and an MCP server. |
+| Price | Free. There is no paid plan, and nothing asks for a credit card. |
+| How to start | Open gitdebt.com/OWNER/REPO. You need no account, API key or GitHub Action. |
+| Main difference | The star curve and the commit history of a repository are on one page: commit cadence, how many people share the work, fix-labelled changes and TODO movement. |
+
 ## Features
 
 - Star history for any public repository, back to its first star. Open `gitdebt.com/OWNER/REPO`.
@@ -250,15 +259,15 @@ Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/
 
 ## API and AI agents
 
-The API is public and needs no key. Each IP address has a rate limit.
+The API is public and needs no key. Each IP address has a [rate limit](https://gitdebt.com/pricing).
 
 ```bash
 R=https://api.gitdebt.com/api/repos/facebook/react
+curl $R/report.md      # the report as Markdown
 curl $R/stars.json     # stars per day
 curl $R/stars.csv
 curl $R/health.json    # health summary
 curl $R/stats.json     # all health data
-curl $R/report.md      # the report as Markdown
 curl https://api.gitdebt.com/api/leaderboard.json
 ```
 
@@ -266,9 +275,13 @@ For a repository that gitdebt has not read yet, `report.md` answers 202 and puts
 
 For AI agents:
 
-- [llms.txt](https://gitdebt.com/llms.txt) and [llms-full.txt](https://gitdebt.com/llms-full.txt) list each surface.
-- Each page has a Markdown copy at `https://api.gitdebt.com/api/md/PATH`, where `PATH` is the page's path on gitdebt.com.
-- To add gitdebt images to a README, give a coding agent `https://api.gitdebt.com/api/md/badges`. It has each snippet and a prompt for the task.
+- MCP server, no key: `claude mcp add --transport http gitdebt https://api.gitdebt.com/mcp`. The [setup page](https://gitdebt.com/docs/mcp) has other clients and the tools.
+- Skill: `npx skills add zhom/gitdebt`.
+- Add `.md` to the address of any page for its Markdown copy, for example `https://gitdebt.com/facebook/react.md`.
+- [llms.txt](https://gitdebt.com/llms.txt) lists where to start, and [llms-full.txt](https://gitdebt.com/llms-full.txt) has all the docs in one file.
+- To add gitdebt images to a README, give a coding agent `https://gitdebt.com/badges.md`. It has each snippet and a prompt for the task.
+
+The [docs](https://gitdebt.com/docs) have a quickstart and the [API reference](https://gitdebt.com/docs/api).
 
 ## How star history is computed
 

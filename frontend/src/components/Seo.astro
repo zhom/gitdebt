@@ -1,6 +1,7 @@
 ---
 import { scriptHash } from "@/lib/script-hash";
 import { staticApiBase } from "@/lib/static-api-base";
+import { markdownHref } from "@/lib/static-routing.mjs";
 
 type JsonLd = Record<string, unknown>;
 type CanonicalValue = string | URL;
@@ -79,14 +80,10 @@ if (!Number.isInteger(imageHeight) || imageHeight <= 0) {
 
 const canonical = canonicalUrl.href;
 const socialImage = socialImageUrl.href;
-// The site emits no Markdown of its own: every representation is rendered
-// live by the API at `/api/md/{path}`, where `{path}` mirrors the site path
-// exactly and the home page is the empty path. `gitdebt.com/{path}.md` still
-// works, but only as a redirect here, so the alternate names the document
-// itself rather than sending every agent through an extra hop.
-const markdownUrl = `${staticApiBase()}/api/md${
-  canonicalUrl.pathname === "/" ? "/" : canonicalUrl.pathname
-}`;
+const markdownUrl = markdownHref(canonicalUrl.pathname, {
+  site: site.origin,
+  api: staticApiBase(),
+});
 
 function truncate(value: string, maxLength: number): string {
   const normalized = value.trim().replace(/\s+/g, " ");

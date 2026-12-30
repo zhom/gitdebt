@@ -12,6 +12,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
+use crate::agent_markdown::{table, thousands};
 use crate::api::{ApiError, ApiState, single_flight};
 use crate::db::Db;
 use crate::github_rank::{self, StarTiers};
@@ -118,13 +119,13 @@ const LANGUAGE_FACETS: i64 = 40;
 
 #[derive(Debug, Default, Clone, Deserialize)]
 pub(crate) struct LeaderboardQuery {
-    metric: Option<String>,
-    window: Option<i64>,
-    per: Option<i64>,
-    page: Option<i64>,
-    language: Option<String>,
-    created: Option<i64>,
-    owner: Option<String>,
+    pub(crate) metric: Option<String>,
+    pub(crate) window: Option<i64>,
+    pub(crate) per: Option<i64>,
+    pub(crate) page: Option<i64>,
+    pub(crate) language: Option<String>,
+    pub(crate) created: Option<i64>,
+    pub(crate) owner: Option<String>,
 }
 
 /// Validated request. Each filter is `None` or a value the board can match.
@@ -414,6 +415,46 @@ pub(crate) async fn leaderboard_json(
     })
     .await?;
     Ok((json_headers("public, s-maxage=300, max-age=60"), json))
+}
+
+/// The same board as a Markdown table, memoized beside the JSON.
+pub(crate) async fn leaderboard_markdown(
+    state: &ApiState,
+    q: &LeaderboardQuery,
+) -> Result<String, ApiError> {
+    let params = Params::parse(q).map_err(ApiError::bad_request)?;
+    let db = state.analyzer.cache.db().clone();
+    let key = format!("md:{}", params.cache_key());
+    single_flight(&state.leaderboard_cache, key, async move {
+        Ok(board_table(&load_board(&db, &params).await?))
+    })
+    .await
+}
+
+fn board_table(board: &Board) -> String {
+    let rows: Vec<Vec<String>> = board
+        .repos
+        .iter()
+        .map(|row| {
+            vec![
+                row.rank.to_string(),
+                format!("`{}`", row.repo),
+                thousands(row.stars),
+                row.velocity
+                    .map_or_else(String::new, |gained| format!("+{}", thousands(gained))),
+                row.language.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    let gained = format!("Gained in {} days", board.window_days);
+    let as_of = board
+        .as_of
+        .map_or_else(String::new, |day| format!(" Figures through {day}."));
+    format!(
+        "{} public repositories match.{as_of}\n\n{}",
+        thousands(board.total),
+        table(&["Rank", "Repository", "Stars", &gained, "Language"], &rows)
+    )
 }
 
 #[derive(Debug, Serialize)]

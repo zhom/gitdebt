@@ -155,14 +155,3 @@ test("the copy keeps the house style", () => {
     }
   }
 });
-
-test("llms.txt lists the index and every guide", () => {
-  const llms = fs.readFileSync(path.join(ROOT, "public/llms.txt"), "utf8");
-  assert.ok(llms.includes("https://gitdebt.com/guides\n"), "llms.txt names /guides");
-  for (const { slug } of guides) {
-    assert.ok(
-      llms.includes(`https://gitdebt.com/guides/${slug}`),
-      `llms.txt is missing /guides/${slug}`,
-    );
-  }
-});

@@ -3,11 +3,13 @@
 //! Start sets a CSRF cookie and redirects to GitHub; callback verifies the
 //! state, exchanges the code, stores the user, and signs a session cookie.
 
+use std::net::SocketAddr;
+
 use anyhow::Result;
 use axum::{
-    Json, Router,
-    extract::{Query, State},
-    http::StatusCode,
+    Extension, Json, Router,
+    extract::{ConnectInfo, Query, State},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -273,6 +275,8 @@ struct GithubUserResponse {
 async fn login_callback(
     State(state): State<ApiState>,
     Query(q): Query<CallbackQuery>,
+    connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), AuthError> {
     let cfg = state.gh_app.as_ref().ok_or(AuthError::NotConfigured)?;
@@ -350,7 +354,8 @@ async fn login_callback(
         None => None,
     };
 
-    sqlx::query(
+    // A row with no `xmax` is new, so this is the person's first sign-in.
+    let first_sign_in: bool = sqlx::query_scalar(
         "INSERT INTO app_users (id, login, name, avatar_url, email, access_token, \
                                 refresh_token, token_expires_at, refresh_token_expires_at, \
                                 created_at, updated_at) \
@@ -364,7 +369,8 @@ async fn login_callback(
             refresh_token = EXCLUDED.refresh_token, \
             token_expires_at = EXCLUDED.token_expires_at, \
             refresh_token_expires_at = EXCLUDED.refresh_token_expires_at, \
-            updated_at = EXCLUDED.updated_at",
+            updated_at = EXCLUDED.updated_at \
+         RETURNING xmax = 0",
     )
     .bind(user.id)
     .bind(&user.login)
@@ -376,8 +382,19 @@ async fn login_callback(
     .bind(token_exp)
     .bind(refresh_exp)
     .bind(now)
-    .execute(&state.analyzer.cache.db().pool)
+    .fetch_one(&state.analyzer.cache.db().pool)
     .await?;
+
+    if first_sign_in && let Some(log) = &state.agent_log {
+        let user_agent = headers
+            .get(header::USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        log.sign_up(
+            user_agent,
+            crate::api::request_client_ip(&headers, connect_info.map(|info| info.0)),
+        );
+    }
 
     // Redirect immediately; authenticated discovery and durable queue writes
     // continue in the background. The token is used only for this user's

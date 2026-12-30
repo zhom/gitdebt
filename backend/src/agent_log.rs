@@ -11,11 +11,14 @@
 //! page views. [`looks_automated`] keeps the send to clients that do not
 //! present as a browser, and Micaforge's own classifier decides the rest.
 //!
+//! A person's first sign-in goes the same way, as one `sign_up` event without a
+//! name, login or address of the account ([`AgentLog::sign_up`]).
+//!
 //! Off unless `MICAFORGE_INGEST_KEY` is set. Shipping is best effort and never
 //! on the request path: a full buffer drops the hit, and a failed send is
 //! logged and forgotten.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, Request, State};
@@ -60,16 +63,58 @@ struct Hit {
     ip: Option<String>,
 }
 
-#[derive(Serialize)]
-struct EdgePayload<'a> {
+/// One event of a person, in the shape of an edge payload's `events` row. The
+/// user agent and the address only join it to the visit that the page tracker
+/// counts: Micaforge stores neither.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+struct PersonEvent {
+    timestamp: String,
+    kind: &'static str,
+    event_name: &'static str,
+    hostname: &'static str,
+    pathname: &'static str,
+    user_agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ip: Option<String>,
+}
+
+enum Entry {
+    Agent(Hit),
+    Person(PersonEvent),
+}
+
+/// What waits for the next send.
+#[derive(Default, Serialize)]
+struct EdgePayload {
     site_id: u16,
-    agent_events: &'a [Hit],
+    events: Vec<PersonEvent>,
+    agent_events: Vec<Hit>,
+}
+
+impl EdgePayload {
+    fn new() -> Self {
+        Self {
+            site_id: MICAFORGE_SITE_ID,
+            ..Self::default()
+        }
+    }
+
+    fn push(&mut self, entry: Entry) {
+        match entry {
+            Entry::Agent(hit) => self.agent_events.push(hit),
+            Entry::Person(event) => self.events.push(event),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.events.len() + self.agent_events.len()
+    }
 }
 
 /// The sending half: cheap to clone, never blocks.
 #[derive(Clone)]
 pub struct AgentLog {
-    tx: mpsc::Sender<Hit>,
+    tx: mpsc::Sender<Entry>,
 }
 
 impl AgentLog {
@@ -82,6 +127,25 @@ impl AgentLog {
         let (tx, rx) = mpsc::channel(BUFFER);
         tokio::spawn(ship(rx, key));
         Some(Self { tx })
+    }
+
+    /// Report that a person signed in for the first time.
+    pub fn sign_up(&self, user_agent: &str, ip: Option<IpAddr>) {
+        let _ = self
+            .tx
+            .try_send(Entry::Person(sign_up_event(user_agent, ip)));
+    }
+}
+
+fn sign_up_event(user_agent: &str, ip: Option<IpAddr>) -> PersonEvent {
+    PersonEvent {
+        timestamp: Utc::now().to_rfc3339(),
+        kind: "custom",
+        event_name: "sign_up",
+        hostname: "gitdebt.com",
+        pathname: "/",
+        user_agent: user_agent.to_string(),
+        ip: ip.map(|ip| ip.to_string()),
     }
 }
 
@@ -152,12 +216,12 @@ pub async fn record(State(state): State<ApiState>, request: Request, next: Next)
     };
     // A full buffer means Micaforge is behind; dropping a hit is the honest
     // cost, holding the response for it is not.
-    let _ = log.tx.try_send(hit);
+    let _ = log.tx.try_send(Entry::Agent(hit));
     response
 }
 
 /// Batch, sign and send until the process ends.
-async fn ship(mut rx: mpsc::Receiver<Hit>, key: String) {
+async fn ship(mut rx: mpsc::Receiver<Entry>, key: String) {
     let http = match reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()
@@ -168,13 +232,13 @@ async fn ship(mut rx: mpsc::Receiver<Hit>, key: String) {
             return;
         }
     };
-    let mut batch: Vec<Hit> = Vec::with_capacity(BATCH);
+    let mut batch = EdgePayload::new();
     let mut tick = tokio::time::interval(FLUSH_EVERY);
     loop {
         tokio::select! {
-            hit = rx.recv() => match hit {
-                Some(hit) => {
-                    batch.push(hit);
+            entry = rx.recv() => match entry {
+                Some(entry) => {
+                    batch.push(entry);
                     if batch.len() < BATCH {
                         continue;
                     }
@@ -183,18 +247,15 @@ async fn ship(mut rx: mpsc::Receiver<Hit>, key: String) {
             },
             _ = tick.tick() => {}
         }
-        if !batch.is_empty() {
+        if batch.len() > 0 {
             send(&http, &key, &batch).await;
-            batch.clear();
+            batch = EdgePayload::new();
         }
     }
 }
 
-async fn send(http: &reqwest::Client, key: &str, batch: &[Hit]) {
-    let body = match serde_json::to_vec(&EdgePayload {
-        site_id: MICAFORGE_SITE_ID,
-        agent_events: batch,
-    }) {
+async fn send(http: &reqwest::Client, key: &str, batch: &EdgePayload) {
+    let body = match serde_json::to_vec(batch) {
         Ok(body) => body,
         Err(error) => {
             tracing::warn!(%error, "agent log batch did not serialize");
@@ -251,6 +312,35 @@ mod tests {
         assert!(looks_automated("github-camo (876de43e)"));
         assert!(looks_automated("curl/8.7.1"));
         assert!(looks_automated(""));
+    }
+
+    /// A sign-up says that it happened and nothing about who it was.
+    #[test]
+    fn a_sign_up_is_one_event_without_an_identity() {
+        let mut batch = EdgePayload::new();
+        batch.push(Entry::Person(sign_up_event(
+            "Mozilla/5.0",
+            Some("192.0.2.7".parse().unwrap()),
+        )));
+        assert_eq!(batch.len(), 1);
+        let mut body = serde_json::to_value(&batch).unwrap();
+        body["events"][0]["timestamp"].take();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "site_id": MICAFORGE_SITE_ID,
+                "events": [{
+                    "timestamp": null,
+                    "kind": "custom",
+                    "event_name": "sign_up",
+                    "hostname": "gitdebt.com",
+                    "pathname": "/",
+                    "user_agent": "Mozilla/5.0",
+                    "ip": "192.0.2.7",
+                }],
+                "agent_events": [],
+            })
+        );
     }
 
     /// The signed material is exactly `"<t>.<body>"`, as the edge endpoint

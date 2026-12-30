@@ -2,9 +2,8 @@
  * What a page answers to a reader that is not a browser.
  *
  * A client that asks for `text/markdown` gets the page's Markdown copy in
- * place of its HTML. An address that no page has gets the 404 page with the
- * closest real pages written into it, so a reader that runs no script still
- * learns where to go.
+ * place of its HTML. An address that no page has gets the closest real pages:
+ * written into the 404 page, or as Markdown for a client that takes no HTML.
  */
 import {
   hasLiveMarkdown,
@@ -31,59 +30,71 @@ export async function forReader(
   const type = response.headers.get("content-type") ?? "";
   if (!isRead || !type.startsWith("text/html")) return response;
   const url = new URL(request.url);
+  const accept = request.headers.get("accept") ?? "*/*";
+  const live = hasLiveMarkdown(url.pathname);
 
-  if (request.headers.get("accept")?.includes("text/markdown")) {
-    return markdownCopy(request, response, url, assets);
-  }
   // A missing repository or login is not a wrong address: the 404 page renders
   // its live report.
-  if (response.status === 404 && !hasLiveMarkdown(url.pathname)) {
-    return withClosestPages(request, response, url, assets);
+  if (response.status === 404 && !live) {
+    const closest = await closestPages(url, assets);
+    return accept.includes("text/html") && !accept.includes("text/markdown")
+      ? notFoundPage(request, response, closest)
+      : notFoundMarkdown(request, url, closest);
   }
-  return response;
-}
-
-async function markdownCopy(
-  request: Request,
-  response: Response,
-  url: URL,
-  assets: Assets,
-): Promise<Response> {
+  if (!accept.includes("text/markdown")) return response;
+  if (live) {
+    // `_redirects` sends this on to the API, which renders these pages.
+    return new Response(null, {
+      status: 302,
+      headers: { location: `${url.pathname}.md`, vary: "Accept" },
+    });
+  }
   const copy = markdownHref(url.pathname, { site: url.origin, api: url.origin });
-  if (response.ok && !hasLiveMarkdown(url.pathname)) {
-    const file = await assets.fetch(new Request(copy, { method: request.method }));
-    const headers = new Headers(file.headers);
-    headers.set("vary", "Accept");
-    return new Response(file.body, { status: file.status, headers });
-  }
-  // `_redirects` knows who renders the rest: the API, for a repository and for
-  // the notice of an address that does not exist.
-  return new Response(null, {
-    status: 302,
-    headers: { location: `${url.pathname}.md`, vary: "Accept" },
-  });
+  const file = await assets.fetch(new Request(copy, { method: request.method }));
+  const headers = new Headers(file.headers);
+  headers.set("vary", "Accept");
+  return new Response(file.body, { status: file.status, headers });
 }
 
-async function withClosestPages(
+async function closestPages(url: URL, assets: Assets): Promise<Page[]> {
+  const listing = await assets.fetch(new Request(new URL("/pages.json", url)));
+  if (!listing.ok) return [];
+  const { pages } = (await listing.json()) as { pages: Page[] };
+  return rank(url.pathname, pages);
+}
+
+/** The 404 page, with the list in the place that it keeps for it. */
+async function notFoundPage(
   request: Request,
   response: Response,
-  url: URL,
-  assets: Assets,
+  closest: Page[],
 ): Promise<Response> {
-  const listing = await assets.fetch(new Request(new URL("/pages.json", url)));
-  if (!listing.ok) return response;
-  const { pages } = (await listing.json()) as { pages: Page[] };
-  const closest = closestPages(url.pathname, pages);
-  if (closest.length === 0) return response;
-
+  if (closest.length === 0 || request.method === "HEAD") return response;
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   headers.delete("etag");
-  if (request.method === "HEAD") {
-    return new Response(null, { status: 404, headers });
-  }
   const html = (await response.text()).replace(CLOSEST_SLOT, () => list(closest));
   return new Response(html, { status: 404, headers });
+}
+
+function notFoundMarkdown(request: Request, url: URL, closest: Page[]): Response {
+  const pages = closest.map(
+    (page) =>
+      `- [${page.title}](${markdownHref(page.path, { site: url.origin, api: url.origin })}): ${page.description}`,
+  );
+  const body = [
+    "# No page at this address",
+    ...(pages.length > 0 ? ["These pages are the closest:", pages.join("\n")] : []),
+    `All pages: ${url.origin}/llms.txt`,
+  ].join("\n\n");
+  return new Response(request.method === "HEAD" ? null : `${body}\n`, {
+    status: 404,
+    headers: {
+      "content-type": "text/markdown; charset=utf-8",
+      "x-robots-tag": "noindex, follow",
+      vary: "Accept",
+    },
+  });
 }
 
 function list(pages: Page[]): string {
@@ -130,7 +141,7 @@ function likeness(wanted: string, candidate: string): number {
  * The pages whose address and title answer the wanted address best. The API
  * ranks the same way for a Markdown reader (`backend/src/site_pages.rs`).
  */
-export function closestPages(pathname: string, pages: Page[]): Page[] {
+export function rank(pathname: string, pages: Page[]): Page[] {
   const wanted = [...words(pathname)];
   return pages
     .map((page) => {

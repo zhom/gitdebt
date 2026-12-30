@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLOSEST_SLOT, closestPages, forReader } from "../worker/readers.ts";
+import { CLOSEST_SLOT, forReader, rank } from "../worker/readers.ts";
 
 const PAGES = [
   { path: "/", title: "GitHub star history", description: "Home" },
@@ -56,7 +56,6 @@ test("what the API renders is asked for at its Markdown address", async () => {
   for (const [path, status] of [
     ["/facebook/react", 200],
     ["/new-owner/new-repo", 404],
-    ["/docs/none", 404],
   ]) {
     const response = await read(path, status, "text/markdown");
     assert.equal(response.status, 302);
@@ -76,6 +75,18 @@ test("a wrong address gets the closest pages in the HTML", async () => {
   assert.match(escaped, /Who writes &lt;half&gt;/);
 });
 
+test("a client that takes no HTML gets the list as Markdown", async () => {
+  for (const accept of ["*/*", "application/json", "text/markdown, text/html"]) {
+    const response = await read("/blog/the-bus-factor", 404, accept);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("content-type"), "text/markdown; charset=utf-8");
+    assert.match(
+      await response.text(),
+      /- \[Bus factor\]\(https:\/\/gitdebt\.com\/blog\/bus-factor\.md\): Who writes <half>/,
+    );
+  }
+});
+
 test("a browser, a file and a missing repository pass unchanged", async () => {
   for (const [path, status] of [
     ["/docs", 200],
@@ -93,7 +104,7 @@ test("a browser, a file and a missing repository pass unchanged", async () => {
 });
 
 test("an address that shares nothing with a page gets no list", async () => {
-  assert.deepEqual(closestPages("/zzz/qqq/xxx", PAGES), []);
+  assert.deepEqual(rank("/zzz/qqq/xxx", PAGES), []);
   const body = await (await read("/zzz/qqq/xxx", 404)).text();
   assert.ok(body.includes(CLOSEST_SLOT));
 });

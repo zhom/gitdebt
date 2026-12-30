@@ -43,7 +43,7 @@ const vsPair =
   lead && runnerUp ? [lead.repo, runnerUp.repo].sort((a, b) => (a < b ? -1 : 1)) : null;
 
 const year = new Date().getUTCFullYear();
-const title = `GitHub star leaderboard (${year}) · gitdebt`;
+const title = `GitHub stars ranking: repository leaderboard (${year}) · gitdebt`;
 const genericDescription =
   "Every GitHub repository gitdebt tracks, ranked by stars gained in a day, 7 days, 30 days or a year, or by total stars. Filter by language and age.";
 const leadDescription =
@@ -180,6 +180,12 @@ if (lead && leadGain !== null) {
           >.
         </p>
       )}
+      <p class:list={["mt-3", CAPTION, MEASURE]}>
+        The year in one list: <a
+          href="/research/fastest-growing-github-repositories-2026"
+          class={PROSE_LINK}>Fastest-growing GitHub repositories of 2026</a
+        >.
+      </p>
     </div>
   </section>
 

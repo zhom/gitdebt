@@ -1,0 +1,162 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { GROWTH_2026 as DATA, type YearGain } from "@/data/growth-2026";
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const path = "/research/fastest-growing-github-repositories-2026";
+const nf = new Intl.NumberFormat("en-US");
+const n = (value: number) => nf.format(value);
+const month = (value: string) =>
+  new Date(`${value}-01T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+const [first, second, third] = DATA.fastest;
+const createdIn2026 = DATA.fastest.filter((row) => row.created.startsWith("2026")).length;
+const oldest = DATA.older[0];
+const description = `The ${DATA.fastest.length} GitHub repositories that gained the most stars in 2026, the older projects that grew most, and the leader in each language.`;
+
+const faq = [
+  {
+    question: "Which GitHub repository gained the most stars in 2026?",
+    answer: `${first.repo}, with ${n(first.gained)} stars from January 1 to December 29. ${second.repo} is second with ${n(second.gained)}, and ${third.repo} is third with ${n(third.gained)}.`,
+  },
+  {
+    question: "How many repositories gained 100,000 stars in 2026?",
+    answer: `${DATA.gained100k.all}, and ${DATA.gained100k.created2026} of them were created in 2026.`,
+  },
+  {
+    question: "Which older project grew the most?",
+    answer: `Among repositories from before 2025, ${oldest.repo} gained the most: ${n(oldest.gained)} stars.`,
+  },
+  {
+    question: "Where can I see the current ranking?",
+    answer:
+      "The gitdebt leaderboard ranks repositories by stars gained in a day, 7 days, 30 days or a year, and you can filter it by language.",
+  },
+];
+
+const list = (rows: readonly YearGain[]) =>
+  rows.map((row, index) => ({
+    "@type": "ListItem",
+    position: index + 1,
+    name: row.repo,
+    url: `${site}/${row.repo}`,
+  }));
+---
+
+<ReferencePage
+  heading="Fastest-growing GitHub repositories of 2026"
+  metaTitle="Fastest-growing GitHub repositories of 2026"
+  description={description}
+  path={path}
+  parent={{ label: "Research" }}
+  lead={`${first.repo} gained the most stars in 2026: ${n(first.gained)} from January 1 to December 29.`}
+  updated="2026-12-30"
+  faq={faq}
+  related={[
+    { label: "GitHub stars ranking, live", href: "/leaderboard" },
+    { label: "How long repositories take to reach 1,000 stars", href: "/research/github-star-statistics" },
+    { label: "Compare GitHub repositories", href: "/compare" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Fastest-growing GitHub repositories of 2026",
+      numberOfItems: DATA.fastest.length,
+      itemListElement: list(DATA.fastest),
+    },
+  ]}
+>
+  <h2>The {DATA.fastest.length} repositories with the most new stars</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Repository</th>
+        <th>Stars gained</th>
+        <th>Total</th>
+        <th>Language</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.fastest.map((row, index) => (
+          <tr>
+            <td>{index + 1}</td>
+            <td><a href={`/${row.repo}`}>{row.repo}</a></td>
+            <td>+{n(row.gained)}</td>
+            <td>{n(row.stars)}</td>
+            <td>{row.language ?? "None"}</td>
+            <td>{month(row.created)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    {createdIn2026} of these {DATA.fastest.length} did not exist when the year began. In the whole set,
+    {" "}{DATA.gained10k.all} repositories gained 10,000 stars or more, and {DATA.gained10k.created2026} of
+    them were created in 2026.
+  </p>
+
+  <h2>Older projects that grew most</h2>
+  <p>These repositories were created before 2025.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Repository</th>
+        <th>Stars gained</th>
+        <th>Total</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.older.map((row) => (
+          <tr>
+            <td><a href={`/${row.repo}`}>{row.repo}</a></td>
+            <td>+{n(row.gained)}</td>
+            <td>{n(row.stars)}</td>
+            <td>{month(row.created)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>The leader in each language</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Language</th>
+        <th>Repository</th>
+        <th>Stars gained</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.byLanguage.map((row) => (
+          <tr>
+            <th scope="row">{row.language}</th>
+            <td><a href={`/${row.repo}`}>{row.repo}</a></td>
+            <td>+{n(row.gained)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>How the gains are counted</h2>
+  <p>
+    The numbers come from GitHub's own star history, which gitdebt stores for each day. A gain counts the
+    people who starred a repository between January 1 and December 29, 2026 and still do, so a star that
+    somebody removed is not in it. The set is {n(DATA.repositories)} repositories with 3,000 or more stars
+    that gitdebt tracks. Stars measure attention. They do not say how many people use a project, or how good
+    it is.
+  </p>
+</ReferencePage>

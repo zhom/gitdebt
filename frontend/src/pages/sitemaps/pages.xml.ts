@@ -41,6 +41,12 @@ const PAGES: SitemapPage[] = [
   { path: "/use-cases", changefreq: "monthly", priority: "0.7" },
   { path: "/templates", changefreq: "monthly", priority: "0.7" },
   { path: "/glossary", changefreq: "monthly", priority: "0.6" },
+  {
+    path: "/research/fastest-growing-github-repositories-2026",
+    changefreq: "yearly",
+    priority: "0.8",
+    lastmod: "2026-12-30",
+  },
   { path: "/research/github-star-statistics", changefreq: "yearly", priority: "0.7" },
   { path: "/about", changefreq: "monthly", priority: "0.5" },
   { path: "/privacy", changefreq: "yearly", priority: "0.3" },

@@ -24,6 +24,7 @@ import {
 } from "@/components/style-tokens";
 import { CATEGORIES } from "@/data/categories";
 import { loadBuildRepoSnapshot } from "@/lib/build-repo-snapshot";
+import { withoutStaticPage } from "@/lib/build-catalog";
 import { loadBuildBoard } from "@/lib/build-leaderboard";
 import {
   commitMonthPoints,
@@ -118,6 +119,10 @@ const [movingBoard, heroSnapshot, heroHealth] =
     loadBuildRepoSnapshot(HERO_REPO),
     fetchJson<RepoHealth>(`${apiBase}/api/repos/${HERO_REPO}/health.json`),
   ]);
+
+const movingUnpublished = await withoutStaticPage(
+  (movingBoard?.rows ?? []).map((row) => row.repo),
+);
 
 const heroData = heroSnapshot.data;
 const heroHistory = heroData?.history ?? [];
@@ -355,6 +360,7 @@ const readings = [
             perPage={HERO_BOARD_ROWS}
             apiBase={apiBase}
             initial={movingBoard}
+            unpublished={movingUnpublished}
           />
         </div>
       </div>

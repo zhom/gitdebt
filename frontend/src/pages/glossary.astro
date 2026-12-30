@@ -1,0 +1,56 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { GLOSSARY } from "@/data/glossary";
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const termSet = `${site}/glossary#terms`;
+---
+
+<ReferencePage
+  heading="GitHub repository terms, explained"
+  metaTitle="GitHub repository metrics glossary"
+  description={`${GLOSSARY.length} terms for reading a GitHub repository: star history, stargazer, bus factor, code churn, commit cadence, technical debt and more.`}
+  path="/glossary"
+  lead="The words in repository reports and star charts, each in a few sentences."
+  updated="2026-12-30"
+  schemaType="WebPage"
+  related={[
+    { label: "How gitdebt computes each reading", href: "/about" },
+    { label: "Guides for README charts and star data", href: "/guides" },
+    { label: "Check a dependency before you adopt it", href: "/use-cases/check-a-dependency" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "DefinedTermSet",
+      "@id": termSet,
+      name: "GitHub repository terms",
+      url: `${site}/glossary`,
+      hasDefinedTerm: GLOSSARY.map((entry) => ({
+        "@type": "DefinedTerm",
+        "@id": `${site}/glossary#${entry.id}`,
+        name: entry.term,
+        description: entry.definition,
+        url: `${site}/glossary#${entry.id}`,
+        inDefinedTermSet: { "@id": termSet },
+      })),
+    },
+  ]}
+>
+  {
+    GLOSSARY.map((entry) => (
+      <>
+        <h2 id={entry.id} class="scroll-mt-24">{entry.term}</h2>
+        <p>
+          {entry.definition}
+          {entry.more && (
+            <>
+              {" "}
+              <a href={entry.more.href}>{entry.more.label}</a>.
+            </>
+          )}
+        </p>
+      </>
+    ))
+  }
+</ReferencePage>

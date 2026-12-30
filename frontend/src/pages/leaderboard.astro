@@ -20,7 +20,8 @@ import {
   TITLE,
   VALUE,
 } from "@/components/style-tokens";
-import { CATEGORIES } from "@/data/categories";
+import { CATEGORIES, comparisonHref } from "@/data/categories";
+import { withoutStaticPage } from "@/lib/build-catalog";
 import { loadBuildBoard } from "@/lib/build-leaderboard";
 import { longDate } from "@/lib/leaderboard";
 import { staticApiBase } from "@/lib/static-api-base";
@@ -32,6 +33,7 @@ const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, 
 // the live board the URL asks for once it loads.
 const board = await loadBuildBoard("week");
 const rows = board?.rows ?? [];
+const unpublished = await withoutStaticPage(rows.map((row) => row.repo));
 const lead = rows[0] ?? null;
 const leadGain = lead?.velocity ?? null;
 const runnerUp = rows[1] ?? null;
@@ -41,7 +43,7 @@ const vsPair =
   lead && runnerUp ? [lead.repo, runnerUp.repo].sort((a, b) => (a < b ? -1 : 1)) : null;
 
 const year = new Date().getUTCFullYear();
-const title = `GitHub star leaderboard (${year}) · gitdebt`;
+const title = `GitHub stars ranking: repository leaderboard (${year}) · gitdebt`;
 const genericDescription =
   "Every GitHub repository gitdebt tracks, ranked by stars gained in a day, 7 days, 30 days or a year, or by total stars. Filter by language and age.";
 const leadDescription =
@@ -155,7 +157,12 @@ if (lead && leadGain !== null) {
   <section id="ranking" class="scroll-mt-24 border-b border-rule bg-table">
     <div class="mx-auto w-full max-w-6xl px-6 py-14">
       {board && rows.length > 0 ? (
-        <Leaderboard client:load apiBase={apiBase} initial={board} />
+        <Leaderboard
+          client:load
+          apiBase={apiBase}
+          initial={board}
+          unpublished={unpublished}
+        />
       ) : (
         <div class:list={["max-w-2xl", PANEL]} role="alert">
           <p class={FIELD}>Leaderboard unavailable</p>
@@ -168,7 +175,7 @@ if (lead && leadGain !== null) {
       {vsPair && (
         <p class:list={["mt-10", CAPTION, MEASURE]}>
           Compare the two leaders on one drawing: <a
-            href={`/vs/${vsPair[0]}/${vsPair[1]}`}
+            href={comparisonHref(vsPair[0], vsPair[1])}
             class={PROSE_LINK}>{vsPair[0]} vs {vsPair[1]}</a
           >.
         </p>

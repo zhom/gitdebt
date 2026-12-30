@@ -66,11 +66,14 @@ export function Leaderboard({
   initial,
   variant = "full",
   perPage = PER_PAGE,
+  unpublished = [],
 }: {
   apiBase: string;
   initial: Board;
   variant?: BoardVariant;
   perPage?: number;
+  /** Repositories on the first board that have no page of their own. */
+  unpublished?: string[];
 }) {
   const full = variant === "full";
   const uid = useId();
@@ -202,7 +205,7 @@ export function Leaderboard({
       </p>
 
       <div className="mt-3" aria-busy={status === "loading"}>
-        <BoardTable board={board} variant={variant} />
+        <BoardTable board={board} variant={variant} unpublished={unpublished} />
       </div>
 
       {full && (board.page > 0 || hasNextPage(board)) && (

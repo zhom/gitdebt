@@ -31,6 +31,7 @@ import {
   growthTrend,
 } from "@/lib/star-insights";
 import { profileLogin } from "@/lib/static-routing.mjs";
+import { reportLink } from "@/lib/repo-links";
 import { cn } from "@/lib/utils";
 
 /**
@@ -141,6 +142,8 @@ type Props = {
   analyze?: UserAnalyze | null;
   stats?: UserStats | null;
   repos?: string[];
+  /** Repositories in the seeds that have no page of their own. */
+  unpublished?: string[];
 };
 
 const POLL_MS = 8_000;
@@ -333,6 +336,7 @@ export function LiveUserProfile({
   analyze: seedAnalyze = null,
   stats: seedStats = null,
   repos: seedRepos = [],
+  unpublished = [],
 }: Props) {
   const login = useMemo(
     () => profileLogin(requestedLogin ?? "") ?? urlLogin(),
@@ -816,7 +820,7 @@ export function LiveUserProfile({
               const path = sparkPath(row.spark);
               return (
                 <li key={row.repo}>
-                  <a href={`/${row.repo}`} className={cn(ROW, "min-h-16 gap-5")}>
+                  <a {...reportLink(row.repo, unpublished)} className={cn(ROW, "min-h-16 gap-5")}>
                     <span className="min-w-0 flex-1">
                       <span className={cn(DATUM, "block truncate")}>
                         {row.repo}
@@ -984,7 +988,7 @@ export function LiveUserProfile({
               return (
                 <li key={achievement.repo} className="bg-paper">
                   <a
-                    href={`/${achievement.repo}`}
+                    {...reportLink(achievement.repo, unpublished)}
                     className={cn(ROW, "min-h-28 items-start p-4")}
                   >
                     <span className="min-w-0">
@@ -1154,7 +1158,7 @@ export function LiveUserProfile({
               >
                 {activeRepos.map((row) => (
                   <li key={row.repo}>
-                    <a href={`/${row.repo}`} className={cn(ROW, "min-h-12")}>
+                    <a {...reportLink(row.repo, unpublished)} className={cn(ROW, "min-h-12")}>
                       <span className={cn(DATUM, "min-w-0 flex-1 truncate")}>
                         {row.repo}
                       </span>
@@ -1277,7 +1281,7 @@ export function LiveUserProfile({
           >
             {trackedRepos.map((slug) => (
               <li key={slug} className="bg-paper">
-                <a href={`/${slug}`} className={cn(ROW, "min-h-12")}>
+                <a {...reportLink(slug, unpublished)} className={cn(ROW, "min-h-12")}>
                   <span className={cn(DATUM, "min-w-0 flex-1 truncate")}>
                     {slug}
                   </span>

@@ -1,0 +1,173 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { STAR_GROWTH as DATA } from "@/data/star-growth";
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const nf = new Intl.NumberFormat("en-US");
+const n = (value: number) => nf.format(value);
+const share = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
+const milestones = [
+  { label: "1,000 stars", data: DATA.to1000 },
+  { label: "10,000 stars", data: DATA.to10000 },
+];
+
+const path = "/research/github-star-statistics";
+const description = `How long GitHub repositories take to reach 1,000 and 10,000 stars, from the daily star history of ${n(DATA.repositories)} repositories.`;
+
+const faq = [
+  {
+    question: "How long does it take to get 1,000 GitHub stars?",
+    answer: `The median is ${DATA.to1000.median} days after the repository was created, among ${n(DATA.repositories)} repositories that reached 1,000 stars. A quarter needed ${DATA.to1000.p25} days or less, and a quarter needed more than ${DATA.to1000.p75}.`,
+  },
+  {
+    question: "How long does it take to get 10,000 GitHub stars?",
+    answer: `The median is ${DATA.to10000.median} days, among ${n(DATA.to10000.count)} repositories that reached it.`,
+  },
+  {
+    question: "How many GitHub repositories have 1,000 stars or more?",
+    answer: `${n(DATA.onGitHub.min1000)} public repositories, by GitHub search in December 2026. ${n(DATA.onGitHub.min10000)} of them have 10,000 or more.`,
+  },
+  {
+    question: "Do most stars come from one viral week?",
+    answer: `Not usually. In the median repository, the busiest seven days brought ${DATA.busiestWeekAll.median}% of all stars. In ${DATA.busiestWeekAll.half} of ${n(DATA.repositories)} repositories, one week brought half or more.`,
+  },
+];
+---
+
+<ReferencePage
+  heading="How long GitHub repositories take to reach 1,000 stars"
+  metaTitle="GitHub star statistics: days to 1,000 stars"
+  description={description}
+  path={path}
+  parent={{ label: "Research" }}
+  lead={`Half of the repositories with 1,000 stars needed more than ${DATA.to1000.median} days to get there. These are the numbers for ${n(DATA.repositories)} of them.`}
+  updated="2026-12-30"
+  faq={faq}
+  related={[
+    { label: "GitHub star leaderboard", href: "/leaderboard" },
+    { label: "Measure what a launch did for your stars", href: "/use-cases/measure-a-launch" },
+    { label: "How many stars does a repository need?", href: "/blog/how-many-stars-repo-need" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "Dataset",
+      name: "Days for GitHub repositories to reach 1,000 and 10,000 stars",
+      description,
+      url: `${site}${path}`,
+      isAccessibleForFree: true,
+      creator: { "@id": `${site}/#organization` },
+      temporalCoverage: `2008-01-01/${DATA.collected}`,
+      variableMeasured: ["Days to 1,000 stars", "Days to 10,000 stars", "Share of stars in the busiest week"],
+    },
+  ]}
+>
+  <h2>Days from creation to each milestone</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Milestone</th>
+        <th>Repositories</th>
+        <th>Fastest quarter</th>
+        <th>Median</th>
+        <th>Slowest quarter</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        milestones.map(({ label, data }) => (
+          <tr>
+            <th scope="row">{label}</th>
+            <td>{n(data.count)}</td>
+            <td>{n(data.p25)} days or less</td>
+            <td>{n(data.median)} days</td>
+            <td>more than {n(data.p75)} days</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    {share(DATA.to1000.week, DATA.to1000.count)} of the repositories with 1,000 stars had them within a week
+    of their creation, {share(DATA.to1000.month, DATA.to1000.count)} within 30 days, and{" "}
+    {share(DATA.to1000.year, DATA.to1000.count)} within a year. The other{" "}
+    {share(DATA.to1000.count - DATA.to1000.year, DATA.to1000.count)} needed longer than a year, so a slow
+    first year is common among projects that people know today.
+  </p>
+  <p>
+    For 10,000 stars, {share(DATA.to10000.month, DATA.to10000.count)} of the {n(DATA.to10000.count)}{" "}
+    repositories needed 30 days or less, and {share(DATA.to10000.year, DATA.to10000.count)} needed a year or
+    less.
+  </p>
+
+  <h2>New repositories are faster, but only a little</h2>
+  <p>
+    Repositories from 2026 look very fast, because the slow ones have not reached 1,000 stars yet. For a fair
+    comparison, this table has only repositories that are at least a year old and got their 1,000 stars in
+    their first year.
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Created</th>
+        <th>Reached 1,000 in the first year</th>
+        <th>Median</th>
+        <th>Within 30 days</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.firstYear.map((row) => (
+          <tr>
+            <th scope="row">{row.created}</th>
+            <td>{n(row.reached)}</td>
+            <td>{row.median} days</td>
+            <td>{share(row.month, row.reached)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>How much one week can bring</h2>
+  <p>
+    The busiest seven days of a repository brought {DATA.busiestWeekAll.median}% of its stars in the median
+    case. For a quarter of the repositories it was more than {DATA.busiestWeekAll.p75}%.
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Stars today</th>
+        <th>Repositories</th>
+        <th>Median share of the busiest week</th>
+        <th>Upper quarter</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        DATA.busiestWeek.map((row) => (
+          <tr>
+            <th scope="row">{row.stars}</th>
+            <td>{n(row.count)}</td>
+            <td>{row.median.toFixed(1)}%</td>
+            <td>more than {row.p75.toFixed(1)}%</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>Where the numbers come from</h2>
+  <p>
+    gitdebt stores GitHub's own star history: for each day, how many people starred the repository and still
+    do. A star that somebody removed is not counted, on any day. The set is every public repository with 1,000
+    or more stars that gitdebt tracks. GitHub has {n(DATA.onGitHub.min1000)} such repositories, so this is{" "}
+    {share(DATA.repositories, DATA.onGitHub.min1000)} of them, with more of the large ones:{" "}
+    {share(DATA.to10000.count, DATA.onGitHub.min10000)} of all repositories with 10,000 stars are in it.
+  </p>
+  <p>
+    A repository can be older than its public life. A project that was private for a year and then opened has
+    a long time to its first 1,000 stars here. You can quote these numbers with a link to this page.
+  </p>
+</ReferencePage>

@@ -157,4 +157,30 @@ const legal = defineCollection({
   schema: z.strictObject({ updated: postDate }),
 });
 
-export const collections = { blog, guides, legal };
+/**
+ * Pages that answer one search. The file name is the last part of the address:
+ * `src/content/alternatives/{tool}.md` is at `/alternatives/{tool}`, and its
+ * facts are in `src/data/competitors.ts`. `src/content/use-cases/{slug}.md` is
+ * at `/use-cases/{slug}`.
+ */
+const referenceSchema = z.strictObject({
+  title: z.string(),
+  metaTitle: z.string(),
+  description: z.string(),
+  updatedDate: postDate,
+  order: z.number().int().positive(),
+  faq: z.array(z.strictObject({ question: z.string(), answer: z.string() })).min(3),
+  related: z.array(z.strictObject({ label: z.string(), href: z.string() })).min(2),
+});
+
+const alternatives = defineCollection({
+  loader: glob({ base: "./src/content/alternatives", pattern: "*.md" }),
+  schema: referenceSchema,
+});
+
+const useCases = defineCollection({
+  loader: glob({ base: "./src/content/use-cases", pattern: "*.md" }),
+  schema: referenceSchema,
+});
+
+export const collections = { alternatives, blog, guides, legal, useCases };

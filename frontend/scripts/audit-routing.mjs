@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { profileLogin } from "../src/lib/static-routing.mjs";
+import { CLOSEST_SLOT } from "../worker/readers.ts";
 
 const REQUIRED_FILE_ROUTES = [
   "about.html",
@@ -747,6 +748,9 @@ export function auditPagesRouting({ distDir, apiBase }) {
     }
     if (!/name="gitdebt-route-fallback"\s+content="missing-repo"/i.test(html)) {
       errors.push("404.html is missing the repository fallback marker");
+    }
+    if (!html.includes(CLOSEST_SLOT)) {
+      errors.push("404.html has no place for the closest pages");
     }
   }
 

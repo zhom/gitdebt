@@ -210,8 +210,10 @@ frontend grid.
 
 - Astro output stays fully static; do not add a server adapter or
   `prerender = false`. The Worker in `frontend/worker/` serves the built files
-  and reports the page reads of crawlers and AI agents to Micaforge. It never
-  renders, rewrites or routes: that stays in the build, `_redirects` and
+  and reports the page reads of crawlers and AI agents to Micaforge. For a
+  reader without a browser it does two things more: it answers
+  `Accept: text/markdown` with the page's copy, and it writes the closest pages
+  into `404.html`. Rendering and routes stay in the build, `_redirects` and
   `_headers`.
 - `.github/workflows/deploy-site.yml` deploys the site on each push and every two
   hours, then sends new and edited pages to IndexNow.

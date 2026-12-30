@@ -101,6 +101,9 @@ const ogImage = `${apiBase}/api/og.png`;
         <span class="font-mono">gitdebt.com/owner/name</span>.
       </p>
 
+      {/* The Worker writes the closest pages here (`worker/readers.ts`). */}
+      <div id="closest-pages"></div>
+
       <h2 class:list={["mt-16", HEADING]}>Pages on gitdebt</h2>
       <ul role="list" class="mt-6 grid gap-x-12 gap-y-3 sm:grid-cols-2">
         {
@@ -112,10 +115,6 @@ const ogImage = `${apiBase}/api/og.png`;
           ))
         }
       </ul>
-      <p class:list={["mt-8", CAPTION, MEASURE]}>
-        For the addresses closest to the one you tried, request{" "}
-        <span class="font-mono">{apiBase}/api/md/PATH</span> with its path.
-      </p>
     </div>
   </section>
 </Sheet>

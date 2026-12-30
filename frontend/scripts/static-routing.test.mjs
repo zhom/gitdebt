@@ -115,7 +115,7 @@ function validOutput(directory, redirects = null) {
   write(
     directory,
     "404.html",
-    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo">`,
+    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo"><div id="closest-pages"></div>`,
   );
   write(directory, "profile.html", noindex);
   write(directory, "report.html", noindex);
@@ -487,6 +487,9 @@ test("the API renders the Markdown of pages about a named subject only", () => {
   ]) {
     assert.ok(hasLiveMarkdown(live), live);
     assert.equal(markdownHref(live, origins), `https://api.gitdebt.com/api/md${live}`);
+  }
+  for (const wrong of ["/a/b/c", "/vs/a/b", "/compare/a/b", "/badges/x", "/docs/none"]) {
+    assert.ok(!hasLiveMarkdown(wrong), wrong);
   }
   for (const built of ["/about", "/compare", "/docs/api", "/blog/bus-factor", "/pricing"]) {
     assert.ok(!hasLiveMarkdown(built), built);

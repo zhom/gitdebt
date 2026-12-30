@@ -55,13 +55,12 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
   ]),
 );
 
-const LIVE_MARKDOWN_SEGMENTS = new Set([
+const LIVE_MARKDOWN_PAGES = new Set([
   "404",
   "badges",
   "leaderboard",
   "profile",
   "report",
-  "vs",
 ]);
 
 /**
@@ -76,11 +75,15 @@ const LIVE_MARKDOWN_SEGMENTS = new Set([
  * @returns {boolean}
  */
 export function hasLiveMarkdown(pathname) {
-  const [first, second] = pathname.split("/").filter(Boolean);
+  const segments = pathname.split("/").filter(Boolean);
+  const [first] = segments;
   if (first === undefined) return false;
-  if (LIVE_MARKDOWN_SEGMENTS.has(first)) return true;
-  if (first === "compare") return second !== undefined;
-  return !isReservedFirstSegment(first);
+  if (first === "vs") return segments.length === 5;
+  if (first === "compare") return segments.length === 2;
+  if (isReservedFirstSegment(first)) {
+    return segments.length === 1 && LIVE_MARKDOWN_PAGES.has(first);
+  }
+  return segments.length <= 2;
 }
 
 /**

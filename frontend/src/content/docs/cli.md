@@ -16,6 +16,7 @@ gh gitdebt facebook/react
 | --- | --- |
 | `gh gitdebt OWNER/REPO` | Star history, commits, contributors and last commit day |
 | `gh gitdebt OWNER/REPO --json` | The daily star series and the health data as JSON |
+| `gh gitdebt OWNER/REPO --json --from YYYY-MM-DD` | The same, with a star series that starts on that day |
 | `gh gitdebt readme OWNER/REPO` | Prints the README block of the star chart |
 | `gh gitdebt fix` | Repairs broken README images in this checkout. It does not commit |
 | `gh gitdebt web OWNER/REPO` | Opens the report in the browser |
@@ -32,4 +33,4 @@ Without `OWNER/REPO`, a command uses the repository of the current directory. No
 | 2 | Wrong command or flag |
 | 3 | gitdebt still reads the repository. Run the command again after a minute |
 
-`--json` prints the whole star history, which is long for an old repository. For a few figures, use the command without it, or `stars.csv?interval=month` from the [API](/docs/api).
+Without `--from`, `--json` prints the whole star history, which is long for an old repository. For one row per month, use `stars.csv?interval=month` from the [API](/docs/api).

@@ -1,0 +1,132 @@
+---
+import ReferencePage from "@/components/ReferencePage.astro";
+import { COMPETITORS, GITDEBT_FACTS, TOOL_ROWS } from "@/data/competitors";
+import { allAlternatives } from "@/lib/reference";
+
+const alternatives = await allAlternatives();
+const updated = alternatives.map((entry) => entry.data.updatedDate).sort().at(-1) ?? "";
+const pages = new Set(alternatives.map((entry) => entry.id));
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const tools = [GITDEBT_FACTS, ...COMPETITORS];
+
+const faq = [
+  {
+    question: "Which GitHub star history tools work without a token?",
+    answer:
+      "gitdebt and Daily Stars Explorer show a chart on their website without one. Star History's website asks for your token, and its README image works without one.",
+  },
+  {
+    question: "Why did many star charts stop in July 2026?",
+    answer:
+      "GitHub limited the list of stargazers to a repository's own admins and collaborators, and most charts were built from that list. In September 2026 GitHub added an endpoint with the stars of each day, and the tools that read it work again.",
+  },
+  {
+    question: "Which tool also shows if a repository is maintained?",
+    answer:
+      "gitdebt shows commits, contributors and file changes beside the stars. Daily Stars Explorer shows commits, issues and pull requests over time. Repobeats puts recent activity into one README image.",
+  },
+];
+---
+
+<ReferencePage
+  heading="GitHub star history tools compared"
+  metaTitle="GitHub star history tools and alternatives"
+  description="Eight tools that chart GitHub stars, contributors or activity: what each shows, if it needs a token, which README image it gives, and its license."
+  path="/alternatives"
+  lead="What each tool shows, what it asks from you, and what you can put into a README."
+  updated={updated}
+  schemaType="CollectionPage"
+  faq={faq}
+  related={[
+    { label: "GitHub README tools on gitdebt", href: "/tools" },
+    { label: "Compare GitHub repositories", href: "/compare" },
+    { label: "How to add a star history chart to a README", href: "/guides/add-star-history-chart-to-readme" },
+  ]}
+  jsonLd={[
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "GitHub star history tools",
+      numberOfItems: alternatives.length,
+      itemListElement: alternatives.map((entry, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: entry.data.title,
+        url: `${site}/alternatives/${entry.id}`,
+      })),
+    },
+  ]}
+>
+  <h2>Choose by the job</h2>
+  <ul>
+    <li>
+      To see stars and commits of any public repository on one page, use
+      <a href="/">gitdebt</a>.
+    </li>
+    <li>
+      For a hand-drawn star chart, use Star History. See
+      <a href="/alternatives/star-history">how it differs from gitdebt</a>.
+    </li>
+    <li>
+      If your README still has an OSS Insight widget, replace it. The service
+      <a href="/alternatives/oss-insight">shut down on December 4, 2026</a>.
+    </li>
+    <li>
+      To show issues and pull requests in a README image, use Repobeats, which
+      <a href="/alternatives/repobeats">needs a GitHub login</a>.
+    </li>
+    <li>
+      For contributor avatars only, use contrib.rocks or
+      <a href="/alternatives/contrib-rocks">one of its alternatives</a>.
+    </li>
+    <li>
+      For cards on your profile page, compare
+      <a href="/alternatives/github-readme-stats">GitHub Readme Stats and gitdebt</a>.
+    </li>
+  </ul>
+
+  <Fragment slot="wide">
+    <section aria-labelledby="table-heading" class="border-b border-rule bg-paper">
+      <div class="mx-auto w-full max-w-6xl px-6 py-16">
+        <h2 id="table-heading" class="font-draft text-[1.375rem] leading-[1.1]">
+          All tools in one table
+        </h2>
+        <div class="mt-8 overflow-x-auto" tabindex="0" role="region" aria-labelledby="table-heading">
+          <table class="w-full min-w-[64rem] border-collapse text-left text-[0.8125rem] leading-[1.5]">
+            <thead>
+              <tr>
+                <th scope="col" class="drafted border border-rule p-3">Tool</th>
+                {TOOL_ROWS.map((row) => (
+                  <th scope="col" class="drafted border border-rule p-3">{row.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {
+                tools.map((tool) => (
+                  <tr>
+                    <th scope="row" class="border border-rule p-3 align-top font-semibold text-ink">
+                      {pages.has(tool.slug) ? (
+                        <a
+                          href={`/alternatives/${tool.slug}`}
+                          class="underline decoration-rule-strong underline-offset-[3px] hover:text-signal hover:decoration-signal"
+                        >
+                          {tool.name}
+                        </a>
+                      ) : (
+                        tool.name
+                      )}
+                    </th>
+                    {TOOL_ROWS.map((row) => (
+                      <td class="border border-rule p-3 align-top text-ink-2">{row.value(tool)}</td>
+                    ))}
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </Fragment>
+</ReferencePage>

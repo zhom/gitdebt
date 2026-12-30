@@ -16,8 +16,8 @@ faq:
 related:
   - label: "How to check if a GitHub repo is still maintained"
     href: "/blog/check-github-repo-maintained"
-  - label: "Compare two libraries"
-    href: "/compare"
+  - label: "Show repository activity in Renovate pull requests"
+    href: "/integrations/renovate"
   - label: "Terms in a repository report"
     href: "/glossary"
 ---

@@ -220,6 +220,11 @@ pub enum AggregateError {
     /// 404). → 404.
     #[error("login not found")]
     LoginNotFound,
+    /// A read-only build of an account whose repositories were never listed.
+    /// Asking again gives the same answer, so this is a 404 and not a 503: a
+    /// caller that retries would only wait.
+    #[error("login not listed")]
+    NotListed,
     /// No cached repo list AND no GitHub budget headroom (or the live
     /// fetch failed) — nothing trustworthy to serve. → 503; the client
     /// retries later. Never blocks waiting for quota.
@@ -492,7 +497,7 @@ pub async fn build_readonly(
         .cache
         .get_login_repos(&login)
         .await?
-        .ok_or(AggregateError::Busy)?;
+        .ok_or(AggregateError::NotListed)?;
     let resolved = ResolvedList::from_cache(repos, meta.as_ref());
     build_from_repos(ctx, login, resolved, false, None).await
 }

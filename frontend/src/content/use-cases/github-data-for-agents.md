@@ -16,8 +16,8 @@ faq:
 related:
   - label: "How to get repository stats from an API"
     href: "/guides/repository-stats-api"
-  - label: "Ask @gitdebt in a GitHub issue"
-    href: "/bot"
+  - label: "gitdebt in the GitHub CLI"
+    href: "/integrations/github-cli"
   - label: "GitHub star history API"
     href: "/blog/github-star-history-api"
 ---

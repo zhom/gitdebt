@@ -114,9 +114,9 @@ const faq = [
   schemaType="CollectionPage"
   faq={faq}
   related={[
+    { label: "Integrations: GitHub Actions, Renovate, GitHub CLI", href: "/integrations" },
     { label: "What people use gitdebt for", href: "/use-cases" },
     { label: "Star history tools compared", href: "/alternatives" },
-    { label: "Guides for README charts and star data", href: "/guides" },
   ]}
   jsonLd={[
     {
@@ -141,7 +141,8 @@ const faq = [
           <a href={store.url}>{store.name}</a>
         </>
       ))
-    }. It adds the chart to the side of a repository page on GitHub. Scripts and agents can read the same data
+    }. It adds the chart to the side of a repository page on GitHub. A GitHub Action can{" "}
+    <a href="/integrations/github-actions">report new dependencies in a pull request</a>. Scripts and agents can read the same data
     from the <a href="/guides/repository-stats-api">repository stats API</a>.
   </p>
 

@@ -24,6 +24,8 @@ related:
 
 `n8n-nodes-gitdebt` adds two nodes to [n8n](https://n8n.io). One reads repositories and leaderboards. The other starts a workflow when a repository reaches a number of stars.
 
+<img src="/screenshots/integration-n8n.webp" width="1440" height="900" alt="An n8n workflow with every operation of the gitdebt node, the gitdebt Trigger, and an AI agent that has gitdebt as a tool." />
+
 ## Install it
 
 In n8n, open **Settings**, **Community nodes**, **Install**, and enter:
@@ -32,7 +34,13 @@ In n8n, open **Settings**, **Community nodes**, **Install**, and enter:
 n8n-nodes-gitdebt
 ```
 
-It works with n8n 1.123 and with version 2.
+It works with n8n 1.123 and later. n8n 3 accepts a node that n8n has not verified yet only with this environment variable:
+
+```text
+N8N_UNVERIFIED_PACKAGES_ENABLED=true
+```
+
+The verification of this node by n8n is in progress.
 
 ## Post a star milestone to Slack
 

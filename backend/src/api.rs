@@ -388,6 +388,7 @@ pub fn router(state: ApiState) -> Router {
         )
         .route("/api/activity.json", get(platform_activity))
         .route("/api/sitemap/repos", get(sitemap_repos))
+        .merge(crate::packages::router())
         .layer(axum::middleware::from_fn_with_state(
             analyze_limiter.clone(),
             admission,

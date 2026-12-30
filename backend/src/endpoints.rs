@@ -53,6 +53,11 @@ const ENDPOINTS: &[Endpoint] = &[
         "/api/repos/OWNER/REPO/progress.json",
         "queue status of a first analysis",
     ),
+    endpoint(
+        "/api/repos/OWNER/REPO/shield.json",
+        "Shields.io endpoint badge",
+    ),
+    endpoint("/api/packages/SYSTEM/NAME", "repository of a package"),
     endpoint("/api/repos/OWNER/REPO/chart.svg", "star history chart"),
     endpoint("/api/repos/OWNER/REPO/card.svg", "repository card"),
     endpoint(

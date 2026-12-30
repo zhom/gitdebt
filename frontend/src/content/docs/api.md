@@ -19,6 +19,8 @@ The base address is `https://api.gitdebt.com`. Every endpoint here is a `GET` re
 | `/api/repos/OWNER/REPO/rank.json` | Rank among GitHub repositories by stars |
 | `/api/repos/OWNER/REPO/earned-badges.json` | The signal badges that the repository holds |
 | `/api/repos/OWNER/REPO/progress.json` | Queue position and expected time of a first analysis |
+| `/api/repos/OWNER/REPO/shield.json` | A badge in the format of the Shields.io endpoint badge. `show=gained` with `days=1` to `365`, or `show=rank` |
+| `/api/packages/SYSTEM/NAME` | The repository of a package. `SYSTEM` is `npm`, `cargo`, `pypi`, `go`, `maven`, `nuget` or `rubygems` |
 
 `stars.json` and `stars.csv` take `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, both included. `rebase=1` counts from zero at the start of the window.
 

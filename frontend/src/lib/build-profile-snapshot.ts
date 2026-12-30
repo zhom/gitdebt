@@ -24,6 +24,8 @@ export type BuildProfileSnapshot = {
  */
 const ATTEMPTS = 4;
 const TIMEOUT_MS = 20_000;
+// For the whole build: an API outage must not stretch it past its time limit.
+let retriesLeft = 200;
 
 const snapshots = new Map<string, Promise<BuildProfileSnapshot>>();
 
@@ -33,6 +35,8 @@ async function read<T>(path: string): Promise<Read<T>> {
   let last: Read<T> = { data: null, status: 0, error: null };
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
+      if (retriesLeft <= 0) return last;
+      retriesLeft -= 1;
       await new Promise((resolve) => setTimeout(resolve, 1_000 * 2 ** (attempt - 1)));
     }
     try {

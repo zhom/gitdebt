@@ -1273,7 +1273,7 @@ export function LiveUserProfile({
           <SectionHead
             id="tracked-repos-title"
             title="Tracked repositories"
-            action={{ href: "/compare", label: "comparison builder" }}
+            action={{ href: "/compare", label: "compare GitHub repositories" }}
           />
           <ul
             role="list"

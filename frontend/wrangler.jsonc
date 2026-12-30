@@ -1,0 +1,22 @@
+// gitdebt.com: the static Astro build on Cloudflare Workers static assets.
+// `.github/workflows/deploy-site.yml` deploys it. It reads the account
+// from `CLOUDFLARE_ACCOUNT_ID`. A fork changes `name` and `routes`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gitdebt-site",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // `route.html` answers at `/route`, as `build.format: "file"` expects.
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    // Hashed build files never need the agent report.
+    "run_worker_first": ["/*", "!/_astro/*"]
+  },
+  "routes": [{ "pattern": "gitdebt.com", "custom_domain": true }],
+  "observability": { "enabled": false }
+}

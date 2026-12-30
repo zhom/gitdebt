@@ -102,7 +102,7 @@ const emitPagesRedirects = {
 export default defineConfig({
   output: "static",
   build: {
-    // Cloudflare Pages serves `route.html` at `/route`. Directory output would
+    // The host serves `route.html` at `/route`. Directory output would
     // normalize `/route` to `/route/`, fighting our no-trailing-slash canonicals.
     format: "file",
   },

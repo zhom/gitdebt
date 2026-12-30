@@ -890,7 +890,7 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
     let (series, is_error) = call_tool(&state, "get_star_history", repository).await;
     assert!(!is_error, "{series}");
     assert!(
-        series.contains("period,total,gained\n2023-11,5,5\n"),
+        series.contains("date,total,gained\n2023-11-01,5,5\n"),
         "{series}"
     );
     assert!(series.contains(&format!("{API_ORIGIN}/api/repos/{ready}/chart.svg")));

@@ -2,7 +2,7 @@
 title: MCP server
 metaTitle: MCP server for GitHub repository data
 description: Connect Claude, Cursor, VS Code or Codex to star history and repository health. Remote server, no API key.
-order: 3
+order: 4
 ---
 
 The server is at `https://api.gitdebt.com/mcp`. It uses the Streamable HTTP transport, needs no key and only reads data.
@@ -55,4 +55,4 @@ The first request for a repository puts it in a queue. The tool then answers wit
 
 ## Without MCP
 
-Every tool has an HTTP address with the same data. The [API reference](/docs/api) lists them.
+The [API reference](/docs/api) has an address for the data of each tool. For the star history of `get_star_history`, add `interval=month` to `stars.json`.

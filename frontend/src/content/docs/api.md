@@ -22,11 +22,20 @@ The base address is `https://api.gitdebt.com`. Every endpoint here is a `GET` re
 | `/api/repos/OWNER/REPO/shield.json` | A badge in the format of the Shields.io endpoint badge. `show=gained` with `days=1` to `365`, or `show=rank` |
 | `/api/packages/SYSTEM/NAME` | The repository of a package. `SYSTEM` is `npm`, `cargo`, `pypi`, `go`, `maven`, `nuget` or `rubygems` |
 
-`stars.json` and `stars.csv` take `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, both included. `rebase=1` counts from zero at the start of the window.
+`stars.json` and `stars.csv` take these parameters:
+
+- `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, both included.
+- `interval=week`, `month` or `year` gives longer steps. Each row then has the first day of its period, the last total in it and the stars gained. Without it, a row is a day.
+- `rebase=1` counts from zero at the start of the window.
+
+A day without a new star has no row. For a large repository, set `from` or `interval`: the whole history of `facebook/react` has almost 5,000 rows.
 
 ```bash
 curl "https://api.gitdebt.com/api/repos/facebook/react/stars.json?from=2026-12-01&to=2026-12-02"
+curl "https://api.gitdebt.com/api/repos/facebook/react/stars.csv?from=2026-01-01&interval=month"
 ```
+
+The first command answers:
 
 ```json
 {
@@ -80,7 +89,7 @@ Charts, cards and badges are image addresses under `/api/repos/OWNER/REPO/` and 
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | 200 | The answer | |
-| 202 | A first analysis is in the queue | Wait for the seconds in `Retry-After`, then ask again |
+| 202 | A first analysis is in the queue. A repository that does not exist also answers 202 until gitdebt asks GitHub, then 404 | Wait for the seconds in `Retry-After`, then ask again |
 | 400 | A name or a parameter is not valid | Read `error` in the body |
 | 404 | The repository is not public, or the path does not exist | Read the body: it names the closest addresses |
 | 429 | Too many requests | Wait for the seconds in `Retry-After` |

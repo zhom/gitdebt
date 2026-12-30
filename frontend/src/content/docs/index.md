@@ -19,12 +19,7 @@ curl "https://api.gitdebt.com/api/repos/facebook/react/stars.json?from=2026-01-0
 
 `report.md` answers 200 with the report. For a repository that nobody opened before, it answers 202, puts the repository in a queue and tells you when to ask again.
 
-The [GitHub CLI](https://cli.github.com) can print the same data. Run `gh gitdebt instructions` for a summary written for coding agents:
-
-```bash
-gh extension install zhom/gh-gitdebt
-gh gitdebt facebook/react --json
-```
+The [command line](/docs/cli) has the same data for people and coding agents.
 
 ## Put a chart in a README
 
@@ -33,11 +28,14 @@ Paste this into `README.md` and replace `OWNER/REPO`:
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">
   <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&ground=1" />
     <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=dark&animate=1" />
     <img alt="OWNER/REPO star history" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?theme=light&animate=1" />
   </picture>
 </a>
 ```
+
+The chart follows the light or dark theme of the reader. A reader who asks for reduced motion gets a still image.
 
 The [badge studio](/badges) has every image with a preview. Its Markdown copy, [badges.md](https://gitdebt.com/badges.md), has every snippet and parameter in one file, for an agent.
 
@@ -49,6 +47,8 @@ Find the images that no longer load, then replace them in your checkout:
 curl https://api.gitdebt.com/api/md/fix/OWNER/REPO
 curl -fsSL https://api.gitdebt.com/api/readme/OWNER/REPO/fix.patch | git apply --allow-empty
 ```
+
+Read the diff before you commit. Two images of the same service can get the same replacement.
 
 ## Connect an agent
 

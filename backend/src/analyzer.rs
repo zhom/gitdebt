@@ -35,6 +35,9 @@ use crate::queue;
 /// sampling keeps the payload bounded for million-star repos while the
 /// rendered chart stays smooth.
 const MAX_HISTORY_POINTS: usize = 400;
+/// The longest trailing window that a reader takes from the series. Its days
+/// are never thinned out.
+const EXACT_DAYS: i64 = 90;
 
 /// How long a completed stargazer set is trusted before a background
 /// incremental refresh is enqueued. 6h matches the `/api/ext/ping` TTL —
@@ -376,7 +379,11 @@ async fn analyze_repo_with_enqueue(
                         .unwrap_or(0)
                 })
                 .clamp(0, u32::MAX as i64) as u32;
-            (chart::downsample(items, MAX_HISTORY_POINTS), true, total)
+            (
+                chart::downsample_history(items, MAX_HISTORY_POINTS, EXACT_DAYS),
+                true,
+                total,
+            )
         }
         None => {
             // Nothing trustworthy cached yet. Surface a best-effort total

@@ -522,7 +522,7 @@ test("the API renders the Markdown of pages about a named subject only", () => {
     assert.ok(hasLiveMarkdown(live), live);
     assert.equal(markdownHref(live, origins), `https://api.gitdebt.com/api/md${live}`);
   }
-  for (const wrong of ["/a/b/c", "/vs/a/b", "/compare/a/b", "/badges/x", "/docs/none"]) {
+  for (const wrong of ["/a/b/c", "/vs/a/b", "/compare/a/b", "/badges/x", "/docs/none", "/openapi.json", "/.well-known/mcp.json"]) {
     assert.ok(!hasLiveMarkdown(wrong), wrong);
   }
   for (const built of ["/about", "/compare", "/docs/api", "/blog/bus-factor", "/pricing"]) {

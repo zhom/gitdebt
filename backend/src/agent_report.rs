@@ -151,8 +151,9 @@ pub struct ReportHotspot {
     pub fix_commits: i64,
 }
 
-/// The catalog assets a report hands to an agent.
-const REPORT_EMBEDS: [&str; 3] = ["badge-metrics", "contributor-grid", "panel"];
+/// The one catalog asset a report hands to an agent. A report is read for its
+/// figures, and `/badges` has the rest.
+const REPORT_EMBED: &str = "chart";
 
 /// Render the report. The only entry point; every state goes through here.
 pub fn render(view: &ReportView) -> String {
@@ -255,7 +256,8 @@ fn running_sections(view: &ReportView, running: &RunningReport) -> Vec<String> {
     sections.push(format!(
         "Poll {}/api/repos/{}/progress.json for the phase, percent complete, and \
          `eta_seconds` when it can be measured. Request this URL again once that \
-         snapshot reports `terminal: true`.",
+         snapshot reports `terminal: true`. A repository that does not exist answers \
+         404 then.",
         view.api_origin, view.slug
     ));
 
@@ -571,16 +573,15 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
 fn readme_sections(view: &ReportView, pending: bool) -> Vec<String> {
     let link = format!("{}/{}?ref=readme", view.site_origin, view.slug);
     let mut sections = vec![format!(
-        "## Put this in a README\n\nThree snippets for `{}`. Every URL is a plain public \
-         image: no account, token, build step, or GitHub Action. Each snippet has light \
-         and dark variants, alt text, and a link to the report.",
+        "## Put this in a README\n\nThe star history of `{}` as a plain public image: no \
+         account, token, build step, or GitHub Action.",
         view.slug
     )];
 
     sections.extend(
         repo_embed_assets(&view.slug)
             .iter()
-            .filter(|asset| REPORT_EMBEDS.contains(&asset.id))
+            .filter(|asset| asset.id == REPORT_EMBED)
             .map(|asset| asset_section(&view.api_origin, asset, &link)),
     );
 
@@ -592,14 +593,14 @@ fn readme_sections(view: &ReportView, pending: bool) -> Vec<String> {
     }
 
     sections.push(
-        "Snippets move, and readers who ask for reduced motion get a still image. Remove \
+        "The image moves, and readers who ask for reduced motion get a still one. Remove \
          `animate=1` for a still README, or use the `.gif` variant where a site takes \
          raster images only. Keep the link and its `?ref=readme`, never put `ref` in an \
          image URL, and do not add cache-busting parameters."
             .to_string(),
     );
     sections.push(format!(
-        "Every other snippet is at {}/badges.md.",
+        "Badges, cards, contributors and every other image: {}/badges.md",
         view.site_origin
     ));
     sections
@@ -636,6 +637,20 @@ mod tests {
             api_origin: "https://api.gitdebt.com".to_string(),
             state,
         }
+    }
+
+    /// The embedded snippet is the catalog's own, byte for byte.
+    fn chart_snippet() -> String {
+        let assets = repo_embed_assets("owner/repo");
+        let chart = assets
+            .iter()
+            .find(|asset| asset.id == REPORT_EMBED)
+            .expect("the catalog has the chart");
+        asset_section(
+            "https://api.gitdebt.com",
+            chart,
+            "https://gitdebt.com/owner/repo?ref=readme",
+        )
     }
 
     #[test]
@@ -684,89 +699,19 @@ Status: star history running. No star figures are available yet, and an absent f
 | Place in the star-fetch line | 12 |
 | Star-fetch jobs outstanding | 431 |
 
-Poll https://api.gitdebt.com/api/repos/owner/repo/progress.json for the phase, percent complete, and `eta_seconds` when it can be measured. Request this URL again once that snapshot reports `terminal: true`.
+Poll https://api.gitdebt.com/api/repos/owner/repo/progress.json for the phase, percent complete, and `eta_seconds` when it can be measured. Request this URL again once that snapshot reports `terminal: true`. A repository that does not exist answers 404 then.
 
 ## Put this in a README
 
-Three snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet has light and dark variants, alt text, and a link to the report.
+The star history of `owner/repo` as a plain public image: no account, token, build step, or GitHub Action.
 
-### Metrics badge
-
-Stars and forks in one chip, served from gitdebt's cache.
-
-Goes in the badge row directly under the project title, alongside CI and license badges.
-
-```html
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
-    <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
-  </picture>
-</a>
-```
-
-### Clickable contributors
-
-The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
-
-Goes in a Contributors or Thanks section.
-
-```html
-<p>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 1" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/1" title="Contributor 2: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 2" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/2" title="Contributor 3: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 3" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/3" title="Contributor 4: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 4" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/4" title="Contributor 5: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 5" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/you" title="See where to start"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=dark&animate=1" /><img alt="You?" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-</p>
-<a href="https://gitdebt.com/owner/repo?ref=readme">Contributors on gitdebt</a>
-```
-
-### Tabbed panel
-
-Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
-
-Goes in a Project activity section, in place of separate charts.
-
-```html
-<details name="gitdebt" open>
-<summary><b>Stars</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark&animate=1" />
-    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-<details name="gitdebt">
-<summary><b>Commits</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=dark&animate=1" />
-    <img alt="owner/repo commit skyline" src="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-<details name="gitdebt">
-<summary><b>People</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=dark&animate=1" />
-    <img alt="owner/repo top contributors" src="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-```
-
+"##;
+        let tail = r##"
 These URLs are final. Until the analysis finishes they show a placeholder and queue the work, and then the real image replaces it at the same URL.
 
-Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
+The image moves, and readers who ask for reduced motion get a still one. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
 
-Every other snippet is at https://gitdebt.com/badges.md.
+Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
 
 ## Live data
 
@@ -778,7 +723,7 @@ Every other snippet is at https://gitdebt.com/badges.md.
 - Earned badges: https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json
 - Queue and ETA snapshot: https://api.gitdebt.com/api/repos/owner/repo/progress.json
 "##;
-        assert_eq!(rendered, expected);
+        assert_eq!(rendered, [expected, &chart_snippet(), "\n", tail].concat());
         // The contract that matters most: a queued repository is never
         // described with a star figure the analyze path defaulted to zero.
         assert!(!rendered.contains("GitHub stars"));
@@ -899,7 +844,7 @@ Status: analyzed. The star history comes from gitdebt's Postgres cache and the r
 
 ## Repository health
 
-Facts from the public Git history, over the trailing 90 days where a window applies. gitdebt states each fact in a neutral or positive frame and leaves out a figure it cannot state that way, so do not read a missing row as a zero.
+Facts from the public Git history, over the trailing 90 days where a window applies. gitdebt states each fact in a neutral or positive frame and leaves out a figure it cannot state that way, so do not read a missing row as a zero. The repository-health summary linked below has the raw figures.
 
 | Reading | Figures |
 | --- | --- |
@@ -913,83 +858,13 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 
 ## Put this in a README
 
-Three snippets for `owner/repo`. Every URL is a plain public image: no account, token, build step, or GitHub Action. Each snippet has light and dark variants, alt text, and a link to the report.
+The star history of `owner/repo` as a plain public image: no account, token, build step, or GitHub Action.
 
-### Metrics badge
+"##;
+        let tail = r##"
+The image moves, and readers who ask for reduced motion get a still one. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
 
-Stars and forks in one chip, served from gitdebt's cache.
-
-Goes in the badge row directly under the project title, alongside CI and license badges.
-
-```html
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars%2Cforks&theme=dark" />
-    <img alt="owner/repo stars and forks" src="https://api.gitdebt.com/api/repos/owner/repo/badge.svg?metrics=stars,forks&theme=light" />
-  </picture>
-</a>
-```
-
-### Clickable contributors
-
-The top contributors as tiles. Each tile links to that person's GitHub profile, names them, and turns by itself to show their commits and their last twelve months. The last tile invites the reader to contribute. Each URL addresses a rank, so the row changes with the ranking. Add a line for each further rank.
-
-Goes in a Contributors or Thanks section.
-
-```html
-<p>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/0" title="Contributor 1: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 1" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/0/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/1" title="Contributor 2: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 2" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/1/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/2" title="Contributor 3: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 3" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/2/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/3" title="Contributor 4: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 4" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/3/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/4" title="Contributor 5: open the GitHub profile"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=dark&animate=1" /><img alt="owner/repo contributor 5" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/4/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-  <a href="https://api.gitdebt.com/api/repos/owner/repo/contributors/you" title="See where to start"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=light&ground=1" /><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=dark&animate=1" /><img alt="You?" src="https://api.gitdebt.com/api/repos/owner/repo/contributors/you/tile.svg?theme=light&animate=1" width="128" /></picture></a>
-</p>
-<a href="https://gitdebt.com/owner/repo?ref=readme">Contributors on gitdebt</a>
-```
-
-### Tabbed panel
-
-Stars, commits and people in one place. A click on a name opens that chart and closes the others, with no script.
-
-Goes in a Project activity section, in place of separate charts.
-
-```html
-<details name="gitdebt" open>
-<summary><b>Stars</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=dark&animate=1" />
-    <img alt="owner/repo star history" src="https://api.gitdebt.com/api/repos/owner/repo/chart.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-<details name="gitdebt">
-<summary><b>Commits</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=dark&animate=1" />
-    <img alt="owner/repo commit skyline" src="https://api.gitdebt.com/api/repos/owner/repo/stats/heatmap.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-<details name="gitdebt">
-<summary><b>People</b></summary>
-<a href="https://gitdebt.com/owner/repo?ref=readme">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=light&ground=1" />
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=dark&animate=1" />
-    <img alt="owner/repo top contributors" src="https://api.gitdebt.com/api/repos/owner/repo/stats/bus-factor.svg?theme=light&animate=1" />
-  </picture>
-</a>
-</details>
-```
-
-Snippets move, and readers who ask for reduced motion get a still image. Remove `animate=1` for a still README, or use the `.gif` variant where a site takes raster images only. Keep the link and its `?ref=readme`, never put `ref` in an image URL, and do not add cache-busting parameters.
-
-Every other snippet is at https://gitdebt.com/badges.md.
+Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
 
 ## Live data
 
@@ -1001,7 +876,7 @@ Every other snippet is at https://gitdebt.com/badges.md.
 - Earned badges: https://api.gitdebt.com/api/repos/owner/repo/earned-badges.json
 - Queue and ETA snapshot: https://api.gitdebt.com/api/repos/owner/repo/progress.json
 "##;
-        assert_eq!(rendered, expected);
+        assert_eq!(rendered, [expected, &chart_snippet(), "\n", tail].concat());
     }
 
     #[test]

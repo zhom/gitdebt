@@ -34,6 +34,7 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "bot",
     "compare",
     "docs",
+    "documentation",
     "faq",
     "favicon.ico",
     "fix",
@@ -89,7 +90,10 @@ export function hasLiveMarkdown(pathname) {
   if (isReservedFirstSegment(first)) {
     return segments.length === 1 && LIVE_MARKDOWN_PAGES.has(first);
   }
-  return segments.length <= 2;
+  // A dot never starts an owner, and a login has none at all: `/.well-known/x`
+  // and `/openapi.json` are wrong addresses, and not a repository or a login.
+  if (first.startsWith(".")) return false;
+  return segments.length === 2 || (segments.length === 1 && !first.includes("."));
 }
 
 /**

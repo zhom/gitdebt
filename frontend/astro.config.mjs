@@ -53,6 +53,8 @@ function apiBaseForRedirects() {
 const GUESSED_ADDRESSES = [
   ["/api", "/docs/api"],
   ["/docs/quickstart", "/docs"],
+  ["/documentation", "/docs"],
+  ["/documentation.md", "/docs.md"],
   ["/faq", "/#faq"],
   ["/mcp", "/docs/mcp"],
   ["/quickstart", "/docs"],

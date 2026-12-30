@@ -20,7 +20,6 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine;
-use chrono::{Datelike, Days, NaiveDate};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -31,7 +30,7 @@ use crate::agent_embeds::{
 };
 use crate::agent_markdown::{fence, table, thousands};
 use crate::api::{self, ApiError, ApiState};
-use crate::export::{DateRange, DayStat, RangeSpec};
+use crate::export::{DateRange, Interval, RangeSpec, by_interval};
 use crate::leaderboard_api::{LeaderboardQuery, leaderboard_markdown};
 
 /// The version without a handshake, then the ones that open with `initialize`.
@@ -328,20 +327,14 @@ struct OneRepository {
 #[serde(deny_unknown_fields)]
 struct StarHistoryArguments {
     repository: String,
-    #[serde(default)]
+    #[serde(default = "monthly")]
     interval: Interval,
     from: Option<String>,
     to: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Interval {
-    Day,
-    Week,
-    #[default]
-    Month,
-    Year,
+fn monthly() -> Interval {
+    Interval::Month
 }
 
 #[derive(Deserialize)]
@@ -619,12 +612,14 @@ async fn star_history(state: &ApiState, asked: StarHistoryArguments) -> Answer {
     if rows.is_empty() {
         text.push_str("No star was added in this period.\n");
     } else {
-        let mut csv = String::from("period,total,gained");
+        let mut csv = String::from("date,total,gained");
         for row in &rows {
-            csv.push_str(&format!("\n{},{},{}", row.period, row.total, row.gained));
+            csv.push_str(&format!("\n{},{},{}", row.date, row.total, row.delta));
         }
         text.push_str(&fence("csv", &csv));
-        text.push('\n');
+        text.push_str(
+            "\n\nA date is the first day of its period. A period without a new star has no row.\n",
+        );
     }
     if export.approximate {
         text.push_str(
@@ -636,46 +631,6 @@ async fn star_history(state: &ApiState, asked: StarHistoryArguments) -> Answer {
         "\nChart: {api}/api/repos/{slug}/chart.svg\nPage: {site}/{slug}\n"
     ));
     Ok(text)
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct Row {
-    period: String,
-    total: u64,
-    gained: u64,
-}
-
-/// The day series in longer steps: the last total of each and the stars in it.
-fn by_interval(days: &[DayStat], interval: Interval) -> Vec<Row> {
-    let mut rows: Vec<Row> = Vec::new();
-    for day in days {
-        let period = period_of(day.date, interval);
-        match rows.last_mut() {
-            Some(row) if row.period == period => {
-                row.total = day.total;
-                row.gained += day.delta;
-            }
-            _ => rows.push(Row {
-                period,
-                total: day.total,
-                gained: day.delta,
-            }),
-        }
-    }
-    rows
-}
-
-/// The name of the period a day is in. A week goes by its Monday.
-fn period_of(date: NaiveDate, interval: Interval) -> String {
-    match interval {
-        Interval::Day => date.to_string(),
-        Interval::Week => date
-            .checked_sub_days(Days::new(date.weekday().num_days_from_monday().into()))
-            .unwrap_or(date)
-            .to_string(),
-        Interval::Month => date.format("%Y-%m").to_string(),
-        Interval::Year => date.year().to_string(),
-    }
 }
 
 async fn compare(state: &ApiState, asked: CompareArguments) -> Answer {
@@ -974,50 +929,6 @@ mod tests {
         }
         assert_eq!(login("@Vercel"), Ok("vercel".to_string()));
         assert!(login("a/b").is_err());
-    }
-
-    #[test]
-    fn a_series_is_summed_by_period_and_keeps_the_last_total() {
-        let day = |date: &str, total, delta| DayStat {
-            date: date.parse().expect("date"),
-            total,
-            delta,
-        };
-        let days = [
-            day("2026-11-29", 10, 10),
-            day("2026-11-30", 12, 2),
-            day("2026-12-01", 15, 3),
-            day("2027-01-02", 16, 1),
-        ];
-        let rows = |interval| {
-            by_interval(&days, interval)
-                .into_iter()
-                .map(|row| (row.period, row.total, row.gained))
-                .collect::<Vec<_>>()
-        };
-        let row = |period: &str, total, gained| (period.to_string(), total, gained);
-        assert_eq!(
-            rows(Interval::Month),
-            [
-                row("2026-11", 12, 12),
-                row("2026-12", 15, 3),
-                row("2027-01", 16, 1)
-            ]
-        );
-        // 2026-11-29 is a Sunday, so the next two days are in the next week.
-        assert_eq!(
-            rows(Interval::Week),
-            [
-                row("2026-11-23", 10, 10),
-                row("2026-11-30", 15, 5),
-                row("2026-12-28", 16, 1)
-            ]
-        );
-        assert_eq!(
-            rows(Interval::Year),
-            [row("2026", 15, 15), row("2027", 16, 1)]
-        );
-        assert_eq!(rows(Interval::Day).len(), 4);
     }
 
     #[test]

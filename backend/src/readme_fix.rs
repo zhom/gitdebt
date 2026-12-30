@@ -233,12 +233,21 @@ pub fn replacement(address: &str, api: &str) -> Option<Replacement> {
     } else {
         return None;
     };
-    let dark = query(&["theme"]).is_some_and(|theme| is_dark_theme(&theme));
+    // GitHub shows an image with one of these fragments in that mode only. A
+    // pair of images stays a pair only if both keep theirs.
+    let mode = url
+        .fragment()
+        .filter(|part| matches!(*part, "gh-dark-mode-only" | "gh-light-mode-only"));
+    let dark = match mode {
+        Some(mode) => mode == "gh-dark-mode-only",
+        None => query(&["theme"]).is_some_and(|theme| is_dark_theme(&theme)),
+    };
     let joint = if route.contains('?') { '&' } else { '?' };
     Some(Replacement {
         url: format!(
-            "{api}{route}{joint}{}animate=1",
-            if dark { "theme=dark&" } else { "" }
+            "{api}{route}{joint}{}animate=1{}",
+            if dark { "theme=dark&" } else { "" },
+            mode.map_or_else(String::new, |mode| format!("#{mode}")),
         ),
         shows,
     })
@@ -486,6 +495,26 @@ mod tests {
             String::from_utf8_lossy(&done.stderr)
         );
         assert_eq!(applied, after);
+    }
+
+    #[test]
+    fn an_image_for_one_mode_stays_in_that_mode() {
+        let api = "https://api.gitdebt.com";
+        let swap = |fragment: &str| {
+            let address = format!(
+                "https://github-readme-stats.vercel.app/api?username=octocat&theme=dark{fragment}"
+            );
+            replacement(&address, api).expect("a known card").url
+        };
+        assert_eq!(
+            swap("#gh-dark-mode-only"),
+            "https://api.gitdebt.com/api/users/octocat/card.svg?theme=dark&animate=1#gh-dark-mode-only"
+        );
+        assert_eq!(
+            swap("#gh-light-mode-only"),
+            "https://api.gitdebt.com/api/users/octocat/card.svg?animate=1#gh-light-mode-only"
+        );
+        assert!(swap("#other").ends_with("theme=dark&animate=1"));
     }
 
     #[test]

@@ -329,13 +329,13 @@ const readings = [
 
   {/* ── Moving now ───────────────────────────────────────────────────────── */}
   {movingBoard && movingBoard.rows.length > 0 && (
-    <section class="border-b border-rule bg-paper">
+    <section class="border-b border-rule bg-paper" data-mdast="ignore">
       <div class="mx-auto max-w-6xl px-6 py-16">
         <div class={SECTION_HEADER}>
           <h2 class={HEADING}>Moving now</h2>
           <a href="/leaderboard" class={SECTION_ACTION}>GitHub star leaderboard</a>
         </div>
-        <div class="mt-6" data-mdast="ignore">
+        <div class="mt-6">
           <Leaderboard
             client:visible
             variant="compact"

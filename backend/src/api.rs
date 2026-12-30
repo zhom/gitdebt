@@ -1425,30 +1425,20 @@ struct StarQueueState {
     position: Option<i64>,
 }
 
-/// Read that job. The rank predicate mirrors `progress::load_snapshot`'s
-/// star-queue subquery exactly, `next_attempt_at` included: rows parked in
-/// exponential backoff are not ahead of anyone, and the 202 body tells the
-/// agent to poll `progress.json`, so the two must not report different
-/// positions for the same repository.
+/// Read that job. The position is the one `progress.json` reports, because the
+/// 202 body sends the agent there.
 async fn star_queue_state(db: &crate::db::Db, repo: &str) -> StarQueueState {
-    let row: Option<(String, Option<i64>)> = sqlx::query_as(
-        "SELECT queued.status, \
-                CASE WHEN queued.status = 'pending' THEN ( \
-                    SELECT COUNT(*)::BIGINT + 1 FROM star_fetch_queue ahead \
-                    WHERE ahead.status = 'pending' \
-                      AND ahead.next_attempt_at <= NOW() \
-                      AND (ahead.priority > queued.priority \
-                           OR (ahead.priority = queued.priority \
-                               AND ahead.enqueued_at < queued.enqueued_at)) \
-                ) END AS position \
-         FROM star_fetch_queue queued \
-         WHERE queued.repo = $1",
-    )
-    .bind(repo)
-    .fetch_optional(&db.pool)
-    .await
-    .ok()
-    .flatten();
+    let sql = format!(
+        "SELECT stars.status, CASE WHEN stars.status = 'pending' THEN {position} END \
+         FROM star_fetch_queue stars WHERE stars.repo = $1",
+        position = crate::queue::position_sql(),
+    );
+    let row: Option<(String, Option<i64>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(repo)
+        .fetch_optional(&db.pool)
+        .await
+        .ok()
+        .flatten();
     let Some((status, position)) = row else {
         return StarQueueState::default();
     };
@@ -1509,6 +1499,7 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "bot",
     "compare",
     "docs",
+    "documentation",
     "faq",
     "favicon.ico",
     "fix",
@@ -2070,13 +2061,14 @@ pub(crate) async fn comparison_leg(
 // Star exports
 
 /// Query params for the export endpoints: an optional inclusive
-/// `[from, to]` date window (`YYYY-MM-DD`) plus `rebase=1` to rebase the
-/// cumulative totals to the window start.
+/// `[from, to]` date window (`YYYY-MM-DD`), `rebase=1` to rebase the
+/// cumulative totals to the window start, and `interval` for longer steps.
 #[derive(Debug, Default, Clone, Deserialize)]
 struct ExportQuery {
     from: Option<String>,
     to: Option<String>,
     rebase: Option<String>,
+    interval: Option<String>,
 }
 
 impl ExportQuery {
@@ -2086,6 +2078,10 @@ impl ExportQuery {
             self.to.as_deref(),
             self.rebase.as_deref(),
         )
+    }
+
+    fn interval(&self) -> Result<export::Interval, ApiError> {
+        export::Interval::parse(self.interval.as_deref()).map_err(ApiError::bad_request)
     }
 }
 
@@ -2215,8 +2211,9 @@ async fn stars_csv(
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
-    let spec = q.spec()?;
-    let body = build_star_export(&state, &owner, &repo, &spec).await?;
+    let (spec, interval) = (q.spec()?, q.interval()?);
+    let mut body = build_star_export(&state, &owner, &repo, &spec).await?;
+    body.series = export::by_interval(&body.series, interval);
     let headers = export_response_headers("text/csv; charset=utf-8", &body);
     Ok((headers, export::to_csv(&body.series)))
 }
@@ -2231,8 +2228,9 @@ async fn stars_json(
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
-    let spec = q.spec()?;
-    let body = build_star_export(&state, &owner, &repo, &spec).await?;
+    let (spec, interval) = (q.spec()?, q.interval()?);
+    let mut body = build_star_export(&state, &owner, &repo, &spec).await?;
+    body.series = export::by_interval(&body.series, interval);
     let headers = export_response_headers("application/json", &body);
     Ok((headers, Json(body)))
 }
@@ -7818,7 +7816,9 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
 /// The text a caller may read. Only a 4xx carries one.
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.status.is_server_error() {
+        if self.status == StatusCode::SERVICE_UNAVAILABLE {
+            f.write_str("temporarily unavailable, ask again in a minute")
+        } else if self.status.is_server_error() {
             f.write_str("internal error")
         } else {
             self.inner.fmt(f)
@@ -7893,6 +7893,7 @@ mod tests {
                 "bot",
                 "compare",
                 "docs",
+                "documentation",
                 "faq",
                 "favicon.ico",
                 "fix",

@@ -21,7 +21,7 @@
 //! clocks and randomness — they are.
 
 use anyhow::Result;
-use chrono::{NaiveDate, TimeZone, Utc};
+use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use sqlx::Row;
 
@@ -198,6 +198,63 @@ pub fn filter_day_stats(rows: &[DayStat], spec: &RangeSpec) -> Vec<DayStat> {
     out
 }
 
+/// The step of an exported series.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Interval {
+    #[default]
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+impl Interval {
+    /// Parse the `interval=` query value. Absent means one row per day.
+    pub fn parse(value: Option<&str>) -> Result<Self, &'static str> {
+        match value.unwrap_or("day") {
+            "day" => Ok(Self::Day),
+            "week" => Ok(Self::Week),
+            "month" => Ok(Self::Month),
+            "year" => Ok(Self::Year),
+            _ => Err("invalid interval (expected day, week, month, or year)"),
+        }
+    }
+
+    /// The first day of the period that holds `date`. A week starts on Monday.
+    fn start(self, date: NaiveDate) -> NaiveDate {
+        let first = match self {
+            Self::Day => Some(date),
+            Self::Week => date.checked_sub_days(chrono::Days::new(
+                date.weekday().num_days_from_monday().into(),
+            )),
+            Self::Month => date.with_day(1),
+            Self::Year => date.with_ordinal(1),
+        };
+        first.unwrap_or(date)
+    }
+}
+
+/// The day series in longer steps. A row is dated by the first day of its
+/// period and holds the last total in it and the sum of its stars.
+pub fn by_interval(days: &[DayStat], interval: Interval) -> Vec<DayStat> {
+    let mut rows: Vec<DayStat> = Vec::new();
+    for day in days {
+        let date = interval.start(day.date);
+        match rows.last_mut() {
+            Some(row) if row.date == date => {
+                row.total = day.total;
+                row.delta += day.delta;
+            }
+            _ => rows.push(DayStat {
+                date,
+                ..day.clone()
+            }),
+        }
+    }
+    rows
+}
+
 /// Window-filter a cumulative star series ([`Point`]s, time-ascending)
 /// for the chart renderers. Same semantics as [`filter_day_stats`]: the
 /// left edge keeps the true running total unless `rebase` is set.
@@ -307,6 +364,45 @@ mod tests {
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn a_series_is_summed_by_period_and_keeps_the_last_total() {
+        let day = |date, total, delta| DayStat {
+            date: d(date),
+            total,
+            delta,
+        };
+        let days = [
+            day("2026-11-29", 10, 10),
+            day("2026-11-30", 12, 2),
+            day("2026-12-01", 15, 3),
+            day("2027-01-02", 16, 1),
+        ];
+        assert_eq!(
+            by_interval(&days, Interval::Month),
+            [
+                day("2026-11-01", 12, 12),
+                day("2026-12-01", 15, 3),
+                day("2027-01-01", 16, 1)
+            ]
+        );
+        // 2026-11-29 is a Sunday, so the next two days are in the next week.
+        assert_eq!(
+            by_interval(&days, Interval::Week),
+            [
+                day("2026-11-23", 10, 10),
+                day("2026-11-30", 15, 5),
+                day("2026-12-28", 16, 1)
+            ]
+        );
+        assert_eq!(
+            by_interval(&days, Interval::Year),
+            [day("2026-01-01", 15, 15), day("2027-01-01", 16, 1)]
+        );
+        assert_eq!(by_interval(&days, Interval::Day), days);
+        assert_eq!(Interval::parse(None), Ok(Interval::Day));
+        assert!(Interval::parse(Some("quarter")).is_err());
     }
 
     fn at_day(s: &str) -> DateTime<Utc> {

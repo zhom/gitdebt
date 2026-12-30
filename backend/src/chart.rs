@@ -112,6 +112,26 @@ pub fn downsample(series: &[Point], max_points: usize) -> Vec<Point> {
     downsample_by_index(series, max_points)
 }
 
+/// [`downsample`] for a series that is also read for its trailing windows.
+/// Every point of the last `exact_days` days stays, and the one before them,
+/// so stars gained in such a window are counted and not estimated.
+pub fn downsample_history(series: &[Point], max_points: usize, exact_days: i64) -> Vec<Point> {
+    let Some(last) = series.last() else {
+        return Vec::new();
+    };
+    let since = last.at - chrono::Duration::days(exact_days);
+    let tail = series
+        .partition_point(|point| point.at <= since)
+        .saturating_sub(1);
+    let (head, tail) = series.split_at(tail);
+    if series.len() <= max_points || tail.len() + 2 > max_points {
+        return downsample(series, max_points);
+    }
+    let mut out = downsample(head, max_points - tail.len());
+    out.extend_from_slice(tail);
+    out
+}
+
 fn downsample_by_index<T: Clone>(series: &[T], max_points: usize) -> Vec<T> {
     if series.len() <= max_points || max_points < 2 {
         return series.to_vec();
@@ -471,6 +491,36 @@ mod tests {
         assert!(ds.len() <= 400);
         assert_eq!(ds.first().unwrap().stars, s.first().unwrap().stars);
         assert_eq!(ds.last().unwrap().stars, s.last().unwrap().stars);
+    }
+
+    #[test]
+    fn downsample_history_keeps_each_recent_day() {
+        let start = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+        // Stars arrive on two days of three, so days are missing as they are
+        // in a real series.
+        let series: Vec<Point> = (0..2_000)
+            .filter(|day| day % 3 != 0)
+            .enumerate()
+            .map(|(index, day)| Point {
+                at: start + chrono::Duration::days(day),
+                stars: (index as u32 + 1) * 5,
+            })
+            .collect();
+        let sampled = downsample_history(&series, 400, 90);
+        assert!(sampled.len() <= 400);
+        assert_eq!(sampled.first(), series.first());
+        assert!(sampled.is_sorted_by(|a, b| a.at < b.at));
+        let gained = |points: &[Point], days: i64| {
+            let last = points.last().unwrap();
+            let cutoff = last.at - chrono::Duration::days(days);
+            let before = points.iter().rfind(|point| point.at <= cutoff).unwrap();
+            last.stars - before.stars
+        };
+        for days in [7, 30, 90] {
+            assert_eq!(gained(&sampled, days), gained(&series, days), "{days}");
+        }
+        assert_eq!(downsample_history(&series[..300], 400, 90).len(), 300);
+        assert!(downsample_history(&[], 400, 90).is_empty());
     }
 
     #[test]

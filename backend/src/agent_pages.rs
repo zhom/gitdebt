@@ -86,8 +86,8 @@ pub fn render_profile(view: &ProfileView, site: &str, api: &str) -> String {
         None => sections.push(format!(
             "## Snapshot\n\nNo aggregate figures have been published for \
              `{login}` yet, and an absent figure here does not mean zero. \
-             Request {api}/api/users/{login}/analyze to start the aggregation, \
-             then request this URL again."
+             gitdebt reads the repositories of an account on its first request. \
+             Request this URL again in a few minutes."
         )),
     }
 

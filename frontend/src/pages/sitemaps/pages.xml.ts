@@ -34,6 +34,7 @@ const PAGES: SitemapPage[] = [
   { path: "/blog", changefreq: "weekly", priority: "0.6" },
   { path: "/docs", changefreq: "monthly", priority: "0.7" },
   { path: "/docs/api", changefreq: "monthly", priority: "0.7" },
+  { path: "/docs/cli", changefreq: "monthly", priority: "0.7" },
   { path: "/docs/mcp", changefreq: "monthly", priority: "0.7" },
   { path: "/pricing", changefreq: "yearly", priority: "0.5" },
   { path: "/tools", changefreq: "monthly", priority: "0.8" },

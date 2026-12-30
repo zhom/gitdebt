@@ -145,9 +145,10 @@ async fn shield_json(
             rank(place.map(|value| value.rank), total)
         }
         Show::Gained { days } => {
+            // The day `days` ago counts, as in the chart's own window figure.
             let count: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM active_repo_star_history \
-                 WHERE repo = $1 AND starred_at > NOW() - make_interval(days => $2)",
+                 WHERE repo = $1 AND starred_at >= CURRENT_DATE - $2::INT",
             )
             .bind(&slug)
             .bind(days)

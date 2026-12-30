@@ -13,8 +13,18 @@ import {
   PROSE_LINK,
   TITLE,
 } from "@/components/style-tokens";
-import { RATE_LIMITS } from "@/data/facts";
+import { RATE_LIMITS, SUMMARY } from "@/data/facts";
+import { applicationJsonLd, breadcrumbJsonLd } from "@/lib/schema";
 import { staticApiBase } from "@/lib/static-api-base";
+
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const jsonLd = [
+  applicationJsonLd(site, SUMMARY),
+  breadcrumbJsonLd(site, [
+    { label: "gitdebt", href: "/" },
+    { label: "Pricing", href: "/pricing" },
+  ]),
+];
 
 const rows = [
   ["Price", "$0"],
@@ -31,6 +41,7 @@ const rows = [
   title="Pricing: gitdebt is free · gitdebt"
   description="gitdebt is free: $0, no paid plan, no account and no credit card. What it includes, and the request limits of the API."
   canonicalPath="/pricing"
+  jsonLd={jsonLd}
   ogImage={`${staticApiBase()}/api/og.png`}
 >
   <section class="registered border-b border-rule bg-paper">

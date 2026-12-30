@@ -1,5 +1,6 @@
 import { CATEGORIES } from "@/data/categories";
 import { EXAMPLE_REPOS } from "@/data/example-repos";
+import { GROWTH_2026 } from "@/data/growth-2026";
 import { buildRelatedIndex, type RelatedIndex } from "@/lib/related";
 import { staticApiBase } from "@/lib/static-api-base";
 import { profileLogin } from "@/lib/static-routing.mjs";
@@ -66,7 +67,14 @@ export function staticCatalogRequired(): boolean {
 function curatedRepos(): CatalogRepo[] {
   const seen = new Set<string>();
   const repos: CatalogRepo[] = [];
-  for (const slug of [...CATEGORIES.flatMap((category) => category.repos), ...EXAMPLE_REPOS]) {
+  const linked = [
+    ...CATEGORIES.flatMap((category) => category.repos),
+    ...EXAMPLE_REPOS,
+    ...[GROWTH_2026.fastest, GROWTH_2026.older, GROWTH_2026.byLanguage]
+      .flat()
+      .map((row) => row.repo),
+  ];
+  for (const slug of linked) {
     if (!seen.has(slug)) {
       seen.add(slug);
       repos.push({ slug, updatedAt: null, stars: null, topics: [] });

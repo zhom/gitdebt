@@ -73,3 +73,14 @@ test("rejects a page that names the wrong side", () => {
     "/about: Markdown alternate is https://api.gitdebt.com/api/md/about, expected https://gitdebt.com/about.md",
   ]);
 });
+
+test("rejects an llms.txt entry that the build did not write", () => {
+  const directory = fixture();
+  fs.writeFileSync(
+    directory + "/llms.txt",
+    "- [Docs](https://gitdebt.com/docs.md): start\n- [Report](https://api.gitdebt.com/api/md/OWNER/REPO): any",
+  );
+  assert.deepEqual(auditAgentSurfaces({ distDir: directory }).errors, [
+    "llms.txt: https://gitdebt.com/docs.md is not in this build",
+  ]);
+});

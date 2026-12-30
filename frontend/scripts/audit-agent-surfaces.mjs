@@ -85,6 +85,16 @@ export function auditAgentSurfaces({
       errors.push(`missing ${required}`);
     }
   }
+  // An agent starts here, so an address in it that leads nowhere costs the most.
+  const index = path.join(absoluteDist, "llms.txt");
+  const listed = fs.existsSync(index) ? fs.readFileSync(index, "utf8") : "";
+  for (const [, href] of listed.matchAll(/\]\((https?:[^)]+)\)/g)) {
+    const url = new URL(href);
+    if (url.origin !== origins.site) continue;
+    if (!fs.existsSync(path.join(absoluteDist, url.pathname))) {
+      errors.push(`llms.txt: ${href} is not in this build`);
+    }
+  }
   const robots = fs.existsSync(path.join(absoluteDist, "robots.txt"))
     ? fs.readFileSync(path.join(absoluteDist, "robots.txt"), "utf8")
     : "";

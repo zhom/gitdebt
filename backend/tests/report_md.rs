@@ -409,6 +409,12 @@ async fn compiled_pages_answer_200_at_the_site_path_that_backs_them() {
         assert!(!body.contains("gitdebt.com"), "{uri} hardcodes an origin");
     }
 
+    let board = get(state.clone(), "/api/md/leaderboard").await;
+    assert_eq!(board.status(), StatusCode::OK);
+    assert_report_headers(&board, "/leaderboard");
+    let board = body_text(board).await;
+    assert!(board.contains("| Rank | Repository | Stars |"), "{board}");
+
     // `/badges` is a static page AND the embed catalog; the Markdown
     // representation is the catalog, which the landing page's prose is not.
     let body = body_text(get(state, "/api/md/badges").await).await;

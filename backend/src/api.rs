@@ -1546,6 +1546,7 @@ impl MdRepo {
 /// routing table is unit-testable without a database.
 enum MdRoute {
     Badges,
+    Leaderboard,
     /// `/report` and `/profile`, which only look a name up.
     Lookup,
     /// A page whose Markdown the site's own build writes, if it exists.
@@ -1577,6 +1578,7 @@ fn md_route(path: &str) -> MdRoute {
     match segments.as_slice() {
         [""] => MdRoute::SitePage("/".to_string()),
         ["badges"] => MdRoute::Badges,
+        ["leaderboard"] => MdRoute::Leaderboard,
         ["report" | "profile"] => MdRoute::Lookup,
         ["compare", slug] => {
             if !is_valid_slug(slug) {
@@ -1716,6 +1718,11 @@ async fn render_agent_md(
         MdRoute::Badges => Ok(MarkdownPage::compiled(
             "/badges",
             crate::agent_docs::render_badge_catalog(site, api),
+        )),
+        MdRoute::Leaderboard => Ok(MarkdownPage::live(
+            StatusCode::OK,
+            "/leaderboard",
+            crate::leaderboard_api::leaderboard_page(state, api).await?,
         )),
         MdRoute::Lookup => Ok(MarkdownPage::compiled(
             "/report",
@@ -7926,6 +7933,7 @@ mod tests {
         assert!(site_page("/", "/"));
         // The complete embed catalog, not the `badges` landing page's prose.
         assert!(matches!(md_route("badges"), MdRoute::Badges));
+        assert!(matches!(md_route("leaderboard"), MdRoute::Leaderboard));
         assert!(matches!(md_route("report"), MdRoute::Lookup));
         // The site's own build writes these, and may not have the last one.
         assert!(site_page("about", "/about"));

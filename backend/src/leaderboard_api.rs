@@ -12,7 +12,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
-use crate::agent_markdown::{table, thousands};
+use crate::agent_markdown::{document, document_header, table, thousands};
 use crate::api::{ApiError, ApiState, single_flight};
 use crate::db::Db;
 use crate::github_rank::{self, StarTiers};
@@ -429,6 +429,36 @@ pub(crate) async fn leaderboard_markdown(
         Ok(board_table(&load_board(&db, &params).await?))
     })
     .await
+}
+
+/// `/leaderboard` as a document: the two boards a reader opens it for, and how
+/// to ask for the others.
+pub(crate) async fn leaderboard_page(state: &ApiState, api: &str) -> Result<String, ApiError> {
+    let board = |metric: &str| LeaderboardQuery {
+        metric: Some(metric.to_string()),
+        per: Some(30),
+        ..LeaderboardQuery::default()
+    };
+    let (gaining, starred) = (board("velocity"), board("stars"));
+    let (gaining, starred) = tokio::try_join!(
+        leaderboard_markdown(state, &gaining),
+        leaderboard_markdown(state, &starred),
+    )?;
+    Ok(document(&[
+        document_header(
+            "GitHub repository leaderboard",
+            &format!("{}/leaderboard", state.frontend_origin),
+        ),
+        format!("## Most stars gained in 7 days\n\n{gaining}"),
+        format!("## Most stars\n\n{starred}"),
+        format!(
+            "## Other boards\n\nThe same data as JSON, with filters: \
+             `{api}/api/leaderboard.json?metric=velocity&window=30&language=Rust&per=50`. \
+             `metric` is `stars` or `velocity` (stars gained), `window` is 1, 7, 30 or 365 \
+             days, and `created=90` or `created=365` keeps repositories younger than that \
+             many days."
+        ),
+    ]))
 }
 
 fn board_table(board: &Board) -> String {

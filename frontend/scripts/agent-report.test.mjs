@@ -93,6 +93,20 @@ test("a person, or a site without a key, sends no report", async () => {
   assert.equal((await run(CLAUDE)).reports.length, 0);
 });
 
+test("a move to the short address is permanent", async () => {
+  const headers = { location: "/about" };
+  const answer = (status) =>
+    worker.fetch(
+      request(CHROME),
+      { ASSETS: { fetch: async () => new Response(null, { status, headers }) } },
+      { waitUntil: () => {} },
+    );
+  const moved = await answer(307);
+  assert.equal(moved.status, 308);
+  assert.equal(moved.headers.get("location"), "/about");
+  assert.equal((await answer(302)).status, 302);
+});
+
 test("a failed report does not change the page", async (context) => {
   context.mock.method(console, "warn", () => {});
   for (const reportStatus of [500, null]) {

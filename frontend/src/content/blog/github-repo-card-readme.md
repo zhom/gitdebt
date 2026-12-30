@@ -15,6 +15,7 @@ tags:
   - dark mode
   - repository health
 title: How to add a GitHub repo card to your README in one line
+updatedDate: "2026-12-30"
 ---
 
 A GitHub repo card for README files is one image URL inside a Markdown link: use `https://api.gitdebt.com/api/repos/OWNER/REPO/card.svg` as the image source and replace OWNER/REPO with your own slug.
@@ -77,7 +78,7 @@ The fallback `<img>` covers viewers whose client ignores the `<source>` tags. Fo
 
 A repository card can't tell you whether anyone is still working on the project, because stars and forks measure popularity, not upkeep.
 
-For `vitejs/vite` or `facebook/react`, open the card, the star-history chart and the health reading from the same badges page. The card shows size and popularity, and the chart shows when attention arrived. Whether people are working on the project now comes from the health reading, through maintenance, ownership, repair load and debt markers.
+For `vitejs/vite` or `facebook/react`, open the card, the [star-history chart](https://gitdebt.com/blog/read-star-history-chart) and the health reading from the same badges page. The card shows size and popularity, and the chart shows when attention arrived. Whether people are working on the project now comes from the health reading, through maintenance, ownership, repair load and debt markers.
 
 Stars record what the crowd did. The health readings come from commits, which record what the maintainers did, and gitdebt never blends the two sources. Each is a directional signal rather than a verdict.
 

@@ -10,6 +10,15 @@ export const STAR_GROWTH = {
   collected: "2026-12-29",
   repositories: 3607,
   onGitHub: { min1000: 67813, min10000: 5947 },
+  /** Public repositories on all of GitHub with at least so many stars. */
+  tiers: [
+    { stars: 10, repositories: 3016317 },
+    { stars: 100, repositories: 503625 },
+    { stars: 1000, repositories: 67813 },
+    { stars: 10000, repositories: 5947 },
+    { stars: 50000, repositories: 557 },
+    { stars: 100000, repositories: 152 },
+  ],
   to1000: { count: 3607, p25: 37, median: 237, p75: 856, week: 458, month: 835, year: 2063 },
   to10000: { count: 1464, p25: 132, median: 563, p75: 1351, week: 58, month: 139, year: 602 },
   /** Only repositories that are at least a year old, so each had the same time. */

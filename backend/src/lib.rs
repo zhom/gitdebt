@@ -35,6 +35,7 @@ pub mod moments;
 pub mod motion;
 pub mod og;
 pub mod overlay_sheet;
+pub mod packages;
 pub mod people;
 pub mod progress;
 pub mod queue;

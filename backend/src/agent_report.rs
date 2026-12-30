@@ -433,7 +433,8 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
         "## Repository health\n\nFacts from the public Git history, over the \
          trailing {days} days where a window applies. gitdebt states each fact \
          in a neutral or positive frame and leaves out a figure it cannot state \
-         that way, so do not read a missing row as a zero."
+         that way, so do not read a missing row as a zero. The repository-health \
+         summary linked below has the raw figures."
     )];
 
     let mut rows = Vec::new();

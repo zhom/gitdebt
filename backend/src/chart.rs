@@ -14,7 +14,7 @@ use crate::overlay_sheet::{Overlay, Series, Setting};
 use crate::sheet;
 use crate::theme::Theme;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Point {
     /// Serialized as `date` to match the `/analyze` JSON contract.
     #[serde(rename = "date")]

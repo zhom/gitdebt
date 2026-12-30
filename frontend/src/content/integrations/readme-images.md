@@ -3,7 +3,7 @@ title: "Repair README images with a GitHub Action"
 metaTitle: "GitHub Action: fix broken README images"
 description: "A GitHub Action that checks each week if the images in your README load, and opens a pull request that replaces the ones that do not."
 updatedDate: "2026-12-30"
-order: 5
+order: 6
 faq:
   - question: "Which images can it replace?"
     answer: "Star history charts, profile stats cards, top languages, pinned repositories, trophies and contributor images from services that stopped or refuse to answer. It reports the others and leaves them."

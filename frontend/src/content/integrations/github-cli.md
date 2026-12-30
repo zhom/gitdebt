@@ -3,7 +3,7 @@ title: "Star history in the terminal with the GitHub CLI"
 metaTitle: "GitHub star history in the terminal (gh CLI)"
 description: "Install the gh gitdebt extension to draw the star history of any public repository in the terminal, get it as JSON, or repair README images."
 updatedDate: "2026-12-30"
-order: 4
+order: 5
 faq:
   - question: "Does the extension send my GitHub token?"
     answer: "No. It sends only the name of the repository to the gitdebt API, which needs no key."
@@ -59,6 +59,7 @@ withastro/astro
 | --- | --- |
 | `gh gitdebt OWNER/REPO` | Star history, commits, contributors and last commit day |
 | `gh gitdebt OWNER/REPO --json` | The daily star series and the health data as JSON |
+| `gh gitdebt OWNER/REPO --json --interval month` | The same with one row for each month |
 | `gh gitdebt web` | The full report in the browser |
 | `gh gitdebt readme` | The README block of the star chart, for light and dark themes |
 | `gh gitdebt fix` | New addresses for the README images that no longer load |

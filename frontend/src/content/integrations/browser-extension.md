@@ -3,7 +3,7 @@ title: "Star history on GitHub with a browser extension"
 metaTitle: "GitHub star history extension: Chrome and Firefox"
 description: "A free Chrome and Firefox extension that adds the star history of a public repository to its GitHub page, under About. No account and no token."
 updatedDate: "2026-12-30"
-order: 7
+order: 8
 faq:
   - question: "Which pages does the extension change?"
     answer: "Only the front page of a public repository on github.com. Issues, pull requests, files and profiles stay as they are."

@@ -3,7 +3,7 @@ title: "Shields.io badges for star growth and star rank"
 metaTitle: "Shields.io badge: stars gained and GitHub rank"
 description: "Two Shields.io badges with gitdebt data: the stars that a repository gained in a window of days, and its rank among all GitHub repositories."
 updatedDate: "2026-12-30"
-order: 6
+order: 7
 faq:
   - question: "Why not use the star badge of Shields.io?"
     answer: "Use it for the total. Shields.io has no badge for the stars gained in a window or for the rank, so these two read the figures from gitdebt."

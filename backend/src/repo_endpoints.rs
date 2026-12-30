@@ -650,7 +650,9 @@ pub(crate) async fn load_repo_health(
     let bus_factor = repo_charts::compute_bus_factor(&author_commits, attributed_commits);
     let top_author_commits = author_commits.first().copied().unwrap_or(0);
 
-    // Maintenance: this window against the one before it.
+    // Maintenance: this window against the one before it. A commit made with
+    // a wrong clock can sit decades ahead; tomorrow is still a real day in
+    // the eastern time zones.
     let (commits_window, commits_previous_window, last_commit_day): (i64, i64, Option<NaiveDate>) =
         sqlx::query_as(
             "SELECT COALESCE(SUM(commits) FILTER \
@@ -659,7 +661,7 @@ pub(crate) async fn load_repo_health(
                         (WHERE day > CURRENT_DATE - 2 * $2::INT \
                            AND day <= CURRENT_DATE - $2::INT), 0)::BIGINT, \
                     MAX(day) FILTER (WHERE commits > 0) \
-             FROM repo_commit_days WHERE repo = $1",
+             FROM repo_commit_days WHERE repo = $1 AND day <= CURRENT_DATE + 1",
         )
         .bind(repo)
         .bind(HEALTH_WINDOW_DAYS)
@@ -2312,7 +2314,8 @@ mod tests {
         }
 
         let today = Utc::now().date_naive();
-        for (offset, commits) in [(10i64, 7i64), (100, 5), (1_000, 3)] {
+        // The last one is a commit from a computer with a wrong clock.
+        for (offset, commits) in [(10i64, 7i64), (100, 5), (1_000, 3), (-20_000, 1)] {
             sqlx::query("INSERT INTO repo_commit_days (repo, day, commits) VALUES ($1, $2, $3)")
                 .bind(repo)
                 .bind(today - chrono::Duration::days(offset))

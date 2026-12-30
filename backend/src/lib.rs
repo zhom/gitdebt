@@ -50,6 +50,7 @@ pub mod repo_history;
 pub mod repo_stats;
 mod safe_copy;
 pub mod sheet;
+pub mod shield;
 pub mod site_pages;
 pub mod skyline;
 pub mod solids;

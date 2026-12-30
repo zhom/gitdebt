@@ -34,8 +34,10 @@ pub struct ReportView {
 
 #[derive(Debug, Clone)]
 pub enum ReportState {
-    /// GitHub does not expose the slug publicly (tombstoned).
-    NotPublic,
+    /// GitHub does not expose the slug publicly (tombstoned). `similar` holds
+    /// known repositories with the same name or owner, for a slug that was
+    /// guessed or mistyped.
+    NotPublic { similar: Vec<String> },
     /// The star history is not complete yet. Carries no star figures at all:
     /// the analyze path reports `total_stars = 0` for an incomplete history,
     /// and telling an agent a queued repository has zero stars is worse than
@@ -155,7 +157,7 @@ const REPORT_EMBEDS: [&str; 3] = ["badge-metrics", "contributor-grid", "panel"];
 /// Render the report. The only entry point; every state goes through here.
 pub fn render(view: &ReportView) -> String {
     let sections = match &view.state {
-        ReportState::NotPublic => not_public_sections(view),
+        ReportState::NotPublic { similar } => not_public_sections(view, similar),
         ReportState::Running(running) => running_sections(view, running),
         ReportState::Ready(ready) => ready_sections(view, ready),
     };
@@ -173,7 +175,7 @@ fn header(view: &ReportView, title: &str) -> Vec<String> {
     )]
 }
 
-fn not_public_sections(view: &ReportView) -> Vec<String> {
+fn not_public_sections(view: &ReportView, similar: &[String]) -> Vec<String> {
     let mut sections = header(view, "not a public GitHub repository");
     sections.push(format!(
         "Status: not public. GitHub does not expose `{}` to gitdebt's credentials, so \
@@ -184,6 +186,16 @@ fn not_public_sections(view: &ReportView) -> Vec<String> {
         "Check the owner and name, or open https://github.com/{} directly.",
         view.slug
     ));
+    if !similar.is_empty() {
+        sections.push(format!(
+            "## Repositories with the same name or owner\n\n{}",
+            bullet(
+                similar
+                    .iter()
+                    .map(|slug| format!("{slug}: {}/api/md/{slug}", view.api_origin))
+            )
+        ));
+    }
     sections
 }
 
@@ -636,7 +648,15 @@ Status: not public. GitHub does not expose `owner/repo` to gitdebt's credentials
 
 Check the owner and name, or open https://github.com/owner/repo directly.
 "##;
-        assert_eq!(render(&view(ReportState::NotPublic)), expected);
+        let not_public = |similar| render(&view(ReportState::NotPublic { similar }));
+        assert_eq!(not_public(Vec::new()), expected);
+        assert_eq!(
+            not_public(vec!["other/repo".to_string()]),
+            format!(
+                "{expected}\n## Repositories with the same name or owner\n\n\
+                 - other/repo: https://api.gitdebt.com/api/md/other/repo\n"
+            )
+        );
     }
 
     #[test]

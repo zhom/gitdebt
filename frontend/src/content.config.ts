@@ -158,6 +158,20 @@ const legal = defineCollection({
 });
 
 /**
+ * The documentation: `src/content/docs/{slug}.md` is published at
+ * `/docs/{slug}`, and `index.md` at `/docs`. `order` is the reading order.
+ */
+const docs = defineCollection({
+  loader: glob({ base: "./src/content/docs", pattern: "*.md" }),
+  schema: z.strictObject({
+    title: z.string(),
+    metaTitle: z.string(),
+    description: z.string(),
+    order: z.number().int().positive(),
+  }),
+});
+
+/**
  * Pages that answer one search. The file name is the last part of the address:
  * `src/content/alternatives/{tool}.md` is at `/alternatives/{tool}`, and its
  * facts are in `src/data/competitors.ts`. `src/content/use-cases/{slug}.md` is
@@ -183,4 +197,4 @@ const useCases = defineCollection({
   schema: referenceSchema,
 });
 
-export const collections = { alternatives, blog, guides, legal, useCases };
+export const collections = { alternatives, blog, docs, guides, legal, useCases };

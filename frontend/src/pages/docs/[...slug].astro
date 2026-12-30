@@ -1,0 +1,101 @@
+---
+export const prerender = true;
+
+import { render } from "astro:content";
+import Sheet from "@/layouts/Sheet.astro";
+import ArticleBody from "@/components/ArticleBody.astro";
+import KeyFacts from "@/components/KeyFacts.astro";
+import {
+  BREADCRUMB,
+  CRUMB,
+  LEAD,
+  MEASURE,
+  TITLE,
+} from "@/components/style-tokens";
+import { allDocs, docPath, type Doc } from "@/lib/docs";
+import { staticApiBase } from "@/lib/static-api-base";
+
+/** The documentation, from `src/content/docs/`. `index.md` is `/docs`. */
+
+export async function getStaticPaths() {
+  const docs = await allDocs();
+  return docs.map((doc) => ({
+    params: { slug: doc.id === "index" ? undefined : doc.id },
+    props: { doc, docs },
+  }));
+}
+
+interface Props {
+  doc: Doc;
+  docs: Doc[];
+}
+
+const { doc, docs } = Astro.props;
+const { Content } = await render(doc);
+const { data } = doc;
+const home = doc.id === "index";
+---
+
+<Sheet
+  title={`${data.metaTitle} · gitdebt`}
+  description={data.description}
+  canonicalPath={docPath(doc)}
+  ogImage={`${staticApiBase()}/api/og.png`}
+>
+  <header class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-8 pb-14">
+      <nav aria-label="Breadcrumb" class={BREADCRUMB}>
+        <a href="/" class={CRUMB}>gitdebt</a>
+        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+        {
+          home ? (
+            <span class="text-ink">docs</span>
+          ) : (
+            <>
+              <a href="/docs" class={CRUMB}>docs</a>
+              <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+              <span class="text-ink">{doc.id}</span>
+            </>
+          )
+        }
+      </nav>
+      <h1 class:list={["mt-6", TITLE]}>{data.title}</h1>
+      <p class:list={["mt-5", LEAD, MEASURE]}>{data.description}</p>
+      <nav aria-label="Docs" class="mt-8">
+        <ul role="list" class="flex flex-wrap gap-x-6 text-[0.875rem]">
+          {
+            docs.map((entry) => (
+              <li>
+                <a
+                  href={docPath(entry)}
+                  aria-current={entry.id === doc.id ? "page" : undefined}
+                  class="inline-flex min-h-11 items-center text-ink-2 underline decoration-rule-strong underline-offset-[3px] outline-none transition-colors duration-[--duration-ui] hover:text-signal hover:decoration-signal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal aria-[current=page]:text-ink aria-[current=page]:decoration-ink"
+                >
+                  {entry.data.title}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  {
+    home && (
+      <section class="border-b border-rule bg-table">
+        <div class="mx-auto w-full max-w-6xl px-6 py-14">
+          <KeyFacts />
+        </div>
+      </section>
+    )
+  }
+
+  <div class="bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 py-14">
+      <ArticleBody title={data.title} class="max-w-[80ch]">
+        <Content />
+      </ArticleBody>
+    </div>
+  </div>
+</Sheet>

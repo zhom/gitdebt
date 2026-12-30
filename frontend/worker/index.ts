@@ -2,14 +2,16 @@
  * The Worker in front of the static site.
  *
  * It answers every request with the built file, and `_redirects`, `_headers`
- * and `404.html` keep their meaning. A crawler's or an AI agent's page read is
- * reported to Micaforge after the response. It never renders a page or decides
- * a route.
+ * and `404.html` keep their meaning. `readers.ts` picks the Markdown copy for a
+ * client that asks for it, and writes the closest pages into the 404 page. A
+ * crawler's or an AI agent's page read is reported to Micaforge after the
+ * response.
  */
 import { agentHit, reportAgentHit } from "./agents.ts";
+import { type Assets, forReader } from "./readers.ts";
 
 type Env = {
-  ASSETS: { fetch(request: Request): Promise<Response> };
+  ASSETS: Assets;
   /** Secret. When it is not set, no agent read is reported. */
   MICAFORGE_INGEST_KEY?: string;
 };
@@ -29,7 +31,8 @@ function permanentMove(response: Response): Response {
 export default {
   async fetch(request: Request, env: Env, context: Context): Promise<Response> {
     const startedAt = Date.now();
-    const response = permanentMove(await env.ASSETS.fetch(request));
+    const file = permanentMove(await env.ASSETS.fetch(request));
+    const response = await forReader(request, file, env.ASSETS);
     if (env.MICAFORGE_INGEST_KEY) {
       const hit = agentHit(request, response, startedAt, Date.now());
       if (hit) context.waitUntil(reportAgentHit(hit, env.MICAFORGE_INGEST_KEY));

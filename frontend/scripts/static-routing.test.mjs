@@ -6,8 +6,10 @@ import { afterEach, test } from "node:test";
 import { auditPagesRouting } from "./audit-routing.mjs";
 import {
   baseRepoSegment,
+  hasLiveMarkdown,
   isReservedFirstSegment,
   liveReportRepo,
+  markdownHref,
   missingProfileReportTarget,
   missingRepoReportTarget,
   profileLogin,
@@ -53,6 +55,9 @@ const HEADERS = `/*
 
 /profile
   X-Robots-Tag: noindex, follow
+
+/*.md
+  X-Robots-Tag: noindex, follow
 `;
 
 const PLAYER_PAGE = `<!doctype html><html lang="en"><head>
@@ -73,10 +78,12 @@ function validOutput(directory, redirects = null) {
     "blog",
     "bot",
     "compare",
+    "docs",
     "fix",
     "glossary",
     "guides",
     "leaderboard",
+    "pricing",
     "privacy",
     "profile",
     "templates",
@@ -113,7 +120,7 @@ function validOutput(directory, redirects = null) {
   write(
     directory,
     "404.html",
-    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo">`,
+    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo"><div id="closest-pages"></div>`,
   );
   write(directory, "profile.html", noindex);
   write(directory, "report.html", noindex);
@@ -133,14 +140,17 @@ function validOutput(directory, redirects = null) {
 /bot/ /bot 301
 /fix/ /fix 301
 /compare/ /compare 301
+/docs/ /docs 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301
+/pricing/ /pricing 301
 /report/ /report 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301
-/index.md https://api.gitdebt.com/api/md/ 302
+/index.md /index.md 200
+/docs/api.md /docs/api.md 200
 /u/:login/ /:login 301
 /u/:login /:login 301
 /:first/:second/ /:first/:second 301
@@ -149,6 +159,8 @@ function validOutput(directory, redirects = null) {
 `,
   );
   write(directory, "_headers", HEADERS);
+  write(directory, "index.md", "# gitdebt");
+  write(directory, "docs/api.md", "# API reference");
 }
 
 test("missing two-segment repo paths fall back to the noindex live report", () => {
@@ -461,23 +473,65 @@ test("proves badges slash canonicalization is one-way and exactly one hop", () =
   );
 });
 
-test("rejects a Markdown header block the site no longer has anything to type", () => {
+test("every built Markdown file is served ahead of the splat to the API", () => {
   const directory = fixture();
   validOutput(directory);
   assert.deepEqual(auditPagesRouting({ distDir: directory }), []);
 
-  // Nothing under `/*.md` is a Pages asset any more, so the only response the
-  // block can reach is the HTML 404 fallback, relabelled as Markdown.
+  write(directory, "pricing.md", "# Pricing");
+  assert.ok(
+    auditPagesRouting({ distDir: directory }).some((error) =>
+      error.startsWith("/pricing.md is shadowed by /*.md"),
+    ),
+  );
+
+  const redirects = path.join(directory, "_redirects");
+  const rules = fs.readFileSync(redirects, "utf8");
+  fs.writeFileSync(redirects, `${rules}/pricing.md /pricing.md 200\n`);
+  assert.ok(
+    auditPagesRouting({ distDir: directory }).some((error) =>
+      error.startsWith("/pricing.md must be declared before /u/:login/"),
+    ),
+  );
+});
+
+test("Markdown copies are noindex, and their header block types nothing", () => {
+  const directory = fixture();
+  validOutput(directory);
   write(
     directory,
     "_headers",
-    `${HEADERS}\n/*.md\n  Content-Type: text/markdown; charset=utf-8\n`,
-  );
-  assert.ok(
-    auditPagesRouting({ distDir: directory }).some((error) =>
-      error.includes("/*.md headers mislabel the HTML 404 fallback"),
+    HEADERS.replace(
+      "/*.md\n  X-Robots-Tag: noindex, follow",
+      "/*.md\n  Content-Type: text/markdown; charset=utf-8",
     ),
   );
+  const errors = auditPagesRouting({ distDir: directory }).join("\n");
+  assert.match(errors, /must not set Content-Type/);
+  assert.match(errors, /must be noindex/);
+});
+
+test("the API renders the Markdown of pages about a named subject only", () => {
+  const origins = { site: "https://gitdebt.com", api: "https://api.gitdebt.com" };
+  for (const live of [
+    "/404",
+    "/badges",
+    "/compare/build-tools",
+    "/facebook",
+    "/facebook/react",
+    "/vs/a/b/c/d",
+  ]) {
+    assert.ok(hasLiveMarkdown(live), live);
+    assert.equal(markdownHref(live, origins), `https://api.gitdebt.com/api/md${live}`);
+  }
+  for (const wrong of ["/a/b/c", "/vs/a/b", "/compare/a/b", "/badges/x", "/docs/none"]) {
+    assert.ok(!hasLiveMarkdown(wrong), wrong);
+  }
+  for (const built of ["/about", "/compare", "/docs/api", "/blog/bus-factor", "/pricing"]) {
+    assert.ok(!hasLiveMarkdown(built), built);
+    assert.equal(markdownHref(built, origins), `https://gitdebt.com${built}.md`);
+  }
+  assert.equal(markdownHref("/", origins), "https://gitdebt.com/index.md");
 });
 
 test("rejects incomplete badges social metadata and duplicate header blocks", () => {

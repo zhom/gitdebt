@@ -1,0 +1,32 @@
+---
+import { BODY, FIELD } from "@/components/style-tokens";
+import { KEY_FACTS } from "@/data/facts";
+
+/**
+ * The four facts a reader needs before anything else, in the same words on
+ * every page that carries them. A definition list, because each cell is a
+ * named fact and its value.
+ */
+
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<dl
+  class:list={[
+    "grid grid-cols-1 gap-px border border-rule-strong bg-rule sm:grid-cols-2",
+    className,
+  ]}
+>
+  {
+    KEY_FACTS.map((fact) => (
+      <div class="bg-paper p-5">
+        <dt class={FIELD}>{fact.term}</dt>
+        <dd class:list={["mt-2.5", BODY]}>{fact.text}</dd>
+      </div>
+    ))
+  }
+</dl>

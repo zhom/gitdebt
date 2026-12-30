@@ -40,8 +40,14 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "hast-util-to-mdast": "^10.1.4",
+    "rehype-parse": "^9.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-stringify": "^11.0.0",
     "shadcn": "^4.24.1",
     "tsrs": "^7.1.0",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.2.0",
     "wrangler": "^4.177.0"
   }
 }

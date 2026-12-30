@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
-    response::IntoResponse,
+    response::{IntoResponse, Redirect},
     routing::get,
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -108,6 +108,8 @@ pub struct ApiState {
     /// the 500-entry analyze cache would let a param-churning client evict
     /// every warm `/analyze` body (cache pollution).
     pub leaderboard_cache: MokaCache<String, String>,
+    /// The site's own page list, for `/api/md/{path}`.
+    pub(crate) site_pages: crate::site_pages::SitePages,
     /// GitHub App config (OAuth client_id/secret, webhook secret, session
     /// secret, token encryption key). `None` if env isn't set; auth +
     /// webhook routes return 503.
@@ -311,6 +313,7 @@ impl ApiState {
             contributor_roster_cache,
             user_agg_cache,
             leaderboard_cache,
+            site_pages: crate::site_pages::SitePages::new(&frontend_origin)?,
             gh_app,
             frontend_origin,
             api_origin,
@@ -348,6 +351,10 @@ const WEBHOOK_BODY_LIMIT: usize = 64 * 1024;
 /// Max body size for the extension ping (`POST /api/ext/ping`). The body is
 /// a tiny `{owner,repo,stars}` JSON object.
 const EXT_BODY_LIMIT: usize = 16 * 1024;
+
+/// Max body size for the MCP server (`POST /mcp`). A tool call is a name and a
+/// few short arguments.
+const MCP_BODY_LIMIT: usize = 32 * 1024;
 
 pub fn router(state: ApiState) -> Router {
     // Public responses are credential-free and embeddable from any origin.
@@ -514,6 +521,21 @@ pub fn router(state: ApiState) -> Router {
         .merge(crate::auth::router())
         .layer(credentialed_cors);
 
+    // An agent calls several tools in a row, and one hosted client can call for
+    // many people from one address, so tools have a budget of their own.
+    let mcp_limiter =
+        HttpLimiter::shared(WindowLimit::per_second("mcp", 5, 50), state.redis.clone());
+    let mcp = crate::mcp::router()
+        .layer(axum::middleware::from_fn_with_state(mcp_limiter, admission))
+        .layer(
+            CorsLayer::new()
+                .allow_methods([Method::GET, Method::POST])
+                .allow_origin(Any)
+                .allow_headers(Any)
+                .max_age(Duration::from_secs(60 * 60)),
+        )
+        .layer(RequestBodyLimitLayer::new(MCP_BODY_LIMIT));
+
     let webhook = crate::webhook::router().layer(RequestBodyLimitLayer::new(WEBHOOK_BODY_LIMIT));
 
     // Repo-history analysis is disk/CPU intensive despite queue deduplication.
@@ -548,6 +570,7 @@ pub fn router(state: ApiState) -> Router {
         .merge(ext)
         .merge(credentialed)
         .merge(webhook)
+        .merge(mcp)
         .merge(rate_limited)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::GATEWAY_TIMEOUT,
@@ -564,6 +587,8 @@ pub fn router(state: ApiState) -> Router {
     Router::new()
         .merge(timed)
         .merge(progress)
+        .merge(crate::endpoints::router())
+        .fallback(crate::endpoints::no_endpoint)
         .layer(agent_log)
         .with_state(state)
         // Shed load instead of queueing it. A saturated raster path otherwise
@@ -615,7 +640,7 @@ fn server_busy() -> axum::response::Response {
 /// buffered bodies are tens of megabytes against 32 GB of RAM.
 const MAX_INFLIGHT_REQUESTS: usize = 256;
 
-/// Admission middleware shared by the four rate-limited route classes.
+/// Admission middleware shared by the rate-limited route classes.
 /// Client identity comes from [`CloudflareIpKeyExtractor`] (forwarding
 /// headers honored only from trusted proxies); the budget check runs
 /// against the shared limiter backend (Redis, or in-process in debug
@@ -1093,6 +1118,9 @@ enum MdFreshness {
     /// (it matches the tombstone), and the short `max-age` keeps a redeploy
     /// visible to a browser within the hour without a purge.
     Compiled,
+    /// The body says that the site has no such page, which holds until the
+    /// next deployment of the site.
+    NoPage,
 }
 
 impl MdFreshness {
@@ -1100,6 +1128,7 @@ impl MdFreshness {
         match self {
             Self::Live => report_cache_control(status),
             Self::Compiled => HeaderValue::from_static("public, s-maxage=86400, max-age=3600"),
+            Self::NoPage => HeaderValue::from_static("public, s-maxage=600"),
         }
     }
 }
@@ -1212,10 +1241,16 @@ async fn build_report(
         slug: slug.to_string(),
         site_origin: state.frontend_origin.clone(),
         api_origin: markdown_api_origin(state)?.to_string(),
-        state: crate::agent_report::ReportState::NotPublic,
+        state: crate::agent_report::ReportState::NotPublic {
+            similar: Vec::new(),
+        },
     };
     let canonical = format!("/{slug}");
+    let db = state.analyzer.cache.db();
     if result.not_found {
+        view.state = crate::agent_report::ReportState::NotPublic {
+            similar: similar_repos(db, owner, repo).await?,
+        };
         return Ok(MarkdownPage::live(
             StatusCode::NOT_FOUND,
             &canonical,
@@ -1223,7 +1258,6 @@ async fn build_report(
         ));
     }
 
-    let db = state.analyzer.cache.db();
     let analysis = analysis_state(db, slug).await?;
 
     // A repository nobody has opened on the site is only ever going to get its
@@ -1316,6 +1350,24 @@ async fn build_report(
         &canonical,
         crate::agent_report::render(&view),
     ))
+}
+
+/// Known repositories that a wrong slug probably meant: the same name under
+/// another owner first, then the owner's other repositories, by stars.
+async fn similar_repos(
+    db: &crate::db::Db,
+    owner: &str,
+    repo: &str,
+) -> Result<Vec<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT repo FROM leaderboard_entries \
+         WHERE split_part(repo, '/', 2) = $2 OR split_part(repo, '/', 1) = $1 \
+         ORDER BY (split_part(repo, '/', 2) = $2) DESC, stars DESC, repo ASC LIMIT 10",
+    )
+    .bind(owner)
+    .bind(repo)
+    .fetch_all(&db.pool)
+    .await?)
 }
 
 fn report_cache_control(status: StatusCode) -> HeaderValue {
@@ -1456,19 +1508,25 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "blog",
     "bot",
     "compare",
+    "docs",
+    "faq",
     "favicon.ico",
     "fix",
     "glossary",
     "guides",
     "in-tweet",
     "leaderboard",
+    "mcp",
+    "pricing",
     "privacy",
     "profile",
+    "quickstart",
     "report",
     "research",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",
+    "skills",
     "templates",
     "terms",
     "tools",
@@ -1494,9 +1552,12 @@ impl MdRepo {
 /// read. Pure and total: every path lands on exactly one of these, so the
 /// routing table is unit-testable without a database.
 enum MdRoute {
-    Home,
     Badges,
-    Static(&'static crate::agent_docs::StaticPage),
+    Leaderboard,
+    /// `/report` and `/profile`, which only look a name up.
+    Lookup,
+    /// A page whose Markdown the site's own build writes, if it exists.
+    SitePage(String),
     Category(Box<crate::catalog::Category>),
     Comparison(MdRepo, MdRepo),
     Profile(String),
@@ -1520,22 +1581,12 @@ enum MdRoute {
 /// different repository than the one that was asked for.
 fn md_route(path: &str) -> MdRoute {
     let path = path.trim_matches('/').to_ascii_lowercase();
-    if path.is_empty() {
-        return MdRoute::Home;
-    }
-    // Named ahead of the static-page lookup, which also carries a `badges`
-    // entry: the Markdown representation of `/badges` is the complete embed
-    // catalog rather than a page stub, and that has to be a routing decision
-    // here instead of a special case buried in the static renderer.
-    if path == "badges" {
-        return MdRoute::Badges;
-    }
-    if let Some(page) = crate::agent_docs::static_page(&path) {
-        return MdRoute::Static(page);
-    }
-
     let segments: Vec<&str> = path.split('/').collect();
     match segments.as_slice() {
+        [""] => MdRoute::SitePage("/".to_string()),
+        ["badges"] => MdRoute::Badges,
+        ["leaderboard"] => MdRoute::Leaderboard,
+        ["report" | "profile"] => MdRoute::Lookup,
         ["compare", slug] => {
             if !is_valid_slug(slug) {
                 return MdRoute::Invalid;
@@ -1560,30 +1611,30 @@ fn md_route(path: &str) -> MdRoute {
         ["fix", owner, repo] => md_repo(owner, repo)
             .map(MdRoute::Fix)
             .unwrap_or(MdRoute::Invalid),
+        // A reserved first segment is the site's own, exactly as
+        // `static-routing.mjs` decides it: never a login and never an owner.
+        [first, ..] if is_reserved_segment(first) => {
+            if segments.iter().all(|segment| is_valid_slug(segment)) {
+                MdRoute::SitePage(format!("/{path}"))
+            } else {
+                MdRoute::Invalid
+            }
+        }
         [login] => {
-            if is_reserved_segment(login) {
-                MdRoute::NotFound
-            } else if aggregate::is_valid_login(login) {
+            if aggregate::is_valid_login(login) {
                 MdRoute::Profile((*login).to_string())
             } else {
                 MdRoute::Invalid
             }
         }
-        [owner, repo] => {
-            // A reserved owner is not a repository, exactly as
-            // `static-routing.mjs` decides it for the site's own fallback.
-            if is_reserved_segment(owner) {
-                return MdRoute::NotFound;
-            }
-            md_repo(owner, repo)
-                .map(MdRoute::Repo)
-                .unwrap_or(MdRoute::Invalid)
-        }
+        [owner, repo] => md_repo(owner, repo)
+            .map(MdRoute::Repo)
+            .unwrap_or(MdRoute::Invalid),
         _ => MdRoute::NotFound,
     }
 }
 
-fn is_reserved_segment(segment: &str) -> bool {
+pub(crate) fn is_reserved_segment(segment: &str) -> bool {
     RESERVED_FIRST_SEGMENTS.contains(&segment)
 }
 
@@ -1599,8 +1650,7 @@ fn md_repo(owner: &str, repo: &str) -> Option<MdRepo> {
 async fn agent_md_home(
     State(state): State<ApiState>,
 ) -> Result<axum::response::Response, ApiError> {
-    let api = markdown_api_origin(&state)?;
-    Ok(md_home(&state, api).respond(&state.frontend_origin))
+    agent_md_response(&state, "", false).await
 }
 
 /// `GET /api/md/{*path}` — the Markdown representation of any site page.
@@ -1615,15 +1665,50 @@ async fn agent_md(
     Path(path): Path<String>,
     Query(query): Query<AnalyzeQuery>,
 ) -> Result<axum::response::Response, ApiError> {
-    let page = render_agent_md(&state, &path, query.enqueue != Some(0)).await?;
+    agent_md_response(&state, &path, query.enqueue != Some(0)).await
+}
+
+async fn agent_md_response(
+    state: &ApiState,
+    path: &str,
+    enqueue: bool,
+) -> Result<axum::response::Response, ApiError> {
+    // A page that the site's build wrote is served by the site. The list comes
+    // from that same build, so the target exists and the redirect cannot loop.
+    if let MdRoute::SitePage(page) = md_route(path) {
+        markdown_api_origin(state)?;
+        let known = state.site_pages.all().await;
+        if page == "/" || known.iter().any(|known| known.path == page) {
+            let file = if page == "/" { "/index" } else { &page };
+            let mut response =
+                Redirect::temporary(format!("{}{file}.md", state.frontend_origin)).into_response();
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, s-maxage=600"),
+            );
+            return Ok(response);
+        }
+    }
+    let page = render_agent_md(state, path, enqueue).await?;
     Ok(page.respond(&state.frontend_origin))
+}
+
+/// The Markdown of a repository, a login or another subject the API renders
+/// itself, with its status, for a caller inside the process.
+pub(crate) async fn live_markdown(
+    state: &ApiState,
+    path: &str,
+) -> Result<(StatusCode, String), ApiError> {
+    let page = render_agent_md(state, path, true).await?;
+    let status = StatusCode::from_u16(page.status).unwrap_or(StatusCode::OK);
+    Ok((status, page.body))
 }
 
 /// The one thing every Markdown body needs and cannot invent: this API's own
 /// public origin, for the embed URLs a reader will paste into a README. Absent
 /// it, the honest answer is to serve nothing rather than a plausible-looking
 /// wrong host — but only here, and only for these routes.
-fn markdown_api_origin(state: &ApiState) -> Result<&str, ApiError> {
+pub(crate) fn markdown_api_origin(state: &ApiState) -> Result<&str, ApiError> {
     state.api_origin.as_deref().ok_or_else(|| {
         ApiError::unavailable("Markdown representations are not configured on this deployment.")
     })
@@ -1637,14 +1722,18 @@ async fn render_agent_md(
     let site = &state.frontend_origin;
     let api = markdown_api_origin(state)?;
     match md_route(path) {
-        MdRoute::Home => Ok(md_home(state, api)),
         MdRoute::Badges => Ok(MarkdownPage::compiled(
             "/badges",
             crate::agent_docs::render_badge_catalog(site, api),
         )),
-        MdRoute::Static(page) => Ok(MarkdownPage::compiled(
-            &format!("/{}", page.path.trim_start_matches('/')),
-            crate::agent_docs::render_static(page, site, api),
+        MdRoute::Leaderboard => Ok(MarkdownPage::live(
+            StatusCode::OK,
+            "/leaderboard",
+            crate::leaderboard_api::leaderboard_page(state, api).await?,
+        )),
+        MdRoute::Lookup => Ok(MarkdownPage::compiled(
+            "/report",
+            crate::agent_docs::render_lookup(site, api),
         )),
         MdRoute::Category(category) => Ok(MarkdownPage::compiled(
             &format!("/compare/{}", category.slug),
@@ -1660,23 +1749,45 @@ async fn render_agent_md(
             crate::readme_check::markdown(state, &repo.owner, &repo.repo, api).await?,
         )),
         MdRoute::Repo(repo) => repo_markdown_page(state, &repo.owner, &repo.repo, enqueue).await,
-        MdRoute::NotFound => Ok(md_notice(
-            state,
-            api,
-            StatusCode::NOT_FOUND,
-            "/",
-            "No Markdown at this path",
-            "gitdebt has no page here, so there is nothing to represent.",
-        )),
+        MdRoute::SitePage(_) | MdRoute::NotFound => Ok(md_no_page(state, api, path).await),
         MdRoute::Invalid => Ok(md_rejected(state, api)),
     }
 }
 
-fn md_home(state: &ApiState, api: &str) -> MarkdownPage {
-    MarkdownPage::compiled(
+/// The Markdown 404 of an address the site has no page at: the closest real
+/// pages, then the addresses that answer for any name.
+async fn md_no_page(state: &ApiState, api: &str, path: &str) -> MarkdownPage {
+    let pages = state.site_pages.all().await;
+    let closest = crate::site_pages::closest(
+        path,
+        pages.iter(),
+        |page| format!("{} {}", page.path, page.title),
+        10,
+    );
+    let site = &state.frontend_origin;
+    let lead = if closest.is_empty() {
+        format!("gitdebt has no page at this address. {site}/llms.txt lists the pages.")
+    } else {
+        let list = crate::agent_markdown::bullet(closest.iter().map(|page| {
+            let file = if page.path == "/" {
+                "/index"
+            } else {
+                &page.path
+            };
+            format!("[{}]({site}{file}.md): {}", page.title, page.description)
+        }));
+        format!("gitdebt has no page at this address. These pages are the closest:\n\n{list}")
+    };
+    let mut page = md_notice(
+        state,
+        api,
+        StatusCode::NOT_FOUND,
         "/",
-        crate::agent_docs::render_home(&state.frontend_origin, api),
-    )
+        "No page at this address",
+        &lead,
+    );
+    page.freshness = MdFreshness::NoPage;
+    page
 }
 
 /// The Markdown 400. The rejected path is echoed nowhere — not in the body,
@@ -1696,7 +1807,7 @@ fn md_rejected(state: &ApiState, api: &str) -> MarkdownPage {
 
 /// The Markdown 4xx. An agent asked for Markdown, so it gets Markdown rather
 /// than the JSON envelope every other API error uses, and every one of these
-/// bodies carries the route table so a wrong guess self-corrects on the spot.
+/// bodies carries the address table so a wrong guess self-corrects on the spot.
 fn md_notice(
     state: &ApiState,
     api: &str,
@@ -1709,17 +1820,14 @@ fn md_notice(
     let body = format!(
         "# {headline}\n\n\
          {lead}\n\n\
-         Every page on {site} has a Markdown representation at \
-         `{api}/api/md/<path>`, where `<path>` is that page's site path:\n\n\
-         - `{api}/api/md/`: the home page\n\
-         - `{api}/api/md/{{owner}}/{{repo}}`: one repository's report, \
-         catalogued or not\n\
-         - `{api}/api/md/{{login}}`: one maintainer's profile\n\
-         - `{api}/api/md/compare/{{category}}`: one curated category\n\
-         - `{api}/api/md/vs/{{owner}}/{{repo}}/{{owner}}/{{repo}}`: one \
-         head-to-head comparison\n\
+         ## Addresses that answer for any public name\n\n\
+         - `{api}/api/md/OWNER/REPO`: the report of a repository\n\
+         - `{api}/api/md/LOGIN`: a user or an organization\n\
+         - `{api}/api/md/vs/OWNER/REPO/OWNER/REPO`: two repositories side by side\n\
+         - `{api}/api/md/compare/CATEGORY`: a curated category\n\
+         - `{api}/api/md/fix/OWNER/REPO`: broken images in a README\n\
          - `{api}/api/md/badges`: every README image, with its snippet\n\n\
-         Open {site}/report to look up any public repository.\n"
+         Docs: {site}/docs.md\n"
     );
     MarkdownPage::live(status, canonical_path, body)
 }
@@ -1865,8 +1973,8 @@ async fn build_comparison_markdown(
 ) -> Result<MarkdownPage, ApiError> {
     let canonical = format!("/vs/{}/{}", first.slug(), second.slug());
     let (first_leg, second_leg) = tokio::try_join!(
-        comparison_leg(state, first, enqueue),
-        comparison_leg(state, second, enqueue),
+        comparison_leg(state, &first.owner, &first.repo, enqueue),
+        comparison_leg(state, &second.owner, &second.repo, enqueue),
     )?;
 
     if let Some(missing) = [&first_leg, &second_leg]
@@ -1909,20 +2017,21 @@ async fn build_comparison_markdown(
 }
 
 /// One side of a comparison, plus whether GitHub exposes it at all.
-struct ComparisonLegState {
-    leg: crate::agent_pages::ComparisonLeg,
-    not_public: bool,
+pub(crate) struct ComparisonLegState {
+    pub(crate) leg: crate::agent_pages::ComparisonLeg,
+    pub(crate) not_public: bool,
 }
 
-async fn comparison_leg(
+pub(crate) async fn comparison_leg(
     state: &ApiState,
-    repo: &MdRepo,
+    owner: &str,
+    repo: &str,
     enqueue: bool,
 ) -> Result<ComparisonLegState, ApiError> {
     let result = if enqueue {
-        analyze_repo(&repo.owner, &repo.repo, &state.analyzer).await?
+        analyze_repo(owner, repo, &state.analyzer).await?
     } else {
-        crate::analyzer::analyze_repo_readonly(&repo.owner, &repo.repo, &state.analyzer).await?
+        crate::analyzer::analyze_repo_readonly(owner, repo, &state.analyzer).await?
     };
     // `None` unless the history is COMPLETE: the analyze path reports
     // `total_stars = 0` behind an empty series, and publishing that as this
@@ -1947,7 +2056,7 @@ async fn comparison_leg(
     });
     Ok(ComparisonLegState {
         leg: crate::agent_pages::ComparisonLeg {
-            slug: repo.slug(),
+            slug: crate::analyzer::repo_key(owner, repo),
             stars,
         },
         not_public: result.not_found,
@@ -1994,7 +2103,7 @@ fn parse_range_spec(
 /// only populated when `stargazers_complete` is set (readers never
 /// trust partial data), and a tombstoned (404) repo is a plain 404.
 /// Reads Postgres only — never touches GitHub.
-async fn build_star_export(
+pub(crate) async fn build_star_export(
     state: &ApiState,
     owner: &str,
     repo: &str,
@@ -7701,6 +7810,17 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
     }
 }
 
+/// The text a caller may read. Only a 4xx carries one.
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.status.is_server_error() {
+            f.write_str("internal error")
+        } else {
+            self.inner.fmt(f)
+        }
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> axum::response::Response {
         // 4xx is the user's problem (bad input); 5xx is ours. Log
@@ -7712,14 +7832,17 @@ impl IntoResponse for ApiError {
         // which could leak connection strings, internal hostnames, or
         // stack-ish detail. The client gets a generic body. 4xx messages
         // are user-facing validation text and are returned as-is.
-        let body = if self.status.is_server_error() {
+        if self.status.is_server_error() {
             tracing::error!(error = ?self.inner, "request failed");
-            "internal error".to_string()
         } else {
             tracing::debug!(error = %self.inner, status = %self.status, "request rejected");
-            self.inner.to_string()
-        };
-        (self.status, Json(serde_json::json!({ "error": body }))).into_response()
+        }
+        let mut body = serde_json::json!({ "error": self.to_string() });
+        // Only a 4xx is something the reader can put right.
+        if !self.status.is_server_error() {
+            body["docs"] = crate::endpoints::DOCS.into();
+        }
+        (self.status, Json(body)).into_response()
     }
 }
 
@@ -7764,19 +7887,25 @@ mod tests {
                 "blog",
                 "bot",
                 "compare",
+                "docs",
+                "faq",
                 "favicon.ico",
                 "fix",
                 "glossary",
                 "guides",
                 "in-tweet",
                 "leaderboard",
+                "mcp",
+                "pricing",
                 "privacy",
                 "profile",
+                "quickstart",
                 "report",
                 "research",
                 "robots.txt",
                 "sitemap-index.xml",
                 "sitemaps",
+                "skills",
                 "templates",
                 "terms",
                 "tools",
@@ -7814,12 +7943,18 @@ mod tests {
 
     #[test]
     fn md_route_resolves_every_documented_shape() {
-        assert!(matches!(md_route(""), MdRoute::Home));
-        assert!(matches!(md_route("/"), MdRoute::Home));
+        let site_page = |path: &str, page: &str| matches!(md_route(path), MdRoute::SitePage(found) if found == page);
+        assert!(site_page("", "/"));
+        assert!(site_page("/", "/"));
         // The complete embed catalog, not the `badges` landing page's prose.
         assert!(matches!(md_route("badges"), MdRoute::Badges));
-        assert!(matches!(md_route("about"), MdRoute::Static(page) if page.path == "about"));
-        assert!(matches!(md_route("compare"), MdRoute::Static(page) if page.path == "compare"));
+        assert!(matches!(md_route("leaderboard"), MdRoute::Leaderboard));
+        assert!(matches!(md_route("report"), MdRoute::Lookup));
+        // The site's own build writes these, and may not have the last one.
+        assert!(site_page("about", "/about"));
+        assert!(site_page("compare", "/compare"));
+        assert!(site_page("blog/bus-factor", "/blog/bus-factor"));
+        assert!(site_page("docs/none", "/docs/none"));
         assert!(
             matches!(md_route("compare/frontend-frameworks"), MdRoute::Category(category)
                 if category.slug == "frontend-frameworks")
@@ -7858,8 +7993,9 @@ mod tests {
                 "{segment} was served as a repository owner"
             );
         }
-        assert!(matches!(md_route("u/octocat"), MdRoute::NotFound));
-        assert!(matches!(md_route("api/repos"), MdRoute::NotFound));
+        for path in ["u/octocat", "api/repos"] {
+            assert!(matches!(md_route(path), MdRoute::SitePage(_)), "{path}");
+        }
     }
 
     #[test]
@@ -7875,8 +8011,12 @@ mod tests {
         }
         // A login longer than GitHub allows is not a slug this API looks up.
         assert!(matches!(md_route(&"a".repeat(40)), MdRoute::Invalid));
-        for path in ["a/b/c", "vs/facebook/react", "vs/a/b/c/d/e", "owner//repo"] {
+        for path in ["a/b/c", "owner//repo"] {
             assert!(matches!(md_route(path), MdRoute::NotFound), "{path}");
+        }
+        // The site's own segments ask the site, which has no page here either.
+        for path in ["vs/facebook/react", "vs/a/b/c/d/e"] {
+            assert!(matches!(md_route(path), MdRoute::SitePage(_)), "{path}");
         }
     }
 

@@ -20,64 +20,69 @@ function fixture() {
   fs.writeFileSync(directory + "/llms-full.txt", "# gitdebt agent reference");
   fs.writeFileSync(
     directory + "/robots.txt",
-    ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]
-      .map((bot) => `User-agent: ${bot}\nAllow: /`)
-      .join("\n\n"),
+    `${[
+      "GPTBot",
+      "OAI-SearchBot",
+      "ChatGPT-User",
+      "ClaudeBot",
+      "Claude-User",
+      "PerplexityBot",
+      "Google-Extended",
+    ]
+      .map((bot) => `User-agent: ${bot}`)
+      .join("\n")}\nAllow: /\n`,
   );
+  fs.writeFileSync(directory + "/pages.json", '{"pages":[]}');
   return directory;
 }
 
-test("accepts pages whose alternates name the API's Markdown route", () => {
+const page = (href) => `<link rel="alternate" type="text/markdown" href="${href}">`;
+
+test("accepts live pages that name the API and built pages that name their copy", () => {
   const directory = fixture();
-  fs.mkdirSync(path.join(directory, "owner", "repo"), { recursive: true });
-  fs.writeFileSync(
-    path.join(directory, "owner", "repo", "index.html"),
-    '<link rel="alternate" type="text/markdown" href="https://api.gitdebt.com/api/md/owner/repo">',
-  );
-  // The home page maps to the empty path, not a segment named `index`.
-  fs.writeFileSync(
-    path.join(directory, "index.html"),
-    '<link rel="alternate" type="text/markdown" href="https://api.gitdebt.com/api/md/">',
-  );
-  // A canonical alias of the home page names the home page's Markdown.
-  fs.writeFileSync(
-    path.join(directory, "in-tweet.html"),
-    '<link rel="alternate" type="text/markdown" href="https://api.gitdebt.com/api/md/">',
-  );
-
-  assert.deepEqual(auditAgentSurfaces({ distDir: directory }).errors, []);
-});
-
-test("rejects a page that still points its alternate at the site origin", () => {
-  const directory = fixture();
-  fs.writeFileSync(
-    path.join(directory, "index.html"),
-    '<link rel="alternate" type="text/markdown" href="https://gitdebt.com/index.md">',
-  );
-
-  const result = auditAgentSurfaces({ distDir: directory });
-  assert.ok(
-    result.errors.some((error) =>
-      error.startsWith("/: Markdown alternate is https://gitdebt.com/index.md"),
-    ),
-    result.errors.join("\n"),
-  );
-});
-
-test("rejects any prerendered Markdown, which the /*.md redirect would shadow", () => {
-  const directory = fixture();
-  fs.writeFileSync(
-    path.join(directory, "index.html"),
-    '<link rel="alternate" type="text/markdown" href="https://api.gitdebt.com/api/md/">',
-  );
   fs.mkdirSync(path.join(directory, "owner"), { recursive: true });
-  fs.writeFileSync(path.join(directory, "owner", "repo.md"), "# owner/repo");
+  fs.writeFileSync(
+    path.join(directory, "owner", "repo.html"),
+    page("https://api.gitdebt.com/api/md/owner/repo"),
+  );
+  fs.writeFileSync(path.join(directory, "index.html"), page("https://gitdebt.com/index.md"));
+  fs.writeFileSync(path.join(directory, "index.md"), "# gitdebt");
+  // A canonical alias of the home page names the home page's Markdown.
+  fs.writeFileSync(path.join(directory, "in-tweet.html"), page("https://gitdebt.com/index.md"));
 
   const result = auditAgentSurfaces({ distDir: directory });
-  assert.ok(
-    result.errors.some((error) => error.startsWith("owner/repo.md:")),
-    result.errors.join("\n"),
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.copies, 2);
+});
+
+test("rejects a page that names a Markdown copy the build did not write", () => {
+  const directory = fixture();
+  fs.writeFileSync(path.join(directory, "about.html"), page("https://gitdebt.com/about.md"));
+  assert.deepEqual(auditAgentSurfaces({ distDir: directory }).errors, [
+    "/about: names https://gitdebt.com/about.md, which the build did not write",
+  ]);
+});
+
+test("rejects a page that names the wrong side", () => {
+  const directory = fixture();
+  fs.writeFileSync(
+    path.join(directory, "about.html"),
+    page("https://api.gitdebt.com/api/md/about"),
   );
+  assert.deepEqual(auditAgentSurfaces({ distDir: directory }).errors, [
+    "/about: Markdown alternate is https://api.gitdebt.com/api/md/about, expected https://gitdebt.com/about.md",
+  ]);
+});
+
+test("rejects an llms.txt entry that the build did not write", () => {
+  const directory = fixture();
+  fs.writeFileSync(
+    directory + "/llms.txt",
+    "- [Docs](https://gitdebt.com/docs.md): start\n- [Report](https://api.gitdebt.com/api/md/OWNER/REPO): any",
+  );
+  assert.deepEqual(auditAgentSurfaces({ distDir: directory }).errors, [
+    "llms.txt: https://gitdebt.com/docs.md is not in this build",
+  ]);
 });
 
 test("page sitemap and emitted comparison pages share one path source", () => {

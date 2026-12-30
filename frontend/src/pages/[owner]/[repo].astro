@@ -1,6 +1,7 @@
 ---
 import Sheet from "@/layouts/Sheet.astro";
 import {
+  relatedCatalogRepos,
   staticCatalogRequired,
   staticRepoPaths,
 } from "@/lib/build-catalog";
@@ -20,7 +21,10 @@ import { UsageSection, type UsageResponse } from "@/components/UsageSection";
 import { WarmRepos } from "@/components/WarmRepos";
 import {
   BODY,
+  BREADCRUMB,
   CAPTION,
+  CRUMB,
+  DATUM,
   FIELD,
   HEADING,
   MEASURE,
@@ -29,7 +33,7 @@ import {
   SECTION_ACTION,
   SECTION_HEADER,
 } from "@/components/style-tokens";
-import { categoriesForRepo, relatedRepos } from "@/data/categories";
+import { categoriesForRepo, comparisonHref, relatedRepos } from "@/data/categories";
 import { starFacts } from "@/lib/agent-prompt";
 import { historyFreshness, sourceLabel } from "@/lib/history-freshness";
 import { provenanceReadmeBlock } from "@/lib/provenance-embed";
@@ -364,15 +368,10 @@ if (faqs.length > 0) {
 
 const repoCategories = categoriesForRepo(repoSlug);
 const categoryRelated = relatedRepos(repoSlug, 6);
-const FALLBACK_SUGGESTIONS = [
-  "facebook/react",
-  "vuejs/vue",
-  "sveltejs/svelte",
-  "rust-lang/rust",
-];
-const vsLinks = (categoryRelated.length > 0 ? categoryRelated : FALLBACK_SUGGESTIONS)
-  .filter((s) => s !== repoSlug)
-  .slice(0, 3);
+const related = await relatedCatalogRepos(repoSlug);
+const vsLinks = [
+  ...new Set([...categoryRelated, ...related.map((match) => match.slug)]),
+].slice(0, 3);
 
 // Prerendered seed for the agent prompt. The island refreshes it from the
 // report's own live broadcast, so the copied brief never issues a request.
@@ -414,11 +413,22 @@ const readmeBlock = provenanceReadmeBlock({
     ── THE SHEET ──────────────────────────────────────────────────────────────
     The title, its figures, and the chart are one band, because they are one
     drawing: a repository, measured. The chart comes first under the title;
-    everything below this band is a note on it. The breadcrumb lives only in
-    the JSON-LD.
+    everything below this band is a note on it.
   */}
   <section class="registered border-b border-rule bg-paper">
-    <div class="mx-auto max-w-6xl px-6 pt-10 pb-14">
+    <div class="mx-auto max-w-6xl px-6 pt-8 pb-14">
+      <nav aria-label="Breadcrumb" class:list={[BREADCRUMB, "mb-6"]}>
+        <a href="/" class={CRUMB}>gitdebt</a>
+        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+        {ownerProfile ? (
+          <a href={`/${ownerProfile}`} class={CRUMB}>{owner}</a>
+        ) : (
+          <span>{owner}</span>
+        )}
+        <span class="px-1.5 text-rule-strong" aria-hidden="true">/</span>
+        <span class="break-all text-ink">{repo}</span>
+      </nav>
+
       {/* The sheet head owns the page's one `<h1>` and the live read. */}
       <RepoHero
         client:load
@@ -578,7 +588,7 @@ const readmeBlock = provenanceReadmeBlock({
         {vsLinks.map((other) => (
           <li class="bg-paper">
             <a
-              href={`/vs/${repoSlug}/${other}`}
+              href={comparisonHref(repoSlug, other)}
               data-warm-repos={`${repoSlug},${other}`}
               class:list={[ROW, "min-h-14"]}
             >
@@ -617,6 +627,34 @@ const readmeBlock = provenanceReadmeBlock({
             </>
           ))}.
         </p>
+      )}
+
+      {related.length > 0 && (
+        <>
+          <h3 class:list={["mt-10", FIELD]}>Related repositories</h3>
+          <ul
+            role="list"
+            class="mt-3 grid gap-px border border-rule-strong bg-rule sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {related.map((match) => (
+              <li class="bg-paper">
+                <a href={`/${match.slug}`} class:list={[ROW, "min-h-14"]}>
+                  <span class="min-w-0 flex-1">
+                    <span class:list={[DATUM, "block truncate"]}>{match.slug}</span>
+                    {match.stars !== null && (
+                      <span class:list={[CAPTION, "block"]}>
+                        {match.stars.toLocaleString("en-US")} stars
+                      </span>
+                    )}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p class:list={["mt-3", CAPTION, MEASURE]}>
+            Matched by GitHub topics and by star count.
+          </p>
+        </>
       )}
     </div>
   </section>

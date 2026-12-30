@@ -2,14 +2,11 @@ import type { APIRoute } from "astro";
 import { CATEGORIES } from "@/data/categories";
 import { postDay, publishedPosts } from "@/lib/blog";
 import { allGuides } from "@/lib/guides";
-import {
-  staticComparisonPaths,
-  staticLogins,
-} from "@/lib/build-catalog";
+import { allAlternatives, allUseCases } from "@/lib/reference";
+import { staticComparisonPaths } from "@/lib/build-catalog";
 
-// All emitted profile routes enter this build-time sitemap. The strict
-// post-build SEO pass removes any profile whose rendered page is `noindex`, so
-// the final sitemap exactly matches the indexable output.
+// The pages this repository writes. Repository reports and profiles have
+// sitemaps of their own.
 export const prerender = true;
 
 function resolveSite(astroSite: URL | undefined): string {
@@ -35,6 +32,18 @@ const PAGES: SitemapPage[] = [
   // Listed even while the blog is empty: the empty index is `noindex`, and the
   // post-build SEO pass prunes it from the sitemap until a post exists.
   { path: "/blog", changefreq: "weekly", priority: "0.6" },
+  { path: "/tools", changefreq: "monthly", priority: "0.8" },
+  { path: "/alternatives", changefreq: "monthly", priority: "0.7" },
+  { path: "/use-cases", changefreq: "monthly", priority: "0.7" },
+  { path: "/templates", changefreq: "monthly", priority: "0.7" },
+  { path: "/glossary", changefreq: "monthly", priority: "0.6" },
+  {
+    path: "/research/fastest-growing-github-repositories-2026",
+    changefreq: "yearly",
+    priority: "0.8",
+    lastmod: "2026-12-30",
+  },
+  { path: "/research/github-star-statistics", changefreq: "yearly", priority: "0.7" },
   { path: "/about", changefreq: "monthly", priority: "0.5" },
   { path: "/privacy", changefreq: "yearly", priority: "0.3" },
   { path: "/terms", changefreq: "yearly", priority: "0.3" },
@@ -52,11 +61,6 @@ const PAGES: SitemapPage[] = [
 
 export const GET: APIRoute = async ({ site }) => {
   const SITE = resolveSite(site);
-  const loginPages = (await staticLogins()).map((login) => ({
-    path: `/${login}`,
-    changefreq: "daily",
-    priority: "0.6",
-  }));
   // Drafts have no page, so they have no entry either.
   const postPages: SitemapPage[] = (await publishedPosts()).map((post) => ({
     path: `/blog/${post.id}`,
@@ -77,12 +81,21 @@ export const GET: APIRoute = async ({ site }) => {
     priority: "0.7",
     lastmod: guidePages.map((page) => page.lastmod ?? "").sort().at(-1),
   };
+  const referencePages: SitemapPage[] = [
+    ...(await allAlternatives()).map((entry) => ({ base: "/alternatives", entry })),
+    ...(await allUseCases()).map((entry) => ({ base: "/use-cases", entry })),
+  ].map(({ base, entry }) => ({
+    path: `${base}/${entry.id}`,
+    changefreq: "monthly",
+    priority: "0.7",
+    lastmod: postDay(entry.data.updatedDate),
+  }));
   const pages: SitemapPage[] = [
     ...PAGES,
+    ...referencePages,
     guideIndex,
     ...guidePages,
     ...postPages,
-    ...loginPages,
   ];
 
   const urls = pages.map(

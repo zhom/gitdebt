@@ -1179,18 +1179,6 @@ const CONCURRENT_INDEXES: &[(&str, &str)] = &[
          ON repo_star_arrivals(repo, starred_at)",
     ),
     (
-        // The programmatic sitemap orders by a computed "most recently
-        // refreshed" timestamp, which no plain column index can serve. This
-        // expression index does, and it must stay character-identical to
-        // `cache::SITEMAP_UPDATED_AT_SQL`. Built concurrently because `repos`
-        // takes a write on every extension ping.
-        "idx_repos_sitemap",
-        "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_repos_sitemap \
-         ON repos ((GREATEST(archive_fetched_at, stargazers_fetched_at, metadata_fetched_at)) DESC, \
-                   repo ASC) \
-         WHERE history_complete AND NOT missing AND metadata_fetched_at IS NOT NULL",
-    ),
-    (
         // "Files carrying the churn" reads `WHERE repo = $1 ORDER BY commits
         // DESC`; without it the report path sorts every path row of the
         // repository on every cache miss. Built concurrently for the same
@@ -1231,6 +1219,9 @@ const CONCURRENT_INDEX_DROPS: &[&str] = &[
     // Column-for-column identical to `repo_commit_days`'s PRIMARY KEY
     // `(repo, day)`. Never chosen by the planner, maintained on every write.
     "idx_repo_commit_days_year",
+    // Served a sitemap order that followed refresh times. The list now sorts
+    // by views and stars, which needs no index at this table's size.
+    "idx_repos_sitemap",
 ];
 
 /// The startup schema, exposed so tests in other modules can assert that the
@@ -1238,16 +1229,6 @@ const CONCURRENT_INDEX_DROPS: &[&str] = &[
 #[cfg(test)]
 pub(crate) fn schema_sql() -> &'static str {
     SCHEMA
-}
-
-/// The `CREATE INDEX` statement for a concurrently-built index, so a query's
-/// module can assert that the index serving it still matches.
-#[cfg(test)]
-pub(crate) fn concurrent_index_sql(name: &str) -> Option<&'static str> {
-    CONCURRENT_INDEXES
-        .iter()
-        .find(|(index, _)| *index == name)
-        .map(|(_, sql)| *sql)
 }
 
 /// Thin wrapper around sqlx's `PgPool`. Cheap to clone (PgPool is internally

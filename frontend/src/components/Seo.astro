@@ -97,7 +97,17 @@ function truncate(value: string, maxLength: number): string {
   return `${shortened.slice(0, lastSpace > maxLength * 0.7 ? lastSpace : undefined).trim()}…`;
 }
 
-const metaTitle = truncate(title, 70);
+/**
+ * Search results cut a title near 60 characters and name the site above it, so
+ * the site's name is the part that goes when a title is long.
+ */
+const TITLE_BUDGET = 60;
+function fitTitle(value: string): string {
+  const bare = value.replace(/\s+[·|]\s+gitdebt$/, "");
+  return value.length > TITLE_BUDGET ? bare : value;
+}
+
+const metaTitle = truncate(fitTitle(title), 70);
 const metaDescription = truncate(description, 160);
 if (!metaTitle) throw new Error("title cannot be empty");
 if (!metaDescription) throw new Error("description cannot be empty");

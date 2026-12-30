@@ -1,0 +1,82 @@
+---
+import { CodeBlock } from "@/components/CodeBlock";
+import ReferencePage from "@/components/ReferencePage.astro";
+import { BODY, HEADING, MEASURE } from "@/components/style-tokens";
+import { README_TEMPLATES } from "@/data/readme-templates";
+
+const faq = [
+  {
+    question: "What must a README have?",
+    answer:
+      "What the project does, how to install it and one example that works. A reader who does not find these on the first screen usually leaves.",
+  },
+  {
+    question: "Where do I put the README file?",
+    answer:
+      "In the root folder of the repository, with the name README.md. GitHub also reads it from the .github and docs folders. A profile README goes into a public repository with the same name as your account.",
+  },
+  {
+    question: "Are the templates free to use?",
+    answer: "Yes. Copy them into any project and change what you want.",
+  },
+  {
+    question: "Do the charts in the templates need a token?",
+    answer:
+      "No. Replace OWNER/REPO or LOGIN in the addresses. The images update on their own.",
+  },
+];
+---
+
+<ReferencePage
+  heading="README templates for GitHub"
+  metaTitle="README templates for GitHub projects"
+  description="Copy a README.md template for a library, an application or a GitHub profile. Each has install steps, an example and charts that update themselves."
+  path="/templates"
+  lead="Copy one, replace the words in capitals, and delete each section that you do not need."
+  updated="2026-12-30"
+  schemaType="CollectionPage"
+  faq={faq}
+  related={[
+    { label: "What to put in a README and what to cut", href: "/blog/readme-best-practices" },
+    { label: "README badge generator", href: "/badges" },
+    { label: "Dark mode images in a README", href: "/guides/readme-dark-mode-images" },
+  ]}
+>
+  <h2>Choose a template</h2>
+  <ul>
+    {
+      README_TEMPLATES.map((template) => (
+        <li>
+          <a href={`#${template.id}`}>{template.name}</a>
+        </li>
+      ))
+    }
+  </ul>
+
+  <Fragment slot="wide">
+    {
+      README_TEMPLATES.map((template) => (
+        <section
+          id={template.id}
+          aria-labelledby={`${template.id}-heading`}
+          class="scroll-mt-24 border-b border-rule bg-paper"
+        >
+          <div class="mx-auto w-full max-w-6xl px-6 py-16">
+            <h2 id={`${template.id}-heading`} class={HEADING}>{template.name}</h2>
+            <p class:list={["mt-3", BODY, MEASURE]}>{template.use}</p>
+            <div class="mt-8">
+              <CodeBlock
+                client:visible
+                code={template.code}
+                language="markdown"
+                label="README.md"
+                copyLabel="Copy template"
+                copyAriaLabel={`Copy the README template: ${template.name}`}
+              />
+            </div>
+          </div>
+        </section>
+      ))
+    }
+  </Fragment>
+</ReferencePage>

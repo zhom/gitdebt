@@ -122,11 +122,12 @@ test("profiles live at the root and share one login source", () => {
     "the legacy /u profile route must be gone",
   );
   assert.match(read("src/pages/[login].astro"), /staticLoginPaths\(\)/);
-  assert.match(read("src/pages/sitemaps/pages.xml.ts"), /staticLogins\(\)/);
+  assert.match(read("src/pages/sitemaps/profiles.xml.ts"), /staticLogins\(\)/);
 
   for (const relative of [
     "src/pages/[login].astro",
     "src/pages/sitemaps/pages.xml.ts",
+    "src/pages/sitemaps/profiles.xml.ts",
     "src/components/ProfilePeople.tsx",
     "src/pages/[owner]/[repo].astro",
   ]) {

@@ -1,0 +1,33 @@
+---
+import { render } from "astro:content";
+import ReferencePage from "@/components/ReferencePage.astro";
+import { allUseCases, type UseCase } from "@/lib/reference";
+
+export async function getStaticPaths() {
+  return (await allUseCases()).map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+interface Props {
+  entry: UseCase;
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const { data } = entry;
+---
+
+<ReferencePage
+  heading={data.title}
+  metaTitle={data.metaTitle}
+  description={data.description}
+  path={`/use-cases/${entry.id}`}
+  parent={{ label: "Use cases", href: "/use-cases" }}
+  updated={data.updatedDate}
+  faq={data.faq}
+  related={data.related}
+>
+  <Content />
+</ReferencePage>

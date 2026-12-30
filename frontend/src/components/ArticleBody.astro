@@ -14,6 +14,8 @@
  * and is never touched.
  */
 
+import { ARTICLE_IMAGE_ALT } from "@/data/article-image-alt";
+
 interface Props {
   title: string;
   class?: string;
@@ -37,11 +39,34 @@ function plainText(html: string): string {
 
 const rendered = await Astro.slots.render("default");
 const leading = /^\s*<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(rendered);
+
+/** An illustration's real description in place of the publisher's stand-in. */
+function described(tag: string): string {
+  if (!/\salt="Image generated"/i.test(tag)) return tag;
+  const file = /\ssrc="[^"]*\/([^"/]+)"/i.exec(tag)?.[1] ?? "";
+  return tag.replace(/\salt="[^"]*"/i, ` alt="${ARTICLE_IMAGE_ALT[file] ?? ""}"`);
+}
+
+/**
+ * Markdown gives an image no size and no loading hint. The publisher's own
+ * illustrations all have one size, so theirs is stated and the text below does
+ * not move when one loads.
+ */
+function sizedImage(tag: string): string {
+  if (/\sloading=/i.test(tag)) return tag;
+  const size = tag.includes("https://api.birchseek.com/m/")
+    ? ' width="1376" height="768"'
+    : "";
+  return tag.replace(/^<img\b/i, `<img loading="lazy" decoding="async"${size}`);
+}
+
 const body = (
   leading && plainText(leading[1]) === plainText(title)
     ? rendered.slice(leading[0].length)
     : rendered
-).replace(/<(\/?)h1\b/gi, "<$1h2");
+)
+  .replace(/<(\/?)h1\b/gi, "<$1h2")
+  .replace(/<img\b[^>]*>/gi, (tag) => sizedImage(described(tag)));
 ---
 
 <div class:list={["post-body", className]}>

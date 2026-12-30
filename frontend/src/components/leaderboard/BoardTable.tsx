@@ -12,6 +12,7 @@ import {
   type BoardRow,
 } from "@/lib/leaderboard";
 import { formatCompact } from "@/lib/star-insights";
+import { reportLink } from "@/lib/repo-links";
 import { cn } from "@/lib/utils";
 
 export type BoardVariant = "full" | "compact";
@@ -124,9 +125,11 @@ function Rise({ row }: { row: BoardRow }) {
 export function BoardTable({
   board,
   variant = "full",
+  unpublished = [],
 }: {
   board: Board;
   variant?: BoardVariant;
+  unpublished?: string[];
 }) {
   const list = useRef<HTMLOListElement>(null);
   useFlip(
@@ -154,7 +157,7 @@ export function BoardTable({
         {board.rows.map((row, index) => (
           <li key={row.repo} data-flip-key={row.repo} className="bg-paper">
             <a
-              href={`/${row.repo}`}
+              {...reportLink(row.repo, unpublished)}
               aria-label={rowLabel(row, board)}
               className={cn(
                 grid,

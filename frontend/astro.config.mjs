@@ -51,18 +51,23 @@ function apiBaseForRedirects() {
  */
 function pagesRedirects(apiBase) {
   return `/about/ /about 301
+/alternatives/ /alternatives 301
 /badges/ /badges 301
 /blog/ /blog 301
 /bot/ /bot 301
 /compare/ /compare 301
 /fix/ /fix 301
+/glossary/ /glossary 301
 /guides/ /guides 301
 /in-tweet/ /in-tweet 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
 /privacy/ /privacy 301
 /profile/ /profile 301
+/templates/ /templates 301
 /terms/ /terms 301
+/tools/ /tools 301
+/use-cases/ /use-cases 301
 # \`/*.md\` captures the site path without the extension, and the home page's
 # path is empty, so \`/.md\` already lands on \`/api/md/\`. \`/index.md\` does not:
 # \`index\` would ride through as a literal path segment. It has to stay above

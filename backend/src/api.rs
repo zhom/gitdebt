@@ -7829,12 +7829,12 @@ impl IntoResponse for ApiError {
         } else {
             tracing::debug!(error = %self.inner, status = %self.status, "request rejected");
         }
-        let body = self.to_string();
-        (
-            self.status,
-            Json(serde_json::json!({ "error": body, "docs": crate::endpoints::DOCS })),
-        )
-            .into_response()
+        let mut body = serde_json::json!({ "error": self.to_string() });
+        // Only a 4xx is something the reader can put right.
+        if !self.status.is_server_error() {
+            body["docs"] = crate::endpoints::DOCS.into();
+        }
+        (self.status, Json(body)).into_response()
     }
 }
 
@@ -7997,8 +7997,12 @@ mod tests {
         }
         // A login longer than GitHub allows is not a slug this API looks up.
         assert!(matches!(md_route(&"a".repeat(40)), MdRoute::Invalid));
-        for path in ["a/b/c", "vs/facebook/react", "vs/a/b/c/d/e", "owner//repo"] {
+        for path in ["a/b/c", "owner//repo"] {
             assert!(matches!(md_route(path), MdRoute::NotFound), "{path}");
+        }
+        // The site's own segments ask the site, which has no page here either.
+        for path in ["vs/facebook/react", "vs/a/b/c/d/e"] {
+            assert!(matches!(md_route(path), MdRoute::SitePage(_)), "{path}");
         }
     }
 

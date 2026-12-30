@@ -2,14 +2,10 @@ import type { APIRoute } from "astro";
 import { CATEGORIES } from "@/data/categories";
 import { postDay, publishedPosts } from "@/lib/blog";
 import { allGuides } from "@/lib/guides";
-import {
-  staticComparisonPaths,
-  staticLogins,
-} from "@/lib/build-catalog";
+import { staticComparisonPaths } from "@/lib/build-catalog";
 
-// All emitted profile routes enter this build-time sitemap. The strict
-// post-build SEO pass removes any profile whose rendered page is `noindex`, so
-// the final sitemap exactly matches the indexable output.
+// The pages this repository writes. Repository reports and profiles have
+// sitemaps of their own.
 export const prerender = true;
 
 function resolveSite(astroSite: URL | undefined): string {
@@ -52,11 +48,6 @@ const PAGES: SitemapPage[] = [
 
 export const GET: APIRoute = async ({ site }) => {
   const SITE = resolveSite(site);
-  const loginPages = (await staticLogins()).map((login) => ({
-    path: `/${login}`,
-    changefreq: "daily",
-    priority: "0.6",
-  }));
   // Drafts have no page, so they have no entry either.
   const postPages: SitemapPage[] = (await publishedPosts()).map((post) => ({
     path: `/blog/${post.id}`,
@@ -82,7 +73,6 @@ export const GET: APIRoute = async ({ site }) => {
     guideIndex,
     ...guidePages,
     ...postPages,
-    ...loginPages,
   ];
 
   const urls = pages.map(

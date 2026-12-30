@@ -14,9 +14,11 @@ import {
   LEAD,
   MEASURE,
   SECTION_ACTION,
+  SECTION_HEADER,
   TITLE,
 } from "@/components/style-tokens";
-import { postDay, publishedPosts, type BlogPost } from "@/lib/blog";
+import { postDay, publishedPosts, relatedPosts, type BlogPost } from "@/lib/blog";
+import { blogTopic } from "@/lib/blog-topics";
 import { staticApiBase } from "@/lib/static-api-base";
 
 /**
@@ -40,6 +42,8 @@ interface Props {
 const { post } = Astro.props;
 const { Content } = await render(post);
 const { data } = post;
+const topic = blogTopic(post.id);
+const related = await relatedPosts(post.id);
 
 const apiBase = staticApiBase();
 const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(
@@ -227,11 +231,37 @@ const jsonLd: Record<string, unknown>[] = [
     }
   </article>
 
-  <PreferredSourceCard />
-
-  <nav aria-label="Blog" class="bg-paper">
-    <div class="mx-auto w-full max-w-6xl px-6 py-10">
-      <a href="/blog" class={SECTION_ACTION}>All articles</a>
+  {/* ── Related articles ────────────────────────────────────────────────── */}
+  <section aria-labelledby="related-heading" class="border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <div class={SECTION_HEADER}>
+        <h2 id="related-heading" class={HEADING}>Related articles</h2>
+        <a href={topic.tool.href} class={SECTION_ACTION}>{topic.tool.label}</a>
+      </div>
+      <ul
+        role="list"
+        class="mt-8 grid gap-px border border-rule-strong bg-rule sm:grid-cols-2"
+      >
+        {
+          related.map((item) => (
+            <li class="bg-paper">
+              <a
+                href={`/blog/${item.id}`}
+                class="block h-full p-5 text-[0.9375rem] leading-[1.4] text-ink outline-none transition-colors duration-[--duration-ui] hover:bg-table focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+              >
+                {item.data.title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="mt-8">
+        <a href={`/blog#${topic.id}`} class={SECTION_ACTION}>
+          All articles on {topic.name}
+        </a>
+      </p>
     </div>
-  </nav>
+  </section>
+
+  <PreferredSourceCard />
 </Sheet>

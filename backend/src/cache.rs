@@ -273,6 +273,31 @@ pub struct PlatformActivity {
 
 type PlatformActivityRow = (String, i64, i64, DateTime<Utc>, bool, bool, i64, i64);
 
+/// One row of the programmatic sitemap.
+pub struct SitemapRepo {
+    pub slug: String,
+    pub stars: Option<i64>,
+    pub topics: Vec<String>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Which repositories the programmatic sitemap publishes. Shared by the page
+/// query and the count, which must agree.
+pub(crate) const SITEMAP_ELIGIBLE_SQL: &str =
+    "history_complete = TRUE AND missing = FALSE AND metadata_fetched_at IS NOT NULL";
+
+/// The order of the sitemap, and so the set of pages the static site keeps.
+///
+/// The site builds only the first pages of this list, so the order must not
+/// follow refresh times: that published a different set at every build, and a
+/// page that search engines knew answered 404 two hours later. Views never go
+/// down and star counts move slowly, so a repository that is in stays in.
+const SITEMAP_ORDER_SQL: &str = "(view_count >= 3) DESC, star_count DESC NULLS LAST, repo ASC";
+
+/// The sitemap's `lastmod`.
+pub(crate) const SITEMAP_UPDATED_AT_SQL: &str =
+    "GREATEST(archive_fetched_at, stargazers_fetched_at, metadata_fetched_at)";
+
 /// Recently-viewed repositories with their 7/30-day star gains.
 ///
 /// The `starred_at >= NOW() - INTERVAL '30 days'` bound inside the LATERAL is
@@ -282,16 +307,6 @@ type PlatformActivityRow = (String, i64, i64, DateTime<Utc>, bool, bool, i64, i6
 /// (and `idx_repos_last_viewed` ordering the outer scan) both become bounded
 /// index range scans. `NOW()` is stable within a statement, so rows outside
 /// the window contribute 0 to both counters and the result is unchanged.
-/// Which repositories the programmatic sitemap publishes. Shared by the page
-/// query, the count, and the predicate of `idx_repos_sitemap`, which only
-/// serves the query while all three agree.
-pub(crate) const SITEMAP_ELIGIBLE_SQL: &str =
-    "history_complete = TRUE AND missing = FALSE AND metadata_fetched_at IS NOT NULL";
-
-/// The sitemap's `lastmod`, and the expression `idx_repos_sitemap` is built on.
-pub(crate) const SITEMAP_UPDATED_AT_SQL: &str =
-    "GREATEST(archive_fetched_at, stargazers_fetched_at, metadata_fetched_at)";
-
 const PLATFORM_ACTIVITY_SQL: &str = "SELECT r.repo, COALESCE(r.star_count, 0), r.view_count, \
             r.last_viewed_at, r.history_complete, \
             (h.last_analyzed_at IS NOT NULL), \
@@ -872,29 +887,14 @@ impl Cache {
     }
 
     /// A page of repos with real cached star history, for the programmatic
-    /// sitemap. Returns `(slug, updated_at)`, the most recent of the archive /
-    /// stargazer / metadata fetch timestamps, ordered by it descending then by
-    /// slug so pages are stable and non-overlapping.
-    ///
-    /// The ordering expression is exactly [`SITEMAP_UPDATED_AT_SQL`] because
-    /// `idx_repos_sitemap` is built on it — an expression index only serves an
-    /// `ORDER BY` that matches it character for character. This query used to
-    /// wrap it in `COALESCE(..., NOW())`, which was both dead code (`GREATEST`
-    /// returns NULL only when every argument is NULL, and
-    /// `metadata_fetched_at IS NOT NULL` is in the predicate) and the reason it
-    /// could not be indexed at all: `NOW()` is not immutable. Every page was a
-    /// full scan and sort of every eligible repository, and this endpoint gates
-    /// the entire static site build.
-    pub async fn list_sitemap_repos(
-        &self,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<(String, DateTime<Utc>)>> {
+    /// sitemap, in [`SITEMAP_ORDER_SQL`]. `updated_at` is the most recent of the
+    /// archive, stargazer and metadata fetch timestamps.
+    pub async fn list_sitemap_repos(&self, limit: i64, offset: i64) -> Result<Vec<SitemapRepo>> {
         let sql = format!(
-            "SELECT repo, {SITEMAP_UPDATED_AT_SQL} AS updated_at \
+            "SELECT repo, star_count, topics, {SITEMAP_UPDATED_AT_SQL} AS updated_at \
              FROM repos \
              WHERE {SITEMAP_ELIGIBLE_SQL} \
-             ORDER BY {SITEMAP_UPDATED_AT_SQL} DESC, repo ASC \
+             ORDER BY {SITEMAP_ORDER_SQL} \
              LIMIT $1 OFFSET $2"
         );
         let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -902,13 +902,16 @@ impl Cache {
             .bind(offset)
             .fetch_all(&self.db.pool)
             .await?;
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            let repo: String = row.try_get("repo")?;
-            let updated_at: DateTime<Utc> = row.try_get("updated_at")?;
-            out.push((repo, updated_at));
-        }
-        Ok(out)
+        rows.into_iter()
+            .map(|row| {
+                Ok(SitemapRepo {
+                    slug: row.try_get("repo")?,
+                    stars: row.try_get("star_count")?,
+                    topics: row.try_get("topics")?,
+                    updated_at: row.try_get("updated_at")?,
+                })
+            })
+            .collect()
     }
 
     /// Tombstone a repo GitHub reports as 404 (private/deleted/typo). Sets
@@ -1121,10 +1124,7 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DateTime, NaiveDate, PLATFORM_ACTIVITY_SQL, SITEMAP_ELIGIBLE_SQL, SITEMAP_UPDATED_AT_SQL,
-        Utc,
-    };
+    use super::{DateTime, NaiveDate, PLATFORM_ACTIVITY_SQL, SITEMAP_ORDER_SQL, Utc};
     // The cache functions require a live Postgres pool, so they're
     // exercised by integration smoke tests rather than unit tests here.
     // What we *can* assert without a DB is the read-side completeness
@@ -1165,23 +1165,14 @@ mod tests {
         );
     }
 
-    /// An expression index only serves an `ORDER BY` that matches it exactly,
-    /// and the two live in different files. If they drift, nothing fails —
-    /// the sitemap query silently goes back to scanning and sorting every
-    /// eligible repository, and that endpoint gates the whole static build.
+    /// Refresh times change on every sweep. An order that reads one publishes a
+    /// different set of static pages at every build.
     #[test]
-    fn sitemap_ordering_matches_its_expression_index() {
-        let schema = crate::db::concurrent_index_sql("idx_repos_sitemap")
-            .expect("the sitemap index must exist");
-        assert!(
-            schema.contains(SITEMAP_UPDATED_AT_SQL),
-            "index expression must match {SITEMAP_UPDATED_AT_SQL}"
-        );
-        // `GREATEST` is NULL only when every argument is NULL, and the
-        // predicate already excludes that — so no COALESCE fallback is needed,
-        // and `NOW()` in one would make the expression unindexable.
-        assert!(!SITEMAP_UPDATED_AT_SQL.contains("NOW()"));
-        assert!(SITEMAP_ELIGIBLE_SQL.contains("metadata_fetched_at IS NOT NULL"));
+    fn sitemap_order_does_not_follow_refresh_times() {
+        for column in ["fetched_at", "updated_at", "last_viewed_at", "pushed_at"] {
+            assert!(!SITEMAP_ORDER_SQL.contains(column), "{column}");
+        }
+        assert!(SITEMAP_ORDER_SQL.ends_with("repo ASC"));
     }
 
     /// The activity query and the index that serves it live in different

@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ site }) => {
   for (let i = 0; i < chunkCount; i++) {
     entries.push(`${SITE}/sitemaps/repos-${i}.xml`);
   }
-  entries.push(`${SITE}/sitemaps/pages.xml`);
+  entries.push(`${SITE}/sitemaps/pages.xml`, `${SITE}/sitemaps/profiles.xml`);
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

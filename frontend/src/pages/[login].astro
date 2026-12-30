@@ -1,6 +1,10 @@
 ---
 import Sheet from "@/layouts/Sheet.astro";
-import { catalogReposFor, staticLoginPaths } from "@/lib/build-catalog";
+import {
+  catalogReposFor,
+  staticLoginPaths,
+  withoutStaticPage,
+} from "@/lib/build-catalog";
 import { loadBuildProfileSnapshot } from "@/lib/build-profile-snapshot";
 import { staticApiBase } from "@/lib/static-api-base";
 import {
@@ -39,6 +43,14 @@ const fetchError = snapshot.error;
 // The build catalog is already loaded and memoized for `getStaticPaths`, so
 // linking a maintainer's tracked repos costs no extra request.
 const ownedRepos = data ? await catalogReposFor(login) : [];
+
+const unpublished = await withoutStaticPage(
+  [
+    ...(stats?.top_repos ?? []),
+    ...(stats?.active_repos ?? []),
+    ...(stats?.visionary_repos ?? []),
+  ].map((row) => row.repo),
+);
 
 const hasData = data !== null && data.repos_included > 0 && data.history.length > 0;
 const firstYear = stats?.since_year ?? (data ? firstStarYear(data.history) : null);
@@ -144,6 +156,7 @@ const jsonLd: Record<string, unknown>[] = [
           analyze={data}
           stats={stats}
           repos={ownedRepos}
+          unpublished={unpublished}
         />
       </div>
 

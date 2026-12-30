@@ -1,4 +1,6 @@
 import { getCollection, type CollectionEntry } from "astro:content";
+import { BLOG_TOPICS, blogTopicId } from "@/lib/blog-topics";
+import { buildRelatedIndex } from "@/lib/related";
 
 export type BlogPost = CollectionEntry<"blog">;
 
@@ -32,4 +34,26 @@ export async function publishedPosts(): Promise<BlogPost[]> {
       postTime(b.data.publishDate) - postTime(a.data.publishDate) ||
       a.data.title.localeCompare(b.data.title),
   );
+}
+
+/**
+ * The articles to read after this one: four on the closest subjects and two
+ * from the same topic, so every article is linked from others.
+ */
+export async function relatedPosts(id: string, count = 6): Promise<BlogPost[]> {
+  const posts = await publishedPosts();
+  const byTopic = BLOG_TOPICS.flatMap((topic) =>
+    posts.filter((post) => blogTopicId(post.id) === topic.id),
+  );
+  const related = buildRelatedIndex(
+    byTopic.map((post) => ({
+      slug: post.id,
+      topics: [
+        ...post.data.tags.map((tag) => tag.toLowerCase().replaceAll("-", " ")),
+        ...post.id.split("-"),
+        `topic:${blogTopicId(post.id)}`,
+      ],
+    })),
+  );
+  return related(id, count).flatMap((slug) => posts.find((post) => post.id === slug) ?? []);
 }

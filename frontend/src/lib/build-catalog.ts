@@ -1,4 +1,6 @@
 import { CATEGORIES } from "@/data/categories";
+import { EXAMPLE_REPOS } from "@/data/example-repos";
+import { buildRelatedIndex, type RelatedIndex } from "@/lib/related";
 import { staticApiBase } from "@/lib/static-api-base";
 import { profileLogin } from "@/lib/static-routing.mjs";
 
@@ -14,11 +16,20 @@ export type CatalogRepo = {
    * alone for that reason, and is handed no props at all.
    */
   updatedAt: string | null;
+  /** Null for a curated repository that the API catalog does not list. */
+  stars: number | null;
+  /** The repository's GitHub topics. */
+  topics: string[];
 };
 
 type SitemapResponse = {
   total?: number;
-  repos?: { slug?: string; updated_at?: string }[];
+  repos?: {
+    slug?: string;
+    updated_at?: string;
+    stars?: number | null;
+    topics?: string[];
+  }[];
 };
 
 const SLUG_RE = /^[a-z0-9._-]+\/[a-z0-9._-]+$/;
@@ -55,12 +66,10 @@ export function staticCatalogRequired(): boolean {
 function curatedRepos(): CatalogRepo[] {
   const seen = new Set<string>();
   const repos: CatalogRepo[] = [];
-  for (const category of CATEGORIES) {
-    for (const slug of category.repos) {
-      if (!seen.has(slug)) {
-        seen.add(slug);
-        repos.push({ slug, updatedAt: null });
-      }
+  for (const slug of [...CATEGORIES.flatMap((category) => category.repos), ...EXAMPLE_REPOS]) {
+    if (!seen.has(slug)) {
+      seen.add(slug);
+      repos.push({ slug, updatedAt: null, stars: null, topics: [] });
     }
   }
   return repos;
@@ -131,6 +140,8 @@ async function fetchCatalog(): Promise<CatalogRepo[]> {
         slug,
         updatedAt:
           typeof row.updated_at === "string" ? row.updated_at : null,
+        stars: typeof row.stars === "number" ? row.stars : null,
+        topics: Array.isArray(row.topics) ? row.topics : [],
       });
     }
 
@@ -187,6 +198,32 @@ async function fetchCatalog(): Promise<CatalogRepo[]> {
 export function loadBuildCatalog(): Promise<CatalogRepo[]> {
   catalogPromise ??= fetchCatalog();
   return catalogPromise;
+}
+
+let relatedPromise: Promise<RelatedIndex> | undefined;
+
+/** Repositories related to `slug` that this build publishes a page for. */
+export async function relatedCatalogRepos(slug: string, count = 8): Promise<CatalogRepo[]> {
+  relatedPromise ??= loadBuildCatalog().then((repos) =>
+    buildRelatedIndex([...repos].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))),
+  );
+  const [related, repos] = await Promise.all([relatedPromise, catalogBySlug()]);
+  return related(slug, count).flatMap((match) => repos.get(match) ?? []);
+}
+
+let bySlugPromise: Promise<Map<string, CatalogRepo>> | undefined;
+
+function catalogBySlug(): Promise<Map<string, CatalogRepo>> {
+  bySlugPromise ??= loadBuildCatalog().then(
+    (repos) => new Map(repos.map((repo) => [repo.slug, repo])),
+  );
+  return bySlugPromise;
+}
+
+/** The given repositories that this build publishes no page for. */
+export async function withoutStaticPage(slugs: Iterable<string>): Promise<string[]> {
+  const published = await catalogBySlug();
+  return [...new Set(slugs)].filter((slug) => !published.has(slug));
 }
 
 export async function staticRepoPaths() {

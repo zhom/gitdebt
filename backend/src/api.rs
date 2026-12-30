@@ -7201,11 +7201,13 @@ async fn sitemap_repos(
     let rows = cache.list_sitemap_repos(per, offset).await?;
     let repos: Vec<serde_json::Value> = rows
         .into_iter()
-        .map(|(slug, updated_at)| {
+        .map(|row| {
             serde_json::json!({
-                "slug": slug,
+                "slug": row.slug,
+                "stars": row.stars,
+                "topics": row.topics,
                 // RFC3339 (Z), matching the rest of the JSON contract.
-                "updated_at": updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                "updated_at": row.updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             })
         })
         .collect();

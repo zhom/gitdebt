@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { RepoCombobox } from "@/components/RepoCombobox";
 import { CAPTION } from "@/components/style-tokens";
+import { EXAMPLE_REPOS } from "@/data/example-repos";
 import { isFramed } from "@/lib/embed-mode";
 import { lookupHref, parseLookup } from "@/lib/repo-lookup";
 import { cn } from "@/lib/utils";
@@ -14,8 +15,6 @@ import { cn } from "@/lib/utils";
  * them. The field suggests from the build catalog as you type, and Enter
  * opens the report.
  */
-
-const EXAMPLES = ["facebook/react", "vercel/next.js", "donutbrowser/donutbrowser"];
 
 const HINT = "Separate several with commas to compare them.";
 
@@ -70,7 +69,7 @@ export function LandingRepoLookup() {
 
       <div className="mt-1 flex flex-wrap items-center gap-x-5">
         <span className={CAPTION}>Try</span>
-        {EXAMPLES.map((example) => (
+        {EXAMPLE_REPOS.map((example) => (
           <a
             key={example}
             href={`/${example}`}

@@ -95,6 +95,7 @@ jobs:
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 110
+    # may cancel on main: only this pre-render, which a newer deploy replaces.
     concurrency:
       group: gitdebt-prewarm
       cancel-in-progress: true

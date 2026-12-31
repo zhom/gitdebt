@@ -2852,6 +2852,7 @@ mod tests {
             eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
             return;
         };
+        let _guard = CLAIM_LOCK.lock().await;
         let prefix = "gitdebt-test-parked/";
         let repo = format!("{prefix}stalls");
         let flaky = format!("{prefix}flaky");

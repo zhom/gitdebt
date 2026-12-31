@@ -438,27 +438,21 @@ fn measured_health_sections(health: &ReportHealth) -> Vec<String> {
     )];
 
     let mut rows = Vec::new();
-    let commits_now = health.commits_window.max(0);
-    let commits_before = health.commits_previous_window.max(0);
-    if commits_now > 0 {
-        let last_commit = health
-            .last_commit_day
-            .map(|day| format!(" · last commit {day}"))
-            .unwrap_or_default();
-        // The window before is named only when this one matched or beat it.
-        let before = if commits_now >= commits_before {
-            format!(", {} in the {days} before", thousands(commits_before))
-        } else {
-            String::new()
-        };
-        rows.push(vec![
-            "Maintenance".to_string(),
-            format!(
-                "{} commits in the last {days} days{before}{last_commit}",
-                thousands(commits_now)
-            ),
-        ]);
-    }
+    // Both windows always, also when the newer one is lower: an agent that
+    // checks a dependency reads a missing figure as a hidden one. The web
+    // pages leave the older window out in that case.
+    let last_commit = health
+        .last_commit_day
+        .map(|day| format!(" · last commit {day}"))
+        .unwrap_or_default();
+    rows.push(vec![
+        "Maintenance".to_string(),
+        format!(
+            "{} commits in the last {days} days, {} in the {days} before{last_commit}",
+            thousands(health.commits_window.max(0)),
+            thousands(health.commits_previous_window.max(0)),
+        ),
+    ]);
 
     let contributors = health.contributors.max(0);
     let bus_factor = health.bus_factor.max(0);
@@ -849,7 +843,7 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 
 | Reading | Figures |
 | --- | --- |
-| Maintenance | 143 commits in the last 90 days · last commit 2026-07-28 |
+| Maintenance | 143 commits in the last 90 days, 210 in the 90 before · last commit 2026-07-28 |
 | Contributors | 45 contributors · 12,744 attributed commits |
 | Repair load | 402 of 8,110 file changes came from fix-labelled commits |
 | Change hotspot | `src/api.rs` · 812 changes · 91 fix-labelled |
@@ -972,7 +966,8 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
     }
 
     /// The least favourable history still reads as facts a maintainer can
-    /// link to: the rows that could only read as a decline are left out.
+    /// link to: the commit row gives both windows without a judgement, and the
+    /// other rows that could only read as a decline are left out.
     #[test]
     fn health_rows_state_nothing_against_the_repository() {
         let quiet = ReportHealth {
@@ -1008,18 +1003,13 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
             assert!(!text.contains("TODO/FIXME markers |"));
             assert!(!text.contains("File freshness"));
             assert!(!text.contains("write half"));
-            assert!(!text.contains("in the 90 before"));
         }
-        assert!(
-            !measured_health_sections(&quiet)
-                .join("\n")
-                .contains("Maintenance")
-        );
-        assert!(
-            measured_health_sections(&slower).join("\n").contains(
-                "| Maintenance | 5 commits in the last 90 days · last commit 2026-07-02 |"
-            )
-        );
+        assert!(measured_health_sections(&quiet).join("\n").contains(
+            "| Maintenance | 0 commits in the last 90 days, 40 in the 90 before · last commit 2023-01-09 |"
+        ));
+        assert!(measured_health_sections(&slower).join("\n").contains(
+            "| Maintenance | 5 commits in the last 90 days, 400 in the 90 before · last commit 2026-07-02 |"
+        ));
     }
 
     #[test]

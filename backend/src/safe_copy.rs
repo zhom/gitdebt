@@ -3,7 +3,8 @@
 //! A maintainer links gitdebt from their own README, so every reading, badge,
 //! chart and report about a repository states facts in a neutral or positive
 //! frame. A fact that can only read as a decline or a risk is left out for
-//! that repository instead. Renderer tests feed each surface the least
+//! that repository instead. The one exception is the commit row of the Markdown
+//! report, which always gives both windows (`agent_report.rs`). Renderer tests feed each surface the least
 //! favourable input they can and assert that none of these words come back.
 //! The frontend keeps its own list in `src/lib/safe-copy.ts`.
 

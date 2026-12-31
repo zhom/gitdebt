@@ -51,6 +51,10 @@ that a change can silently break.
   read badly for a repository is left out for it. A signal badge it does not
   hold serves the metrics badge. `frontend/src/lib/safe-copy.ts` and
   `backend/src/safe_copy.rs` hold the banned words that tests check.
+- One exception, for agents that check a dependency: the Markdown reports and
+  the MCP tools always print both commit figures, of the last 90 days and of the
+  90 before, also when the newer one is lower or zero. They print them without a
+  comment. The web pages, charts, badges and cards keep the rule above.
 - Star history comes from GitHub's own star-history endpoint
   (`GET /repos/{o}/{r}/stargazers/history`, public since September 2026):
   current stargazers counted per calendar day, exact, net of unstars, and

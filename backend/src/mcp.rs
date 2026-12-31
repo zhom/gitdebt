@@ -413,7 +413,7 @@ impl Tool {
         let (title, description, properties, required) = match self {
             Self::RepositoryReport => (
                 "Repository report",
-                "Stars, growth records, milestones and repository health (commits in the last 90 days, contributors, fix-labelled changes, TODO movement) of one public GitHub repository. Use it to see if a dependency is popular and if people still work on it.",
+                "Stars, growth records, milestones and repository health (commits in the last 90 days and in the 90 before, contributors, fix-labelled changes, TODO movement) of one public GitHub repository. Use it to see if a dependency is popular and if people still work on it.",
                 json!({ "repository": repository }),
                 json!(["repository"]),
             ),

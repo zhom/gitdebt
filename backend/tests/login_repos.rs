@@ -20,6 +20,7 @@
 
 use std::sync::OnceLock;
 
+use chrono::{Duration, Utc};
 use gitdebt::cache::{Cache, LoginListFacts};
 use gitdebt::db::Db;
 use gitdebt::github::AccountKind;
@@ -336,4 +337,70 @@ async fn empty_repo_list_is_a_valid_complete_list() {
     assert!(got.is_empty());
 
     cleanup(&db, login).await;
+}
+
+/// The owner sweep reads each account once: a claim hides the account from the
+/// other workers without publishing anything, and a listed or missing account
+/// never comes back.
+#[tokio::test]
+async fn an_owner_is_claimed_once_and_stays_unreadable_until_listed() {
+    let Some(db) = test_db().await else {
+        eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+        return;
+    };
+    let cache = Cache::new(db.clone());
+    // More stars than any other fixture, so these are the first two pages of
+    // the sitemap order.
+    let owners = [
+        ("gitdebt-test-owner-first", i64::MAX),
+        ("gitdebt-test-owner-second", i64::MAX - 1),
+    ];
+    let [first, second] = owners.map(|(login, _)| login);
+    for (login, stars) in owners {
+        cleanup(&db, login).await;
+        sqlx::query(
+            "INSERT INTO repos (repo, star_count, view_count, history_complete, missing, \
+                                metadata_fetched_at) \
+             VALUES ($1, $2, 3, TRUE, FALSE, NOW()) \
+             ON CONFLICT (repo) DO UPDATE SET star_count = EXCLUDED.star_count",
+        )
+        .bind(format!("{login}/repo"))
+        .bind(stars)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    }
+    let claim = async |claimed_before| cache.claim_unlisted_owner(2, claimed_before).await.unwrap();
+    let hour_ago = Utc::now() - Duration::hours(1);
+
+    let (one, other) = tokio::join!(claim(hour_ago), claim(hour_ago));
+    let mut claimed: Vec<String> = [one, other].into_iter().flatten().collect();
+    // Two workers that ask at the same moment may collide on one account. The
+    // one that loses asks again.
+    while let Some(login) = claim(hour_ago).await {
+        claimed.push(login);
+    }
+    claimed.sort();
+    assert_eq!(claimed, [first, second]);
+    assert!(cache.get_login_repos(first).await.unwrap().is_none());
+
+    // A read that failed left only the claim, and the claim runs out.
+    let later = Utc::now() + Duration::minutes(1);
+    assert_eq!(claim(later).await.as_deref(), Some(first));
+
+    cache
+        .put_login_repos(first, &[], user_facts())
+        .await
+        .unwrap();
+    cache.mark_login_missing(second).await.unwrap();
+    assert_eq!(claim(later).await, None);
+
+    for (login, _) in owners {
+        cleanup(&db, login).await;
+        sqlx::query("DELETE FROM repos WHERE repo = $1")
+            .bind(format!("{login}/repo"))
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
 }

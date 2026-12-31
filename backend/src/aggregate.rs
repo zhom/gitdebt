@@ -742,6 +742,32 @@ async fn refresh_login_repos(
     })
 }
 
+/// How long an account keeps its claim when its read failed, before
+/// [`list_next_owner`] asks GitHub again.
+const OWNER_CLAIM_TTL: chrono::Duration = chrono::Duration::hours(1);
+
+/// List the repositories of one account that has pages on the site and was
+/// never read, so its profile page has figures before anyone opens it.
+/// `false` when no such account is left.
+///
+/// It reads the account and its repository list only. No star history is read
+/// or enqueued: the profile sums the histories that gitdebt already has.
+pub async fn list_next_owner(cache: &crate::cache::Cache, github: &GithubClient) -> Result<bool> {
+    let Some(login) = cache
+        .claim_unlisted_owner(crate::cache::SITE_REPO_PAGES, Utc::now() - OWNER_CLAIM_TTL)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let max_pages = crate::github::REPO_LIST_MAX_PAGES;
+    match refresh_login_repos(cache, github, &login, max_pages).await {
+        RefreshOutcome::LoginMissing => cache.mark_login_missing(&login).await?,
+        // A failure is logged where it happened, and the claim runs out.
+        RefreshOutcome::Resolved(_) | RefreshOutcome::Failed => {}
+    }
+    Ok(true)
+}
+
 /// Finish a page-capped list off the request path. Runs with the shared
 /// PAT, never a visitor's OAuth token: a detached task outlives the request
 /// that started it, and the completed list is public data either way.

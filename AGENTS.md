@@ -167,6 +167,10 @@ npm --prefix extension run package
   move `wanted_at`), then other cold repositories, then refreshes. Workers keep
   the last 10% of the hourly GitHub budget for cold repositories. The progress
   position is built from the same claim key.
+- The worker lists the repositories of each account that has a page on the site,
+  once (`worker::spawn_owner_sweep`), so its profile has figures and can be
+  indexed. The sweep reads no star history. `SITE_REPO_PAGES` in `cache.rs` is
+  the site's `STATIC_REPO_LIMIT`.
 - The worker spreads its GitHub calls over the hour (`Pace::Spread`) and leaves a
   tenth of the budget to the api. A personal token is also its owner's, so
   gitdebt takes at most two fifths of it (`rate_limit::allowance`).

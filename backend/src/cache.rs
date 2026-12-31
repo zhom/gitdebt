@@ -294,6 +294,10 @@ pub(crate) const SITEMAP_ELIGIBLE_SQL: &str =
 /// down and star counts move slowly, so a repository that is in stays in.
 const SITEMAP_ORDER_SQL: &str = "(view_count >= 3) DESC, star_count DESC NULLS LAST, repo ASC";
 
+/// How many repositories of the sitemap order the static site builds a page
+/// for: `STATIC_REPO_LIMIT` in `.github/workflows/deploy-site.yml`.
+pub(crate) const SITE_REPO_PAGES: i64 = 3_000;
+
 /// The sitemap's `lastmod`.
 pub(crate) const SITEMAP_UPDATED_AT_SQL: &str =
     "GREATEST(archive_fetched_at, stargazers_fetched_at, metadata_fetched_at)";
@@ -1102,6 +1106,47 @@ impl Cache {
         Ok(())
     }
 
+    /// Claim the next account that owns one of the first `pages` repositories
+    /// of the sitemap order and was never listed, in that order. `None` when
+    /// every such account is listed, tombstoned or claimed.
+    ///
+    /// The claim is a row that is neither complete nor missing. No reader
+    /// serves it, two workers cannot take the same account, and an account
+    /// whose read failed is free again once its claim is older than
+    /// `claimed_before`.
+    pub async fn claim_unlisted_owner(
+        &self,
+        pages: i64,
+        claimed_before: DateTime<Utc>,
+    ) -> Result<Option<String>> {
+        let sql = format!(
+            "INSERT INTO login_repo_lists (login, fetched_at) \
+             SELECT page.owner, NOW() \
+             FROM (SELECT split_part(repo, '/', 1) AS owner, \
+                          ROW_NUMBER() OVER (ORDER BY {SITEMAP_ORDER_SQL}) AS place \
+                   FROM repos \
+                   WHERE {SITEMAP_ELIGIBLE_SQL} \
+                   ORDER BY place \
+                   LIMIT $1) page \
+             LEFT JOIN login_repo_lists listed ON listed.login = page.owner \
+             WHERE listed.login IS NULL \
+                OR (NOT listed.complete AND NOT listed.missing \
+                    AND COALESCE(listed.fetched_at, '-infinity') < $2) \
+             ORDER BY page.place \
+             LIMIT 1 \
+             ON CONFLICT (login) DO UPDATE SET fetched_at = EXCLUDED.fetched_at \
+             WHERE NOT login_repo_lists.complete AND NOT login_repo_lists.missing \
+               AND COALESCE(login_repo_lists.fetched_at, '-infinity') < $2 \
+             RETURNING login"
+        );
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(pages)
+            .bind(claimed_before)
+            .fetch_optional(&self.db.pool)
+            .await
+            .context("claim_unlisted_owner")
+    }
+
     /// True iff repo metadata has been fetched within the given TTL.
     /// Lets the metadata-refresh path skip recently-fetched repos.
     pub async fn repo_metadata_fresh_within(
@@ -1124,7 +1169,16 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
-    use super::{DateTime, NaiveDate, PLATFORM_ACTIVITY_SQL, SITEMAP_ORDER_SQL, Utc};
+    use super::{
+        DateTime, NaiveDate, PLATFORM_ACTIVITY_SQL, SITE_REPO_PAGES, SITEMAP_ORDER_SQL, Utc,
+    };
+
+    #[test]
+    fn site_repo_pages_is_the_limit_of_the_site_build() {
+        let workflow = include_str!("../../.github/workflows/deploy-site.yml");
+        assert!(workflow.contains(&format!("STATIC_REPO_LIMIT: \"{SITE_REPO_PAGES}\"")));
+    }
+
     // The cache functions require a live Postgres pool, so they're
     // exercised by integration smoke tests rather than unit tests here.
     // What we *can* assert without a DB is the read-side completeness

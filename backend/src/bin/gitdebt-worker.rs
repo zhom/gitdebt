@@ -121,6 +121,8 @@ async fn main() -> Result<()> {
     // current for repositories that are only ever seen through an embed and
     // therefore never hit the site's own refresh path.
     gitdebt::worker::spawn_metadata_refresh(cache.clone(), github.clone());
+    // Give the profile page of each account with pages on the site its figures.
+    gitdebt::worker::spawn_owner_sweep(cache.clone(), github.clone());
     // Orphaned-clone sweep. Clone paths derive purely from the slug, so N
     // replicas store repo X at the same path string while sharing ONE
     // repo_history row; when another replica evicts X it NULLs that row and

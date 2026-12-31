@@ -338,6 +338,46 @@ pub fn spawn_star_history_sweep(db: Db, github: Arc<GithubClient>) {
     });
 }
 
+/// Gap between two accounts of one worker's owner sweep. An account costs two
+/// to three requests, so a replica spends about 300 an hour on it.
+const OWNER_SWEEP_PACING: Duration = Duration::from_secs(30);
+
+/// How often the owner sweep looks again once every account is listed.
+const OWNER_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// Spawn the sweep that lists the repositories of each account with a page on
+/// the site, once per account (see `aggregate::list_next_owner`). Runs in
+/// every worker replica: an account is claimed before it is read. It waits
+/// while the budget has nothing to spare, as the metadata refresh does.
+pub fn spawn_owner_sweep(cache: Cache, github: Arc<GithubClient>) {
+    tokio::spawn(async move {
+        let mut read = 0usize;
+        loop {
+            while !github.has_spare_budget(COLD_RESERVE_SHARE).await {
+                sleep(BUDGET_POLL).await;
+            }
+            let pause = match crate::aggregate::list_next_owner(&cache, &github).await {
+                Ok(true) => {
+                    read += 1;
+                    OWNER_SWEEP_PACING
+                }
+                Ok(false) => {
+                    if read > 0 {
+                        tracing::info!(read, "owner sweep: no account is left to list");
+                        read = 0;
+                    }
+                    OWNER_SWEEP_INTERVAL
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "owner sweep failed");
+                    OWNER_SWEEP_INTERVAL
+                }
+            };
+            sleep(pause).await;
+        }
+    });
+}
+
 /// Workers this pool actually runs for a requested size. Pure so the clamp is
 /// unit-testable without spawning anything.
 fn effective_worker_count(requested: usize) -> usize {

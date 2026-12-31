@@ -16,9 +16,10 @@ tags:
   - maintainer concentration
   - contributor absence factor
 title: What is a good bus factor for open source dependencies?
+updatedDate: "2026-12-31"
 ---
 
-No single value is a good bus factor for open source. [Safeguard's walkthrough](https://safeguard.sh/resources/blog/how-to-calculate-bus-factor-for-an-open-source-dependency) says higher is more resilient. The factor is the smallest number of contributors who account for 50% of contributions in the chosen window, so a 1 means one person made half of them. CHAOSS now calls it the contributor absence factor.
+No single value is a good [bus factor](https://gitdebt.com/blog/bus-factor) for open source. [Safeguard's walkthrough](https://safeguard.sh/resources/blog/how-to-calculate-bus-factor-for-an-open-source-dependency) says higher is more resilient. The factor is the smallest number of contributors who account for 50% of contributions in the chosen window, so a 1 means one person made half of them. CHAOSS now calls it the contributor absence factor.
 
 > **Key Takeaways**
 > - Tools disagree: [Safeguard's method](https://safeguard.sh/resources/blog/how-to-calculate-bus-factor-for-an-open-source-dependency) counts contributors behind 50% of commits, while [Repowise's method](https://repowise.dev/blog/engineering/one-maintainer-bus-factor) counts main authors of files.

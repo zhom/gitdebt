@@ -18,6 +18,7 @@ tags:
   - readme cards
   - rest api
 title: "GitHub language stats tool: How to pick bytes or lines"
+updatedDate: "2026-12-31"
 ---
 
 The right github language stats tool depends on the unit and the scope. The [REST API languages endpoint](https://docs.github.com/en/rest/repos/repos#list-repository-languages) reports bytes of code, [tokei](https://github.com/XAMPPRocky/tokei) counts lines, and README cards display one of those numbers. A language mix describes the code and says nothing about whether a project is healthy.
@@ -31,7 +32,7 @@ The language bar invites two wrong readings: that the percentages measure how mu
 
 ## What does a GitHub language stats tool actually measure?
 
-The answer changes with the unit: bytes of code, number of files, or lines of code. It also changes with scope: GitHub's language bar reports shares of one repository while a profile-wide aggregate combines many.
+The answer changes with the unit: bytes of code, number of files, or [lines of code](https://gitdebt.com/blog/count-lines-of-code). It also changes with scope: GitHub's language bar reports shares of one repository while a profile-wide aggregate combines many.
 
 Bytes measure how much storage the code takes. A file count gives each file one vote, however large it is. Lines count rows of code, so formatting matters: a file with very long lines has many bytes but few lines.
 

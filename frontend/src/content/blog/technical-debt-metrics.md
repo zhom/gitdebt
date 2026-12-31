@@ -20,6 +20,7 @@ tags:
   - dora metrics
   - open source maintenance
 title: "Technical debt metrics: what git history can and can't show"
+updatedDate: "2026-12-31"
 ---
 
 The technical debt metrics that matter most are technical debt ratio, lead time and change failure rate, but they need internal effort or cost data. From a repository's git history alone, you can read four others: maintenance, ownership, repair load and debt markers (the movement of comments that flag unfinished work).
@@ -66,7 +67,7 @@ The four classic technical debt metrics are technical debt ratio, code churn, de
 
  *Limit:* the same paper found that "absolute measures of code churn are poor predictors of defect density". Churn also can't separate planned feature work from rework.
 
-3. Defect ratio. Defect ratio = defects ÷ thousands of lines of code. If 12 defects were logged against 40,000 lines, the ratio is 12 ÷ 40 = 0.3 per 1,000 lines.
+3. Defect ratio. Defect ratio = defects ÷ thousands of [lines of code](https://gitdebt.com/blog/count-lines-of-code). If 12 defects were logged against 40,000 lines, the ratio is 12 ÷ 40 = 0.3 per 1,000 lines.
 
  Flip the fraction and the number rises as quality improves, so check the direction before comparing sources.
 

@@ -17,7 +17,7 @@ tags:
   - repository comparison
   - open source health
 title: "GitHub compare stars and commits: Read both histories together"
-updatedDate: "2026-12-14"
+updatedDate: "2026-12-31"
 ---
 
 To compare GitHub stars and commits, read two separate histories: star history shows what the crowd did, and commit history shows what the maintainers did. GitHub's own `/compare` view is a different tool that compares branches, tags, commits, forks and dates, as the [GitHub Docs page on comparing commits](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) describes.
@@ -80,7 +80,7 @@ Stars and commits each leave out the same three things: code quality, who uses t
 | Stars | People who clicked the star | Use, quality, maintainer response |
 | Commits | Recorded changes | Quality, user base, maintainer response to issues |
 
-One star is one click by one person, who may not run the code. The commit count tells you how often the code changed, and nothing about whether a given change was good.
+One star is one click by one person, who may not run the code. The [commit count](https://gitdebt.com/blog/git-commit-count) tells you how often the code changed, and nothing about whether a given change was good.
 
 A per-file commit count isn't a repository commit count. [Git's `git log` documentation](https://git-scm.com/docs/git-log) has a History Simplification section, which opens: "Sometimes you are only interested in parts of the history, for example the commits modifying a particular &lt;path>."
 

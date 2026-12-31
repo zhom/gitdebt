@@ -15,6 +15,7 @@ tags:
   - light mode
   - star history chart
 title: How to add a GitHub README picture element for dark and light
+updatedDate: "2026-12-31"
 ---
 
 A github readme picture element for dark and light mode has three parts, as [GitHub's guide to dark and light images](https://github.blog/developer-skills/github/how-to-make-your-images-in-markdown-on-github-adjust-for-dark-mode-and-light-mode/) shows: a dark `<source>` set to `prefers-color-scheme: dark`, a light `<source>` set to `prefers-color-scheme: light`, and a fallback `<img>` with alt text. The older `#gh-dark-mode-only` and `#gh-light-mode-only` URL fragments are deprecated and will be removed, according to [the accepted Stack Overflow answer](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode).
@@ -57,7 +58,7 @@ Paste one `<picture>` block with a dark `<source>`, a light `<source>` and a fal
 
 Point one `<picture>` block at a dark image URL and a light image URL, and link it to the report.
 
-1. Pick the two URLs. Open the [gitdebt badges page](https://gitdebt.com/badges), choose the star-history chart, and note the `theme=dark` and `theme=light` variants. For `facebook/react` they are `https://api.gitdebt.com/api/repos/facebook/react/chart.svg?theme=dark` and the same address ending `theme=light`.
+1. Pick the two URLs. Open the [gitdebt badges page](https://gitdebt.com/badges), choose the [star-history chart](https://gitdebt.com/blog/read-star-history-chart), and note the `theme=dark` and `theme=light` variants. For `facebook/react` they are `https://api.gitdebt.com/api/repos/facebook/react/chart.svg?theme=dark` and the same address ending `theme=light`.
 
 2. Paste the block. Make the fallback `<img>` one of the two URLs.
 

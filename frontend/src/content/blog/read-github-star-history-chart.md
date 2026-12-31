@@ -15,6 +15,7 @@ tags:
   - repository health
   - open source
 title: How to read a GitHub star history chart and compare two repos
+updatedDate: "2026-12-31"
 ---
 
 **How to read a GitHub star history chart comes down to four checks: identify the axes, confirm the line is cumulative, check the date range, then read changes in slope rather than the end total. The curve counts star events and says nothing on its own about whether a project is maintained, so pair it with the commit history.**
@@ -29,7 +30,7 @@ The same curve shows up in dependency READMEs, launch posts and maintainers' own
 
 ## How do you read a GitHub star history chart, step by step?
 
-Learning how to read a GitHub star history chart takes four steps, and each step ends with something you can say about the chart. Follow along on the public report for `vitejs/vite` at `gitdebt.com/vitejs/vite`, or on any other public repository.
+Learning how to read a GitHub [star history chart](https://gitdebt.com/blog/read-star-history-chart) takes four steps, and each step ends with something you can say about the chart. Follow along on the public report for `vitejs/vite` at `gitdebt.com/vitejs/vite`, or on any other public repository.
 
 ![An illustration of a man using a magnifying glass to examine intersecting, upward-pointing arrows against a digital backdrop.](https://api.birchseek.com/m/ldCEsKX5yIAFA4xPcCJTCb6Au2zavNv0.webp)
 

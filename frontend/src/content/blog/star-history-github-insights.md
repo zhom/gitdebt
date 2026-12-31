@@ -18,9 +18,10 @@ tags:
   - commit activity
   - dependency vetting
 title: How to read star history vs GitHub Insights in four steps
+updatedDate: "2026-12-31"
 ---
 
-Star history vs GitHub Insights compares two separate records. Star history is a dated count of stars on one repository and shows how its popularity grew. GitHub Insights graphs commits, contributors, traffic and forks, which show whether maintainers are still working on it.
+Star history vs [GitHub Insights](https://gitdebt.com/blog/github-insights) compares two separate records. Star history is a dated count of stars on one repository and shows how its popularity grew. GitHub Insights graphs commits, contributors, traffic and forks, which show whether maintainers are still working on it.
 
 Blending the two into one score hides what each one measures.
 

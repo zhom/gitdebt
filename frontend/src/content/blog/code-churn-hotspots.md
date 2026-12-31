@@ -19,6 +19,7 @@ tags:
   - complexity
   - refactoring
 title: "Code churn hotspots: find the files that change most in git"
+updatedDate: "2026-12-31"
 ---
 
 Code churn hotspots are files that change often and are also complex or widely shared. Find them by counting changes per file with `git log --name-only` or `--numstat` over a fixed time window, then pair each count with a complexity measure. A high count is a reason to inspect a file. It doesn't prove instability or defects.
@@ -127,7 +128,7 @@ Count how often each file changes in a fixed window, then pair that count with a
    <commits> <lines> <path>
    ```
 
- Files with a high commit count and a high line count are your candidates. Check for the noise described in the next section before you trust the ranking.
+ Files with a high commit count and a high [line count](https://gitdebt.com/blog/count-lines-of-code) are your candidates. Check for the noise described in the next section before you trust the ranking.
 
 The [git-log documentation](https://git-scm.com/docs/git-log) defines `--numstat` as showing the "number of added and deleted lines in decimal notation". It says `--no-merges` does "not print commits with more than one parent", and that `--follow` "works only for a single file".
 

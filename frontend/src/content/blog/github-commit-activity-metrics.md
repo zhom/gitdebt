@@ -20,6 +20,7 @@ tags:
   - dependency review
   - open source
 title: "GitHub commit activity metrics: Read each view and its limits"
+updatedDate: "2026-12-31"
 ---
 
 [GitHub commit activity metrics](https://docs.github.com/en/rest/metrics) come as four views: commits per week, the last 52 weeks of daily counts, commit totals per contributor, and the hourly commit distribution. They show pace, rhythm, ownership and timing, and read best over a 26-week or 52-week window. Commit counts don't measure effort or code quality.
@@ -38,7 +39,7 @@ The metrics come from five REST endpoints, and each one answers a single questio
 
 [GitHub's REST documentation](https://docs.github.com/en/rest/metrics/statistics) says the repository statistics endpoints fetch "the data that GitHub uses for visualizing different types of repository activity."
 
-Its [metrics page](https://docs.github.com/en/rest/metrics) lists them as Get the weekly commit activity, Get the last year of commit activity, Get all contributor commit activity, Get the weekly commit count, Get the hourly commit count for each day.
+Its [metrics page](https://docs.github.com/en/rest/metrics) lists them as Get the weekly commit activity, Get the last year of commit activity, Get all contributor commit activity, Get the [weekly commit count](https://gitdebt.com/blog/git-commit-count), Get the hourly commit count for each day.
 
 | Docs title | What it counts | Question it answers |
 |---|---|---|

@@ -17,6 +17,7 @@ tags:
   - commit history
   - open source maintenance
 title: "GitHub repository activity check: 5 signals to read in order"
+updatedDate: "2026-12-31"
 ---
 
 A GitHub repository activity check starts with the archived status, then the last commit date, commit cadence, latest release and maintainer replies on issues and pull requests. A repository is alive when recent commits, releases and replies agree. Read stars separately, because they measure popularity.
@@ -34,7 +35,7 @@ Developers adding a third-party package often see a large star count and still c
 1. Check the archived state. Look for the archived banner at the top of the repository page. The [GitHub Docs page on archiving repositories](https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories) says archiving lets owners "make it read-only for all users and indicate that it's no longer actively maintained". If you see the banner, stop and shortlist a replacement.
 2. Read the last commit date on the default branch. Open `https://github.com/OWNER/REPO/commits` in a browser, or call the REST API commits endpoint. Check the default branch, because a recent commit on a side branch says little about the code you install.
 3. Read the latest release date. Open the Releases page, or request `/repos/OWNER/REPO/releases/latest` from the API. A repository with no releases may publish through tags, so a missing release is a prompt to look further.
-4. Read the cadence, the replies and the authors, in that order. Count commits per month over the past year: one commit after 14 months of silence differs from steady monthly work. Then open the 10 newest issues and pull requests and note which got a reply or a merge. Last, see who writes the commits.
+4. Read the cadence, the replies and the authors, in that order. [Count commits per month](https://gitdebt.com/blog/git-commit-count) over the past year: one commit after 14 months of silence differs from steady monthly work. Then open the 10 newest issues and pull requests and note which got a reply or a merge. Last, see who writes the commits.
 5. Write one line per signal. Record each reading separately, for example "archived: no; last commit: recent; last release: 14 months ago; replies: slow; authors: concentrated". A single pass or fail hides the disagreement between signals.
 
 ![Illustration for How do you run a GitHub repository activity check on a dependency?](https://api.birchseek.com/m/p5NXs-ODIjlHehvAAX0xI_fZcqjSct9W.webp)

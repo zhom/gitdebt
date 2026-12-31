@@ -19,7 +19,7 @@ tags:
   - repository health
   - open source
 title: "GitHub Trending: how to check a repo before you depend on it"
-updatedDate: "2026-12-14"
+updatedDate: "2026-12-31"
 ---
 
 [GitHub Trending](https://github.com/trending) is the page at github.com/trending that lists repositories drawing attention today, with a [separate page for developers](https://github.com/trending/developers). A "stars today" gain shows what the crowd noticed, not quality or upkeep. Check the star history shape, then the commit history.
@@ -113,7 +113,7 @@ Start every repository at the same origin and read the first weeks of each curve
 1. Add the trending repository and up to seven peers. Pick repositories from the same field. A new project beside a decade-old giant on a linear scale looks flat, so switch to log if one line hugs the floor.
 2. Switch the axis to days since first star. On the calendar axis, repositories of different ages sit in different places and can't be read against each other.
 3. Read the first weeks or months. A sharp jump on a flat history reads as one burst of attention. A curve that climbed steadily before the list reads as sustained interest.
-4. Check star velocity on the [leaderboard](https://gitdebt.com/leaderboard). It shows stars gained over 1, 7 and 30 days. Name the window whenever you quote a figure, and don't copy live numbers, since they change.
+4. [Check star velocity](https://gitdebt.com/blog/github-star-velocity-ranking) on the [leaderboard](https://gitdebt.com/leaderboard). It shows stars gained over 1, 7 and 30 days. Name the window whenever you quote a figure, and don't copy live numbers, since they change.
 5. Open the commit history in the repository's report. The maintenance reading comes from commits only.
 
 For a repeatable example, start from the curated [frontend frameworks comparison](https://gitdebt.com/compare/frontend-frameworks) to pick peers, then put them and your trending repository in the compare tool on days since first star.

@@ -15,6 +15,7 @@ tags:
   - svg charts
   - star history
 title: How to add a dark mode image to a GitHub README in 4 steps
+updatedDate: "2026-12-31"
 ---
 
 To show a dark mode GitHub README image, wrap it in a `<picture>` element: a `<source media="(prefers-color-scheme: dark)">` carries the dark file, and the `<img>` inside holds the light version. According to [Benibix's guide to dark mode README images](https://tools.benibix.com/blog/dark-mode-images-github-readme/), GitHub then serves each visitor the image that matches their theme. For a generated chart with a theme parameter, the two URLs differ only in `theme=light` and `theme=dark`.
@@ -27,7 +28,7 @@ Use a dark `<source>` and a light `<img>` in one `<picture>` element. [Benibix](
 
 The `#gh-dark-mode-only` and `#gh-light-mode-only` URL fragments are deprecated. The [accepted Stack Overflow answer](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode) says the fragment method "is deprecated and will be removed".
 
-The snippet below draws a star-history chart twice from one `chart.svg` URL, once per theme. The whole block sits inside a link to the repository report.
+The snippet below draws a [star-history chart](https://gitdebt.com/blog/read-star-history-chart) twice from one `chart.svg` URL, once per theme. The whole block sits inside a link to the repository report.
 
 ```html
 <a href="https://gitdebt.com/OWNER/REPO?ref=readme">

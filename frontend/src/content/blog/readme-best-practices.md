@@ -20,6 +20,7 @@ tags:
   - markdown
   - repository maintenance
 title: "README best practices: what to include and what to cut"
+updatedDate: "2026-12-31"
 ---
 
 The first screen of a README should show what the project does, how to install it, its license, and a sign that someone maintains it. Further sections depend on project size and reader intent. Never put credentials in a README. If it says the project is active, recent commits should agree.
@@ -123,7 +124,7 @@ Each badge or screenshot reports one narrow fact.
 2. Version or package badge: shows that a release was published. It doesn't show that anyone still maintains the project.
 3. Star and fork badges: show popularity. They aren't credibility signals.
 4. Screenshot: shows what the output looked like when you captured it. It goes stale the day the interface changes.
-5. Star-history chart (optional): shows how stars accumulated over time. Place it next to evidence from commits. gitdebt does not flag stars as real, fake or suspicious.
+5. [Star-history chart](https://gitdebt.com/blog/read-star-history-chart) (optional): shows how stars accumulated over time. Place it next to evidence from commits. gitdebt does not flag stars as real, fake or suspicious.
 
 The chart is a plain image URL, so it renders without JavaScript. The `<picture>` element swaps in the `theme=light` and `theme=dark` variants. The surrounding link keeps `?ref=readme`.
 

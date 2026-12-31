@@ -20,6 +20,7 @@ tags:
   - open source
   - repository maintenance
 title: "Get more GitHub stars: README, launch rules and tracking"
+updatedDate: "2026-12-31"
 ---
 
 To get more GitHub stars that last, write a README that converts a visitor on the first screen, launch on each channel by its own rules, check which channel produced the stars, and keep the repository visibly maintained with fast issue replies and regular releases. Skip buying stars: they add a number to the page, not users to the project.
@@ -41,7 +42,7 @@ A README that earns stars tells a visitor what the project is, who it's for and 
 3. Add topics. [GitHub's topics documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) says: "To help other people find and contribute to your project, you can add topics to your repository related to your project's purpose, subject area, affinity groups, or other important qualities." Use the gear icon beside About on the repository page.
 4. Upload a social preview image. [GitHub's social preview documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) says: "Until you add an image, repository links expand to show basic information about the repository and the owner's avatar." Set the image under Settings → Social preview so shared links look deliberate.
 5. Check which README GitHub shows. GitHub looks in three folders, in a fixed order.
-6. Embed a star-history chart. Copy the snippet below and swap `OWNER/REPO` for your repository.
+6. Embed a [star-history chart](https://gitdebt.com/blog/read-star-history-chart). Copy the snippet below and swap `OWNER/REPO` for your repository.
 
 ### Example: confirm which README GitHub shows
 

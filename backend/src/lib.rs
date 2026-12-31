@@ -25,6 +25,7 @@ pub mod db;
 pub mod endpoints;
 pub mod export;
 pub mod github;
+pub mod github_app;
 pub mod github_rank;
 pub mod github_search;
 pub mod leaderboard;

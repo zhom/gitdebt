@@ -41,6 +41,7 @@ resvg = { version = "0.51", default-features = false, features = ["text", "fontd
 image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
 gif = "0.14"
 aes-gcm = "0.11"
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
 base64 = "0.23"
 regex = "1"
 redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }

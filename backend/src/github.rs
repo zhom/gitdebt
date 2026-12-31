@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
+use crate::github_app::AppTokens;
 use crate::rate_limit::{Pace, RateLimitTracker, search_source, source_for_token};
 use crate::star_history::StarHistoryWeek;
 
 const USER_AGENT_STR: &str = concat!("gitdebt/", env!("CARGO_PKG_VERSION"));
-const API_BASE: &str = "https://api.github.com";
+pub(crate) const API_BASE: &str = "https://api.github.com";
 
 /// Pages of a repository's star history fetched in parallel. Even the oldest
 /// repository on GitHub has under forty pages, so this mostly hides round-trip
@@ -52,6 +53,9 @@ pub enum GithubError {
     Http(#[from] reqwest::Error),
     #[error("GitHub token contains invalid header characters")]
     InvalidToken,
+    /// The App could not get an installation token, so nothing was asked.
+    #[error("GitHub App token unavailable: {0}")]
+    AppToken(String),
     #[error("repo not found: {0}")]
     NotFound(String),
     /// The star-history endpoint returned 404. On its own this does not say
@@ -94,13 +98,23 @@ fn star_history_page_url(owner: &str, repo: &str, page: u32) -> String {
     )
 }
 
+/// What a client signs its requests with.
+#[derive(Clone)]
+enum Credential {
+    Anonymous,
+    /// A personal or OAuth token, as its finished `Authorization` header.
+    Token(HeaderValue),
+    App(Arc<AppTokens>),
+}
+
 #[derive(Clone)]
 pub struct GithubClient {
     http: reqwest::Client,
+    credential: Credential,
     rate: Arc<RateLimitTracker>,
-    /// Bucket key for the rate-limit tracker — derived from the token's
-    /// hash + a kind prefix (`default` for the env PAT, `user` for an
-    /// OAuth user token, etc). Tokens with separate GitHub-side budgets
+    /// Bucket key for the rate-limit tracker: a kind prefix (`app` for the
+    /// data App, `default` for a personal token, `user` for an OAuth user
+    /// token) and the App's client id or the token's hash. Tokens with separate GitHub-side budgets
     /// must each have a distinct source so we don't conflate quotas.
     source: String,
     pace: Pace,
@@ -110,14 +124,21 @@ pub struct GithubClient {
 }
 
 impl GithubClient {
-    /// Default client for background workers — uses the env PAT (if set).
+    /// Shared client that reads as the data App's installation.
+    pub fn for_app(app: AppTokens, rate: Arc<RateLimitTracker>) -> Result<Self, GithubError> {
+        let source = format!("github:app:{}", app.client_id());
+        Self::with_credential(Credential::App(Arc::new(app)), source, rate)
+    }
+
+    /// Shared client for an install without the data App: a personal token,
+    /// or none.
     pub fn new(token: Option<&str>, rate: Arc<RateLimitTracker>) -> Result<Self, GithubError> {
         Self::with_token("default", token, rate)
     }
 
     /// Request-scoped client for a logged-in user's OAuth credential. It uses
     /// the same persistent tracker but a token-derived `github:user:*` bucket,
-    /// so the user's allowance is never conflated with the shared worker PAT.
+    /// so the user's allowance is never conflated with the shared budget.
     pub fn for_user_token(&self, token: &str) -> Result<Self, GithubError> {
         Self::with_token("user", Some(token), self.rate.clone())
     }
@@ -127,27 +148,38 @@ impl GithubClient {
         token: Option<&str>,
         rate: Arc<RateLimitTracker>,
     ) -> Result<Self, GithubError> {
+        let credential = match token {
+            Some(t) => {
+                let mut value = HeaderValue::from_str(&format!("Bearer {t}"))
+                    .map_err(|_| GithubError::InvalidToken)?;
+                value.set_sensitive(true);
+                Credential::Token(value)
+            }
+            None => Credential::Anonymous,
+        };
+        Self::with_credential(credential, source_for_token(kind, token), rate)
+    }
+
+    fn with_credential(
+        credential: Credential,
+        source: String,
+        rate: Arc<RateLimitTracker>,
+    ) -> Result<Self, GithubError> {
         let mut headers = HeaderMap::new();
         headers.insert(USER_AGENT, HeaderValue::from_static(USER_AGENT_STR));
         headers.insert(
             ACCEPT,
             HeaderValue::from_static("application/vnd.github+json"),
         );
-        if let Some(t) = token {
-            let mut v = HeaderValue::from_str(&format!("Bearer {t}"))
-                .map_err(|_| GithubError::InvalidToken)?;
-            v.set_sensitive(true);
-            headers.insert(AUTHORIZATION, v);
-        }
         let http = reqwest::Client::builder()
             .default_headers(headers)
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(30))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .build()?;
-        let source = source_for_token(kind, token);
         Ok(Self {
             http,
+            credential,
             rate,
             source,
             pace: Pace::Immediate,
@@ -210,7 +242,15 @@ impl GithubClient {
             .acquire()
             .await
             .expect("GitHub request semaphore is never closed");
+        let authorization = match &self.credential {
+            Credential::Anonymous => None,
+            Credential::Token(value) => Some(value.clone()),
+            Credential::App(app) => Some(app.authorization(&self.http).await?),
+        };
         let mut req = self.http.get(url);
+        if let Some(value) = &authorization {
+            req = req.header(AUTHORIZATION, value.clone());
+        }
         if let Some(a) = accept_override {
             req = req.header(ACCEPT, a);
         }
@@ -224,6 +264,11 @@ impl GithubClient {
         self.rate
             .record_response(&self.source, Some(resp.headers()))
             .await;
+        if resp.status() == 401
+            && let (Credential::App(app), Some(refused)) = (&self.credential, &authorization)
+        {
+            app.reject(refused).await;
+        }
         // Differentiate "rate-limited" from a plain "forbidden". GitHub uses
         // 403 for both, so we only flip the budget when we have positive
         // evidence: either x-ratelimit-remaining=0 (primary rate limit) or

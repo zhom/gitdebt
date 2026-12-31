@@ -17,6 +17,7 @@ use crate::auth::GithubAppConfig;
 use crate::cache::Cache;
 use crate::db::Db;
 use crate::github::GithubClient;
+use crate::github_app::AppTokens;
 use crate::rate_limit::RateLimitTracker;
 
 /// Everything both binaries need before doing anything useful.
@@ -38,18 +39,22 @@ pub fn init_process() {
         .init();
 }
 
-/// Connect the shared service stack: GITHUB_TOKEN policy check, Postgres
+/// Connect the shared service stack: GitHub credential check, Postgres
 /// (schema applied), the persistent GitHub budget tracker, the GitHub
 /// client, and the optional GitHub App config.
 pub async fn connect_services() -> Result<Services> {
+    let data_app =
+        AppTokens::from_env().context("GitHub data App config invalid; refusing to start")?;
     let token = std::env::var("GITHUB_TOKEN")
         .ok()
         .filter(|value| !value.trim().is_empty());
-    if token.is_none() {
+    if data_app.is_none() && token.is_none() {
         if cfg!(debug_assertions) {
-            tracing::warn!("GITHUB_TOKEN not set; unauthenticated requests are limited to 60/hour");
+            tracing::warn!("no GitHub credential; unauthenticated requests are limited to 60/hour");
         } else {
-            anyhow::bail!("GITHUB_TOKEN must be set in release deployments");
+            anyhow::bail!(
+                "set GITHUB_DATA_APP_CLIENT_ID and GITHUB_DATA_APP_PRIVATE_KEY, or GITHUB_TOKEN"
+            );
         }
     }
 
@@ -62,7 +67,11 @@ pub async fn connect_services() -> Result<Services> {
     let cache = Cache::new(db.clone());
 
     let rate = Arc::new(RateLimitTracker::load(db.clone()).await?);
-    let github = Arc::new(GithubClient::new(token.as_deref(), rate)?);
+    let github = Arc::new(match data_app {
+        Some(app) => GithubClient::for_app(app, rate)?,
+        None => GithubClient::new(token.as_deref(), rate)?,
+    });
+    tracing::info!(source = github.source(), "GitHub client ready");
     let gh_app =
         GithubAppConfig::from_env().context("GitHub App config invalid; refusing to start")?;
     if gh_app.is_some() {

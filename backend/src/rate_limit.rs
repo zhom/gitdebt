@@ -1,14 +1,17 @@
 //! Persistent, per-source GitHub rate-limit tracker.
 //!
-//! Each token (env PAT, GitHub App installation token, individual user
+//! Each credential (the data App's installation, a personal token, a user's
 //! OAuth token) has its own 5k–15k/hr budget on GitHub's side. We mirror
-//! that per-source: a `source` string (token-hash with a kind prefix like
-//! `github:user:abc123…`) keys an in-memory `State`, persisted to the
+//! that per-source: a `source` string (a kind prefix and the token's hash,
+//! like `github:user:abc123…`) keys an in-memory `State`, persisted to the
 //! `api_quota` table. App restarts re-load every known source's state
 //! instead of re-discovering it via failed calls.
 //!
 //! Sources we use today:
-//!   - `github:default:<hash>` — the env PAT used by background workers
+//!   - `github:app:<client id>` — the data App's installation (`github_app.rs`),
+//!     shared by the api and the workers. Its tokens change every hour and its
+//!     budget does not, so the key names the App
+//!   - `github:default:<hash>` — a personal token, for an install without the App
 //!   - `github:user:<hash>` — a logged-in user's OAuth access token
 //!   - `github:anonymous`    — unauthenticated requests (60/hr per IP)
 

@@ -24,10 +24,11 @@ jobs:
     timeout-minutes: 50
     # Per job, so a new run's deploy never waits for an older pre-render. A
     # build in progress always finishes: with frequent pushes, a rule that
-    # cancels it would never deploy anything. The newest waiting run replaces an
-    # older waiting run.
+    # cancels it would never deploy anything. Each waiting deploy
+    # gets its turn.
     concurrency:
       group: site-production
+      queue: max
       cancel-in-progress: false
     environment:
       name: production

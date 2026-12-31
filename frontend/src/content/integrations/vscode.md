@@ -2,7 +2,7 @@
 title: "Star history of your dependencies in VS Code"
 metaTitle: "VS Code extension: star history of dependencies"
 description: "Point at a package in package.json, Cargo.toml, pyproject.toml or go.mod and see the star history, commits and contributors of its repository."
-updatedDate: "2026-12-30"
+updatedDate: "2026-12-31"
 order: 1
 faq:
   - question: "Which files does it read?"
@@ -28,7 +28,7 @@ You add a package to a project, and the manifest shows only its name and version
 
 ## Install it
 
-Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=gitdebt.gitdebt), or search for "gitdebt" in the Extensions view.
+Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=gitdebt.gitdebt), or search for "gitdebt" in the Extensions view. Cursor, Windsurf and VSCodium get it from [Open VSX](https://open-vsx.org/extension/gitdebt/gitdebt).
 
 It needs no account and no key.
 

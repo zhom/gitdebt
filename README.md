@@ -347,3 +347,5 @@ For production:
 ## License
 
 [MIT](LICENSE)
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)

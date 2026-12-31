@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
-use crate::rate_limit::{RateLimitTracker, source_for_token};
+use crate::rate_limit::{Pace, RateLimitTracker, search_source, source_for_token};
 use crate::star_history::StarHistoryWeek;
 
 const USER_AGENT_STR: &str = concat!("gitdebt/", env!("CARGO_PKG_VERSION"));
@@ -103,6 +103,7 @@ pub struct GithubClient {
     /// OAuth user token, etc). Tokens with separate GitHub-side budgets
     /// must each have a distinct source so we don't conflate quotas.
     source: String,
+    pace: Pace,
     /// Per-client gate holding this client's share of GitHub's
     /// under-100-concurrent-requests guidance; see [`MAX_IN_FLIGHT_REQUESTS`].
     request_permits: Arc<Semaphore>,
@@ -149,6 +150,7 @@ impl GithubClient {
             http,
             rate,
             source,
+            pace: Pace::Immediate,
             request_permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         })
     }
@@ -162,34 +164,36 @@ impl GithubClient {
     /// key keeps the tracker from mixing the two.
     pub(crate) fn search_budget(&self) -> Self {
         Self {
-            source: format!("{}:search", self.source),
+            source: search_source(&self.source),
+            pace: Pace::Immediate,
             ..self.clone()
         }
     }
 
-    /// Non-blocking budget probe for request-path callers: `true` when this
-    /// client's source bucket has spendable budget right now (or its window
-    /// has already reset), i.e. when `RateLimitTracker::acquire` would
-    /// return without sleeping. Request handlers use this to degrade
-    /// gracefully (serve stale/cached data) instead of hanging until the
-    /// reset — only background workers are allowed to sleep on quota.
-    ///
-    /// The `50` mirrors `rate_limit.rs`'s private `RESERVE` headroom: at or
-    /// under it, `acquire` sleeps, so the probe must use the same line.
-    pub async fn has_budget(&self) -> bool {
-        let (remaining, _, reset_at) = self.rate.snapshot(&self.source).await;
-        let now = Utc::now().timestamp();
-        now >= reset_at || remaining > 50
+    /// The same credential for work nobody is waiting on: its requests are
+    /// spread over the hour and leave the rest of the bucket to the others.
+    pub fn spread(self) -> Self {
+        Self {
+            pace: Pace::Spread,
+            ..self
+        }
     }
 
-    /// Whether more than `share` of this client's hourly budget is still
-    /// unspent (or its window has already reset). Background work nobody is
-    /// waiting on asks this before it adds more, so it can never be the reason
-    /// a visitor's request finds the shared token at its reserve.
+    /// Non-blocking budget probe for request-path callers: `true` when
+    /// `RateLimitTracker::acquire` would return without sleeping. Request
+    /// handlers use this to degrade gracefully (serve stale/cached data)
+    /// instead of hanging until the reset — only background workers are
+    /// allowed to sleep on quota.
+    pub async fn has_budget(&self) -> bool {
+        self.has_spare_budget(0.0).await
+    }
+
+    /// Whether more than `share` of this client's part of the hourly budget
+    /// is open to it right now. Background work nobody is waiting on asks this
+    /// before it adds more, so it can never be the reason a visitor's request
+    /// finds the shared token at its reserve.
     pub async fn has_spare_budget(&self, share: f64) -> bool {
-        let (remaining, limit, reset_at) = self.rate.snapshot(&self.source).await;
-        let now = Utc::now().timestamp();
-        now >= reset_at || remaining as f64 > limit as f64 * share.clamp(0.0, 1.0)
+        self.rate.has_headroom(&self.source, self.pace, share).await
     }
 
     /// Send a GET with rate-limit acquire/record bookkeeping, scoped to
@@ -200,7 +204,7 @@ impl GithubClient {
         url: &str,
         accept_override: Option<&'static str>,
     ) -> Result<Response, GithubError> {
-        self.rate.acquire(&self.source).await;
+        self.rate.acquire(&self.source, self.pace).await;
         let _permit = self
             .request_permits
             .acquire()

@@ -185,6 +185,9 @@ const METADATA_REFRESH_TTL: chrono::Duration = chrono::Duration::hours(24);
 /// [`METADATA_REFRESH_TTL`] that badges and cards read from.
 const METADATA_REFRESH_BATCH: i64 = 120;
 
+/// How often a waiting pass asks again whether the budget has room.
+const BUDGET_POLL: Duration = Duration::from_secs(5);
+
 /// Refresh cadence: one pass at startup, then every 15 minutes. Short enough
 /// that the daily budget above is delivered as small trickles rather than as
 /// one long burst competing with an analysis commit.
@@ -198,8 +201,8 @@ const METADATA_REFRESH_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// case for a project that embeds a badge in its README and never visits —
 /// kept serving whatever numbers its first ingestion happened to see.
 ///
-/// Popularity-first and bounded per pass, and it stops as soon as the shared
-/// GitHub budget runs dry, so it can never crowd out ingestion.
+/// Popularity-first and bounded per pass, and it waits while the shared
+/// GitHub budget has nothing to spare, so it can never crowd out ingestion.
 pub async fn sweep_stale_metadata(cache: &Cache, github: &Arc<GithubClient>) -> Result<usize> {
     let cutoff = Utc::now() - METADATA_REFRESH_TTL;
     let candidates: Vec<String> = sqlx::query_scalar(
@@ -217,8 +220,10 @@ pub async fn sweep_stale_metadata(cache: &Cache, github: &Arc<GithubClient>) -> 
 
     let mut refreshed = 0usize;
     for repo in candidates {
-        if !github.has_spare_budget(COLD_RESERVE_SHARE).await {
-            break;
+        // The budget opens a few requests at a time, so a pass that stopped at
+        // the first refusal would leave the refresh to the star workers.
+        while !github.has_spare_budget(COLD_RESERVE_SHARE).await {
+            sleep(BUDGET_POLL).await;
         }
         let Some((owner, name)) = repo.split_once('/') else {
             continue;
@@ -290,11 +295,6 @@ const STAR_HISTORY_SWEEP_BATCH: i64 = 100;
 /// background refreshes.
 const STAR_HISTORY_SWEEP_MAX_BACKLOG: i64 = 50;
 
-/// Share of the shared token's hourly budget that must still be unspent before
-/// a pass adds work. Half, so background refreshes can never be the reason a
-/// visitor's metadata lookup finds the token at its reserve.
-const STAR_HISTORY_SWEEP_SPARE_BUDGET: f64 = 0.5;
-
 /// Sweep cadence: one pass at startup, then every 15 minutes.
 const STAR_HISTORY_SWEEP_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
@@ -307,10 +307,7 @@ pub async fn sweep_star_history(db: &Db, github: &GithubClient) -> Result<usize>
     if queue::pending_only_count(db).await? >= STAR_HISTORY_SWEEP_MAX_BACKLOG {
         return Ok(0);
     }
-    if !github
-        .has_spare_budget(STAR_HISTORY_SWEEP_SPARE_BUDGET)
-        .await
-    {
+    if !github.has_spare_budget(COLD_RESERVE_SHARE).await {
         return Ok(0);
     }
     let enqueued = queue::enqueue_star_history_sweep(

@@ -24,6 +24,9 @@ async fn main() -> Result<()> {
     let cache = services.cache.clone();
     let db = services.db.clone();
     let database_url = services.database_url.clone();
+    // Nobody waits on this process's GitHub calls, so they are spread over the
+    // hour and leave the api process its part of the same budget.
+    let github = Arc::new(services.github.as_ref().clone().spread());
     bootstrap::spawn_service_heartbeat(db.clone(), "worker");
 
     // Leaderboard snapshots, rebuilt when the last complete star date moves.
@@ -32,7 +35,7 @@ async fn main() -> Result<()> {
     gitdebt::leaderboard::spawn(db.clone());
     // GitHub-wide rank and star tiers from search counts, paced inside the
     // separate search budget. One leader across replicas.
-    gitdebt::github_rank::spawn(database_url.clone(), db.clone(), services.github.clone());
+    gitdebt::github_rank::spawn(database_url.clone(), db.clone(), github.clone());
 
     // Repo-history analysis pool. Separate queue, separate workload shape:
     // clones are disk-heavy + CPU-heavy, not GitHub-API-bound. Interactive
@@ -98,7 +101,7 @@ async fn main() -> Result<()> {
         gitdebt::repo_analysis::AnalysisCtx {
             db: db.clone(),
             storage: storage.clone(),
-            github: services.github.clone(),
+            github: github.clone(),
             gh_app: services.gh_app.as_ref().cloned().map(Arc::new),
         },
         analysis_workers,
@@ -117,7 +120,7 @@ async fn main() -> Result<()> {
     // Keep the numbers on README-embedded badges, cards, and OG images
     // current for repositories that are only ever seen through an embed and
     // therefore never hit the site's own refresh path.
-    gitdebt::worker::spawn_metadata_refresh(cache.clone(), services.github.clone());
+    gitdebt::worker::spawn_metadata_refresh(cache.clone(), github.clone());
     // Orphaned-clone sweep. Clone paths derive purely from the slug, so N
     // replicas store repo X at the same path string while sharing ONE
     // repo_history row; when another replica evicts X it NULLs that row and
@@ -130,13 +133,13 @@ async fn main() -> Result<()> {
     // of unstars, complete back to each repository's creation, and public.
     // It is the only writer of star series.
     gitdebt::worker::spawn_pool(
-        gitdebt::worker::WorkerCtx::new(services.github.clone(), cache.clone()),
+        gitdebt::worker::WorkerCtx::new(github.clone(), cache.clone()),
         STAR_WORKERS,
     );
     // Moves every remaining archive, spliced and frozen series onto GitHub's
     // star history, most-viewed first, then keeps the ones nobody is looking
     // at from going stale.
-    gitdebt::worker::spawn_star_history_sweep(db.clone(), services.github.clone());
+    gitdebt::worker::spawn_star_history_sweep(db.clone(), github.clone());
     // Hacker News stories that linked each repository, for the report's
     // growth moments. Spends no GitHub budget.
     gitdebt::moments::spawn(db.clone())?;

@@ -161,6 +161,9 @@ npm --prefix extension run package
   move `wanted_at`), then other cold repositories, then refreshes. Workers keep
   the last 10% of the hourly GitHub budget for cold repositories. The progress
   position is built from the same claim key.
+- The worker spreads its GitHub calls over the hour (`Pace::Spread`) and leaves a
+  tenth of the budget to the api. A personal token is also its owner's, so
+  gitdebt takes at most two fifths of it (`rate_limit::allowance`).
 - GitHub 404/deleted entities are tombstoned. Private ones are parked
   `restricted`, never tombstoned.
 - Cold analysis requests enqueue durable work and return promptly; never

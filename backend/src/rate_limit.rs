@@ -38,6 +38,77 @@ fn reserve_for(limit_total: i64) -> i64 {
     RESERVE.min(limit_total / 10)
 }
 
+/// Length of GitHub's core rate-limit window.
+const WINDOW_SECS: i64 = 3_600;
+
+/// Requests a [`Pace::Spread`] caller may always make at the start of a
+/// window, so a small bucket is not metered out one request a minute.
+const MIN_BURST: i64 = 50;
+
+/// How a caller spends a bucket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pace {
+    /// Someone is waiting for the answer: anything the bucket still allows.
+    Immediate,
+    /// Background work: evenly over the window, and never the last tenth of
+    /// the allowance, which stays for `Immediate` callers. A queue is always
+    /// longer than one window, so without this the worker spends the whole
+    /// hour in the first minutes after each reset.
+    Spread,
+}
+
+/// Requests gitdebt may make on `source` in one window.
+///
+/// GitHub meters a personal token (`github:default:*`) by account, so its
+/// owner's own tools spend the same bucket. gitdebt takes two fifths of it.
+/// Every other bucket is gitdebt's alone, up to the reserve.
+fn allowance(source: &str, limit_total: i64) -> i64 {
+    if source.starts_with("github:default:") && !source.ends_with(SEARCH_SUFFIX) {
+        limit_total * 2 / 5
+    } else {
+        limit_total - reserve_for(limit_total)
+    }
+}
+
+/// The part of the [`allowance`] that callers of this `pace` may spend.
+fn share_for(source: &str, limit_total: i64, pace: Pace) -> i64 {
+    let allowance = allowance(source, limit_total);
+    match pace {
+        Pace::Immediate => allowance,
+        Pace::Spread => allowance - allowance / 10,
+    }
+}
+
+fn burst_for(share: i64) -> i64 {
+    (share / 20).max(MIN_BURST).min(share)
+}
+
+/// `remaining` must stay above this for a caller of this `pace` to spend.
+/// Measured on the bucket itself rather than on gitdebt's own requests, so
+/// whatever the token's other users spend comes out of gitdebt's part first.
+fn floor_at(source: &str, state: &State, now: i64, pace: Pace) -> i64 {
+    let share = share_for(source, state.limit_total, pace);
+    let open = match pace {
+        Pace::Immediate => share,
+        Pace::Spread => {
+            let elapsed = (WINDOW_SECS - (state.reset_at - now)).clamp(0, WINDOW_SECS);
+            share.min(burst_for(share) + share * elapsed / WINDOW_SECS)
+        }
+    };
+    state.limit_total - open
+}
+
+/// When a refused caller of this `pace` can spend again, if nobody else does.
+fn retry_at(source: &str, state: &State, pace: Pace) -> i64 {
+    let share = share_for(source, state.limit_total, pace);
+    let used = state.limit_total - state.remaining;
+    if pace == Pace::Immediate || used >= share {
+        return state.reset_at;
+    }
+    let owed = (used + 1 - burst_for(share)).max(0);
+    state.reset_at - WINDOW_SECS + (owed * WINDOW_SECS + share - 1) / share
+}
+
 /// Re-read the persisted `api_quota` row when the local view is older than
 /// this. The api and worker processes (and any extra replicas) share tokens;
 /// without the periodic re-read each process spends from its own in-memory
@@ -128,7 +199,7 @@ impl RateLimitTracker {
         let seed = State {
             remaining: 5000,
             limit_total: 5000,
-            reset_at: now + 3600,
+            reset_at: now + WINDOW_SECS,
             authoritative_reset: false,
             window_known: false,
             // If the seed-row read below fails, force a persisted-row
@@ -157,14 +228,14 @@ impl RateLimitTracker {
         arc
     }
 
-    /// Reserve one request, waiting for the current window to reset when
-    /// only the protected headroom remains.
+    /// Reserve one request, waiting while `pace` allows none: until the
+    /// window resets, or until a spread caller's next request is due.
     ///
     /// Before deciding to spend (or sleep), a stale local view is refreshed
     /// from the persisted `api_quota` row: replicas sharing a token each
     /// persist their own spend, so the MIN of local and persisted remaining
     /// for the same reset window is the safe cross-replica estimate.
-    pub async fn acquire(&self, source: &str) {
+    pub async fn acquire(&self, source: &str, pace: Pace) {
         let state = self.get_or_load(source).await;
         loop {
             let now = epoch_seconds();
@@ -181,7 +252,7 @@ impl RateLimitTracker {
                 }
                 s.refreshed_at = now;
             }
-            match reserve_request(&mut s, now) {
+            match reserve_request(source, &mut s, now, pace) {
                 Ok(()) => {
                     // A reservation against a fabricated window (fresh seed
                     // that never reached the row, or a local rollover) stays
@@ -194,16 +265,21 @@ impl RateLimitTracker {
                     }
                     return;
                 }
-                Err(reset_at) => {
+                Err(retry_at) => {
                     let remaining = s.remaining;
+                    let paced = retry_at < s.reset_at;
                     drop(s);
-                    let wait_secs = (reset_at - now + 1).max(1) as u64;
-                    tracing::warn!(
-                        source,
-                        remaining,
-                        wait_secs,
-                        "rate budget under reserve; waiting for reset"
-                    );
+                    let wait_secs = (retry_at - now + 1).max(1) as u64;
+                    if paced {
+                        tracing::debug!(source, remaining, wait_secs, "request paced");
+                    } else {
+                        tracing::warn!(
+                            source,
+                            remaining,
+                            wait_secs,
+                            "rate budget under reserve; waiting for reset"
+                        );
+                    }
                     sleep(Duration::from_secs(wait_secs.min(60))).await;
                 }
             }
@@ -265,11 +341,23 @@ impl RateLimitTracker {
         }
     }
 
-    pub async fn snapshot(&self, source: &str) -> (i64, i64, i64) {
+    /// Whether a caller of this `pace` could spend right now with more than
+    /// `spare` of its part of the window still open to it (`0.0`: whether
+    /// [`Self::acquire`] would return without waiting).
+    pub async fn has_headroom(&self, source: &str, pace: Pace, spare: f64) -> bool {
         let state = self.get_or_load(source).await;
         let s = state.lock().await;
-        (s.remaining, s.limit_total, s.reset_at)
+        headroom_exceeds(source, &s, epoch_seconds(), pace, spare)
     }
+}
+
+fn headroom_exceeds(source: &str, state: &State, now: i64, pace: Pace, spare: f64) -> bool {
+    if now >= state.reset_at {
+        return true;
+    }
+    let headroom = state.remaining - floor_at(source, state, now, pace);
+    let share = share_for(source, state.limit_total, pace);
+    headroom as f64 > share as f64 * spare.clamp(0.0, 1.0)
 }
 
 fn epoch_seconds() -> i64 {
@@ -279,18 +367,18 @@ fn epoch_seconds() -> i64 {
         .as_secs() as i64
 }
 
-fn reserve_request(state: &mut State, now: i64) -> Result<(), i64> {
+fn reserve_request(source: &str, state: &mut State, now: i64, pace: Pace) -> Result<(), i64> {
     if now >= state.reset_at {
         // Local rollover: GitHub's true window boundary is unknown, so this
         // reset is fabricated. Mark the window as such — callers must not
         // persist it, and the next real response re-anchors it.
         state.remaining = state.limit_total;
-        state.reset_at = now + 3600;
+        state.reset_at = now + WINDOW_SECS;
         state.authoritative_reset = false;
         state.window_known = false;
     }
-    if state.remaining <= reserve_for(state.limit_total) {
-        return Err(state.reset_at);
+    if state.remaining <= floor_at(source, state, now, pace) {
+        return Err(retry_at(source, state, pace));
     }
     state.remaining -= 1;
     Ok(())
@@ -435,6 +523,14 @@ async fn persist(db: &Db, source: &str, state: &State) -> Result<()> {
     Ok(())
 }
 
+/// Marks the source of a credential's search bucket, which GitHub meters
+/// apart from its core one.
+const SEARCH_SUFFIX: &str = ":search";
+
+pub fn search_source(source: &str) -> String {
+    format!("{source}{SEARCH_SUFFIX}")
+}
+
 /// Stable source key for a token. Hashes the token so we never log it
 /// or persist it directly. The `kind` prefix lets us distinguish PAT,
 /// installation, and per-user buckets at a glance in the `api_quota` table.
@@ -455,6 +551,11 @@ mod tests {
     use reqwest::header::{HeaderMap, HeaderValue};
 
     use super::*;
+
+    /// A bucket nobody else spends.
+    const OWN: &str = "github:app:1";
+    /// A personal token's bucket, which its owner spends too.
+    const PERSONAL: &str = "github:default:0123456789abcdef";
 
     fn state(remaining: i64, reset_at: i64) -> State {
         State {
@@ -500,26 +601,133 @@ mod tests {
             limit_total: 30,
             ..state(4, 1_000)
         };
-        assert_eq!(reserve_request(&mut value, 100), Ok(()));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Ok(())
+        );
         assert_eq!(value.remaining, 3);
-        assert_eq!(reserve_request(&mut value, 100), Err(1_000));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Err(1_000)
+        );
         assert_eq!(reserve_for(5_000), RESERVE);
     }
 
     #[test]
     fn reservations_are_atomic_against_the_headroom() {
         let mut value = state(52, 1_000);
-        assert_eq!(reserve_request(&mut value, 100), Ok(()));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Ok(())
+        );
         assert_eq!(value.remaining, 51);
-        assert_eq!(reserve_request(&mut value, 100), Ok(()));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Ok(())
+        );
         assert_eq!(value.remaining, RESERVE);
-        assert_eq!(reserve_request(&mut value, 100), Err(1_000));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Err(1_000)
+        );
+    }
+
+    /// Requests a source grants in the first `secs` seconds of a window to a
+    /// caller that asks for as many as it can get.
+    fn granted(source: &str, pace: Pace, secs: i64) -> i64 {
+        let reset_at = 10_000;
+        let mut value = state(5_000, reset_at);
+        for now in (reset_at - WINDOW_SECS)..=(reset_at - WINDOW_SECS + secs) {
+            while now < reset_at && reserve_request(source, &mut value, now, pace).is_ok() {}
+        }
+        5_000 - value.remaining
+    }
+
+    #[test]
+    fn a_personal_token_keeps_three_fifths_for_its_owner() {
+        assert_eq!(granted(PERSONAL, Pace::Immediate, WINDOW_SECS), 2_000);
+        assert_eq!(granted(PERSONAL, Pace::Spread, WINDOW_SECS), 1_800);
+        // The owner's own requests come out of gitdebt's part.
+        let mut value = state(3_000, 1_000);
+        assert_eq!(
+            reserve_request(PERSONAL, &mut value, 100, Pace::Immediate),
+            Err(1_000)
+        );
+        // Its search bucket is a separate, small one.
+        assert_eq!(allowance(&search_source(PERSONAL), 30), 27);
+    }
+
+    #[test]
+    fn background_work_does_not_burst_at_the_reset() {
+        assert_eq!(granted(PERSONAL, Pace::Spread, 120), 90 + 60);
+        assert_eq!(granted(OWN, Pace::Spread, WINDOW_SECS / 2), 222 + 2_227);
+        // Someone waiting still finds the last tenth after a full window.
+        assert_eq!(granted(OWN, Pace::Spread, WINDOW_SECS), 4_455);
+        assert_eq!(granted(OWN, Pace::Immediate, 0), 4_950);
+    }
+
+    #[test]
+    fn a_paced_caller_waits_for_its_next_request_only() {
+        let start = 10_000 - WINDOW_SECS;
+        let mut value = state(5_000, 10_000);
+        while reserve_request(PERSONAL, &mut value, start, Pace::Spread).is_ok() {}
+        let Err(at) = reserve_request(PERSONAL, &mut value, start, Pace::Spread) else {
+            panic!("the burst is spent");
+        };
+        assert_eq!(at, start + 2);
+        assert!(reserve_request(PERSONAL, &mut value, at, Pace::Spread).is_ok());
+    }
+
+    #[test]
+    fn headroom_is_measured_against_the_paced_line() {
+        let now = 10_000 - WINDOW_SECS / 2;
+        // Half the window is gone, so 90 + 900 requests are open.
+        let spent = |used: i64| state(5_000 - used, 10_000);
+        assert!(headroom_exceeds(
+            PERSONAL,
+            &spent(989),
+            now,
+            Pace::Spread,
+            0.0
+        ));
+        assert!(!headroom_exceeds(
+            PERSONAL,
+            &spent(990),
+            now,
+            Pace::Spread,
+            0.0
+        ));
+        assert!(headroom_exceeds(
+            PERSONAL,
+            &spent(809),
+            now,
+            Pace::Spread,
+            0.1
+        ));
+        assert!(!headroom_exceeds(
+            PERSONAL,
+            &spent(810),
+            now,
+            Pace::Spread,
+            0.1
+        ));
+        // A finished window is a full one.
+        assert!(headroom_exceeds(
+            PERSONAL,
+            &spent(5_000),
+            10_000,
+            Pace::Spread,
+            0.1
+        ));
     }
 
     #[test]
     fn expired_window_resets_then_reserves() {
         let mut value = state(0, 100);
-        assert_eq!(reserve_request(&mut value, 100), Ok(()));
+        assert_eq!(
+            reserve_request(OWN, &mut value, 100, Pace::Immediate),
+            Ok(())
+        );
         assert_eq!(value.remaining, 4_999);
         assert!(!value.authoritative_reset);
         // The rolled-over reset is fabricated; callers must not persist it.
@@ -734,7 +942,7 @@ mod tests {
             sources: Arc::new(RwLock::new(map)),
         };
 
-        tracker.acquire(&source).await;
+        tracker.acquire(&source, Pace::Immediate).await;
         assert!(
             load_persisted(&db, &source)
                 .await

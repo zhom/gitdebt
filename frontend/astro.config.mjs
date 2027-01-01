@@ -87,6 +87,7 @@ function pagesRedirects(apiBase, markdownPages) {
 /leaderboard/ /leaderboard 301
 /pricing/ /pricing 301
 /report/ /report 301
+/robot/ /robot 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /templates/ /templates 301

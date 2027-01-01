@@ -75,6 +75,7 @@ export const GET: APIRoute = async ({ site }) => {
     "## Optional",
     [
       page("How gitdebt works", "/about", "where each figure comes from"),
+      page("The robot", "/robot", "the gitdebt logo in 3D: README images, chat emojis and a file for 3D printers"),
       page("Articles", "/blog", "star history, README images and repository health"),
       page("Privacy", "/privacy", "what gitdebt stores"),
       page("Terms", "/terms", "the terms of use"),

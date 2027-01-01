@@ -109,6 +109,8 @@ Read the relevant module before changing it. Important backend modules:
 - `chart.rs`, `overlay_sheet.rs`: chart options and entry points, and several
   series on one sheet
 - `cards.rs`, `badge.rs`, `og.rs`: cards, badges, social
+- `robot.rs`, `robot_film.rs`: the logo as a solid, and its motion in an SVG or a
+  GIF. `robot_card.rs` is the README image, `robot_reel.rs` the logo alone
 - `people.rs`: projects a person helped build, joined early, and their crew
 - `readme_fix.rs`, `readme_check.rs`: dead README images and what replaces them
 - `mcp.rs`: the MCP server at `/mcp`. A tool answers with the Markdown that the
@@ -206,6 +208,11 @@ or startup invariant.
   them through a client that resolves public addresses only, and calls an image
   broken only on an answer that every reader gets.
 - The bot answers only a comment that names it, once, and mentions nobody.
+- The robot at rest is the artwork of the logo. `backend/src/robot.rs` and
+  `frontend/src/lib/robot.ts` are the same engine over `assets/robot-model.json`,
+  and tests hold both to `assets/robot-poses.json` and to the logo. Change both,
+  then run `node --experimental-strip-types scripts/robot-files.mjs` in
+  `frontend/` and `cargo run -p backend --example logo_assets`.
 - Raster and SVG cache keys must include all data-affecting options.
 - Date ranges use inclusive `from`/`to` plus optional `rebase=1`; invalid ranges
   return 400.

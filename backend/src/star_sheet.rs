@@ -10,14 +10,19 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 
+use crate::brand;
 use crate::chart::{ChartConfig, ChartOpts, Point, TimeAxis};
 use crate::motion::{self, CYCLE_S};
+use crate::robot::{self, Eyes, Look};
+use crate::robot_film::{self, Film, Place};
 use crate::sheet::{MARGIN, Sheet};
 use crate::texture::{SANS, coord};
 use crate::theme::Theme;
 
 /// Share of the sheet's height at which the curve's plot opens and closes.
 const PLOT_TOP: f32 = 0.36;
+/// The same with a rider, which needs room over the end of the curve.
+const RIDER_TOP: f32 = 0.47;
 const BASELINE: f32 = 0.735;
 /// Depth of the day columns under the baseline.
 const DAYS_DEPTH: f32 = 0.115;
@@ -230,6 +235,87 @@ pub(crate) fn pen_css(name: &str, points: &[(f32, f32)], left: f32, right: f32) 
     css
 }
 
+const RIDER_W: f32 = 64.0;
+
+/// The robot on the pen: it leans with the climb, its eyes turn to stars at
+/// each milestone, and it turns around once when the curve is drawn. `sides`
+/// are the plot's edges, and `passed` holds the milestones as shares of it.
+fn rider(
+    points: &[(f32, f32)],
+    sides: (f32, f32),
+    passed: &[f32],
+    progress: f32,
+    theme: &Theme,
+) -> (String, String) {
+    const STATIONS: usize = 40;
+    const CHEER_S: f32 = 0.45;
+    let (left, width) = (sides.0, sides.1 - sides.0);
+    let place = Place {
+        x: -RIDER_W / 2.0,
+        y: -10.0 - brand::mark_height(RIDER_W),
+        width: RIDER_W,
+        ink: theme.fg,
+        ground: Some(theme.bg),
+    };
+    // Part of the climb's own angle, read over a stretch as wide as the robot.
+    let lean = |share: f32| {
+        let x = left + share * width;
+        let reach = RIDER_W / 2.0;
+        let rise = y_on(points, x - reach) - y_on(points, x + reach);
+        (-0.6 * (rise / RIDER_W).atan().to_degrees()).clamp(-36.0, 0.0)
+    };
+    let rest = Look::at(robot::rest());
+    let cheer = Look {
+        eyes: Eyes::Star,
+        ..rest.clone()
+    };
+    let crossing = DRAW_SHARE * CYCLE_S;
+    let mut film = Film::new(18.0);
+    let mut stops: Vec<f32> = passed.iter().map(|share| share * crossing).collect();
+    stops.sort_by(f32::total_cmp);
+    for stop in stops {
+        film.hold_until(&rest, stop);
+        film.hold_until(&cheer, (stop + CHEER_S).min(crossing));
+    }
+    film.hold_until(&rest, crossing);
+    film.spin(1.0, rest.pose, Eyes::Star);
+    for pause in [2.6, 3.4] {
+        film.hold(&rest, pause);
+        film.blink(&rest);
+    }
+    film.hold_until(&rest, CYCLE_S);
+    let reel = film.reel("rider", "rider-still", &place);
+
+    let cheers = progress < 1.0
+        && passed
+            .iter()
+            .any(|share| (0.0..0.12).contains(&(progress - share)));
+    let still = robot_film::still(if cheers { &cheer } else { &rest }, &place);
+    let tilt = if progress < 1.0 { lean(progress) } else { 0.0 };
+    let mut css = reel.css;
+    css.push_str("@keyframes lean { ");
+    for station in 0..=STATIONS {
+        let share = station as f32 / STATIONS as f32;
+        css.push_str(&format!(
+            "{:.1}% {{ transform: rotate({:.1}deg); }} ",
+            share * DRAW_SHARE * 100.0,
+            lean(share),
+        ));
+    }
+    css.push_str(&format!(
+        "{:.1}%, 100% {{ transform: rotate(0deg); }} }}\n.lean {{ animation: lean {CYCLE_S}s linear infinite; }}\n",
+        DRAW_SHARE * 100.0 + 2.0,
+    ));
+    (
+        format!(
+            "<g class=\"lean\" transform=\"rotate({})\">\n{}<g class=\"rider-still\">{still}</g></g>",
+            coord(tilt),
+            reel.svg,
+        ),
+        css,
+    )
+}
+
 /// The day a person made their first commit, on the curve of the repository.
 pub struct Moment<'a> {
     /// `@login`.
@@ -284,7 +370,7 @@ fn draw(
     let plot = Plot {
         left: MARGIN,
         right: w - MARGIN,
-        top: h * PLOT_TOP,
+        top: h * if opts.rider { RIDER_TOP } else { PLOT_TOP },
         base: h * BASELINE,
         start: first.at.timestamp(),
         span,
@@ -332,6 +418,7 @@ fn draw(
     let mut marks = String::new();
     let mut taken: Vec<f32> = vec![end.0];
     let mut mark_css = String::new();
+    let mut passed: Vec<f32> = Vec::new();
     for milestone in MILESTONES.iter().rev().filter(|m| **m <= last.stars) {
         let index = series.partition_point(|point| point.stars < *milestone);
         let Some(point) = series.get(index) else {
@@ -373,6 +460,7 @@ fn draw(
             wy = coord(y - 3.0),
             label = short(*milestone),
         ));
+        passed.push((x - plot.left) / width);
         let arrives = (x - plot.left) / width * DRAW_SHARE * 100.0;
         mark_css.push_str(&format!(
             "@keyframes m{id} {{ 0%, {a:.1}% {{ transform: scale(0); }} {b:.1}%, 100% {{ transform: scale(1); }} }}\n\
@@ -448,8 +536,13 @@ fn draw(
     });
 
     let animate = opts.animate;
+    let (rider, rider_css) = if opts.rider {
+        rider(&points, (plot.left, plot.right), &passed, progress, theme)
+    } else {
+        (String::new(), String::new())
+    };
     let motion_css = if animate {
-        let pen = pen_css("pen", &points, plot.left, plot.right);
+        let pen = pen_css("pen", &points, plot.left, plot.right) + &rider_css;
         let reveal = reveal_css(plot.left);
         format!(
             "{pen}{reveal}{mark_css}\
@@ -475,7 +568,7 @@ fn draw(
 {ghost}  <path d="{columns}" stroke="{bars}" stroke-width="{bar}" fill="none" />
   <path d="M{left} {base}H{right}" stroke="{rule}" stroke-width="1" />
   <g clip-path="url(#plotted)"><path class="trace" d="{line}" fill="none" stroke="{red}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" /></g>
-{marks}{axis}  <g class="pen" transform="translate({head_x} {head_y})"><circle class="ping" r="6" fill="none" stroke="{red}" stroke-width="0" /><circle r="6" fill="{red}" stroke="{bg}" stroke-width="2" /></g>
+{marks}{axis}  <g class="pen" transform="translate({head_x} {head_y})"><circle class="ping" r="6" fill="none" stroke="{red}" stroke-width="0" /><circle r="6" fill="{red}" stroke="{bg}" stroke-width="2" />{rider}</g>
 "##,
         left = coord(plot.left),
         right = coord(plot.right),
@@ -669,6 +762,7 @@ mod tests {
                         axis,
                         log_y: true,
                         animate: true,
+                        ..ChartOpts::default()
                     },
                     &LIGHT,
                 );

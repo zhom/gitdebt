@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartShare } from "@/components/ChartShare";
 import { ChartViewer } from "@/components/ChartViewer";
@@ -73,6 +73,15 @@ export function RepoStarChart({ apiBase, repo, initialData, embedLink }: Props) 
   useEffect(() => onRepoProgress(repo, (progress) => setWork(progress.stars)), [repo]);
 
   const read = data?.history_complete === true && data.history.length >= 2;
+  // A reader who left the tab during the wait sees on its icon that it is over.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (data && !read) waited.current = true;
+    else if (read && waited.current) {
+      waited.current = false;
+      void import("@/lib/robot-icon").then(({ cheerFromTab }) => cheerFromTab());
+    }
+  }, [data, read]);
   const windowed = view.from !== "" || view.to !== "";
   const needDaily = read && (engaged || windowed);
 

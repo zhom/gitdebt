@@ -57,6 +57,8 @@ pub struct ChartOpts {
     /// Emit the motion layer. The bare URL is static because
     /// motion in someone else's README is their call, not ours.
     pub animate: bool,
+    /// The gitdebt robot rides the pen of a single star history.
+    pub rider: bool,
 }
 
 impl Default for ChartOpts {
@@ -65,6 +67,7 @@ impl Default for ChartOpts {
             axis: TimeAxis::Date,
             log_y: false,
             animate: false,
+            rider: false,
         }
     }
 }

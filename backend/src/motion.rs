@@ -22,6 +22,10 @@ pub const CYCLE_S: f32 = 14.0;
 
 const OPEN: &str = "<style data-motion=\"true\">";
 const CLOSE: &str = "</style>";
+/// Opens the frames of a film ([`crate::robot_film`]), which only motion shows.
+/// Nothing inside it may be an `<svg>` of its own.
+pub const FILM_OPEN: &str = "<svg data-motion=\"true\"";
+pub const FILM_CLOSE: &str = "</svg>";
 
 /// Wrap motion rules in the one stylesheet [`strip`] knows how to remove.
 pub fn sheet(css: &str) -> String {
@@ -32,17 +36,22 @@ pub fn sheet(css: &str) -> String {
 
 /// The same asset without its motion.
 pub fn strip(svg: &str) -> String {
-    let mut out = String::with_capacity(svg.len());
-    let mut rest = svg;
-    while let Some(start) = rest.find(OPEN) {
-        let Some(end) = rest[start..].find(CLOSE) else {
-            break;
-        };
-        out.push_str(rest[..start].trim_end_matches(' '));
-        rest = rest[start + end + CLOSE.len()..].trim_start_matches('\n');
-    }
-    out.push_str(rest);
-    out
+    [(OPEN, CLOSE), (FILM_OPEN, FILM_CLOSE)].into_iter().fold(
+        svg.to_string(),
+        |svg, (open, close)| {
+            let mut out = String::with_capacity(svg.len());
+            let mut rest = svg.as_str();
+            while let Some(start) = rest.find(open) {
+                let Some(end) = rest[start..].find(close) else {
+                    break;
+                };
+                out.push_str(rest[..start].trim_end_matches(' '));
+                rest = rest[start + end + close.len()..].trim_start_matches('\n');
+            }
+            out.push_str(rest);
+            out
+        },
+    )
 }
 
 /// Advance of one tabular digit, and of a separator, in ems.
@@ -183,6 +192,8 @@ mod tests {
         assert!(moving.contains("prefers-reduced-motion: no-preference"));
         assert_eq!(strip(&moving), "<svg>\n  <path d=\"M0 0\" />\n</svg>");
         assert_eq!(strip("<svg></svg>"), "<svg></svg>");
+        let film = format!("<svg>\n  {FILM_OPEN} width=\"9\"><g></g>{FILM_CLOSE}\n<g></g></svg>");
+        assert_eq!(strip(&film), "<svg>\n<g></g></svg>");
     }
 
     #[test]

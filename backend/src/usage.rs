@@ -1754,7 +1754,7 @@ mod tests {
         assert_eq!(cum[1].total, u64::MAX); // saturated, no overflow panic
     }
 
-    use crate::chart::{self, ChartConfig, ChartOpts, OverlayConfig, TimeAxis};
+    use crate::chart::{self, ChartConfig, ChartOpts, OverlayConfig};
     use crate::theme::LIGHT;
 
     fn day(d: &str) -> chrono::DateTime<chrono::Utc> {
@@ -1789,9 +1789,8 @@ mod tests {
             },
             &LIGHT,
             &ChartOpts {
-                axis: TimeAxis::Date,
                 log_y,
-                animate: false,
+                ..ChartOpts::default()
             },
         )
     }

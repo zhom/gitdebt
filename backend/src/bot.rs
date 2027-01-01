@@ -97,6 +97,8 @@ fn repo_asset(word: &str) -> Option<&'static str> {
         "card" | "stats" => "card",
         "rank" | "badge" => "badge-rank",
         "panel" | "tabs" => "panel",
+        "robot" => "robot",
+        "surf" | "ride" => "chart-robot",
         _ => return None,
     })
 }

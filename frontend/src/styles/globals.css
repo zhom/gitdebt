@@ -619,7 +619,35 @@
   transition: transform var(--duration-measure) var(--ease-draw);
 }
 
+/* ---------------------------------------------------------------------------
+   The robot (`lib/robot-marks.ts`). Its views are paths, so CSS moves only the
+   whole mark.
+   --------------------------------------------------------------------------- */
+
+/* On the foot of the sheet it comes up from behind the word. The attribute is
+   set only while the word is off screen, so nobody sees it go down. */
+.robot-perch svg {
+  transition: transform 700ms var(--ease-land) 150ms;
+
+  &[data-down] {
+    transform: translateY(75%);
+    transition: none;
+  }
+}
+
+/* Out on the page it follows the pointer and is in nobody's way. */
+.robot-pet {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--ink);
+}
+
 @media print {
+  .robot-pet,
   .pen {
     display: none;
   }

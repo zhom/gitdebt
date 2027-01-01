@@ -620,13 +620,23 @@ pub fn render_user_card(
             w - 2.0 * PAD - 90.0,
         )),
     ));
-    body.push_str(&brand::footer_lockup(w - PAD, h - 16.0, theme));
+    body.push_str(&card_footer(opts.animate, w, h, theme, &mut css));
 
     Ok(format!(
         "{open}{CARD_STYLE}{motion}{body}</svg>",
         open = svg_open(w, h, &format!("{login} on GitHub")),
         motion = card_motion(opts.animate, &css),
     ))
+}
+
+/// The closing mark of a card. Its motion joins the rest of the card's.
+fn card_footer(animate: bool, w: f32, h: f32, theme: &Theme, css: &mut String) -> String {
+    if !animate {
+        return brand::footer_lockup(w - PAD, h - 16.0, theme);
+    }
+    let footer = brand::moving_lockup(w - PAD, h - 16.0, theme);
+    css.push_str(&footer.css);
+    footer.svg
 }
 
 /// The motion of a card, when the embed asked for it.
@@ -951,7 +961,7 @@ pub fn render_repo_card(
             theme,
         ));
     }
-    body.push_str(&brand::footer_lockup(w - PAD, h - 16.0, theme));
+    body.push_str(&card_footer(opts.animate, w, h, theme, &mut css));
 
     Ok(format!(
         "{open}{CARD_STYLE}{motion}{body}</svg>",

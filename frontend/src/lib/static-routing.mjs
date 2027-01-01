@@ -50,6 +50,7 @@ export const RESERVED_FIRST_SEGMENTS = Object.freeze(
     "report",
     "quickstart",
     "research",
+    "robot",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",

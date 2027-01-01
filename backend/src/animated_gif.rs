@@ -265,6 +265,22 @@ pub fn encode_media_gif(svg: &str, backdrop: &str) -> Result<EncodedGif> {
     Ok(encoded)
 }
 
+/// Encode a film ([`crate::robot_film`]): whole images, each with its time in
+/// milliseconds. It loops.
+pub fn encode_film(frames: &[(String, u32)], backdrop: &str) -> Result<EncodedGif> {
+    let (svgs, delays): (Vec<String>, Vec<u32>) = frames.iter().cloned().unzip();
+    encode_bounded(&[1.0, 0.75, 0.5], MEDIA_TARGET_BYTES, |scale| {
+        encode_frames(
+            &svgs,
+            &delays,
+            scale,
+            Some(Repeat::Infinite),
+            backdrop,
+            Layering::Changes,
+        )
+    })
+}
+
 /// The scales a plotted sheet is tried at, largest first: 0.5 is a
 /// README-friendly 600×300 for the default chart.
 const SHEET_SCALES: [f32; 3] = [0.75, 0.6, 0.45];
@@ -604,7 +620,7 @@ mod tests {
     use image::codecs::gif::GifDecoder;
 
     use super::*;
-    use crate::chart::{TimeAxis, cumulative_series};
+    use crate::chart::cumulative_series;
     use crate::theme::{DARK, LIGHT};
 
     fn series() -> Vec<Point> {
@@ -623,9 +639,8 @@ mod tests {
 
     fn opts() -> ChartOpts {
         ChartOpts {
-            axis: TimeAxis::Date,
-            log_y: false,
             animate: true, // encoder must ignore this
+            ..ChartOpts::default()
         }
     }
 

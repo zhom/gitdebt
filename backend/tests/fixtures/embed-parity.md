@@ -114,6 +114,52 @@ Format, deliberately trivial to reproduce in any language:
 </a>
 ```
 
+## chart-robot
+
+- name: Star history with a rider
+- purpose: The star curve with the gitdebt robot on the pen. Its eyes turn to stars at each milestone.
+- placement: the `## Star history` section, in place of the plain chart
+- group: headline
+- themed: true
+- formats: svg, png, webp, gif
+- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot
+- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.png?pen=robot
+- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.webp?pen=robot
+- url(gif): https://api.gitdebt.com/api/repos/OWNER/REPO/chart.gif?pen=robot
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history, drawn by the gitdebt robot" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+## robot
+
+- name: Star robot
+- purpose: The gitdebt robot with the star count on its visor. It turns around once and counts up again.
+- placement: the top of the README, under the title
+- group: headline
+- themed: true
+- formats: svg, png, webp, gif
+- url(svg): https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg
+- url(png): https://api.gitdebt.com/api/repos/OWNER/REPO/robot.png
+- url(webp): https://api.gitdebt.com/api/repos/OWNER/REPO/robot.webp
+- url(gif): https://api.gitdebt.com/api/repos/OWNER/REPO/robot.gif
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO stars on the visor of the gitdebt robot" src="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
 ## card
 
 - name: Repository card

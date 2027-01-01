@@ -18,7 +18,7 @@ use gitdebt::chart::{
 };
 use gitdebt::og;
 use gitdebt::repo_charts::{AuthorShare, ContributorRow, DayCount, FileRow, LanguageBar};
-use gitdebt::{crew, motion, raster, skyline, solids, star_sheet, theme};
+use gitdebt::{crew, motion, raster, robot_card, skyline, solids, star_sheet, theme};
 use serde_json::Value;
 
 fn day(value: &Value) -> NaiveDate {
@@ -193,6 +193,19 @@ fn main() -> anyhow::Result<()> {
                 star_sheet::render(&series, &cfg, theme, &opts, 1.0),
             ),
             (
+                "stars-robot".to_string(),
+                star_sheet::render(
+                    &series,
+                    &cfg,
+                    theme,
+                    &ChartOpts {
+                        rider: true,
+                        ..opts.clone()
+                    },
+                    1.0,
+                ),
+            ),
+            (
                 "skyline".to_string(),
                 skyline::render(
                     &skyline::Skyline {
@@ -284,6 +297,16 @@ fn main() -> anyhow::Result<()> {
             ),
             ("og".to_string(), og::render_repo_card(&social, theme)),
             ("open".to_string(), crew::render_open_tile(theme)),
+            (
+                "robot".to_string(),
+                robot_card::render(
+                    &robot_card::RobotCard {
+                        repo: &repo,
+                        stars: Some(u64::from(series.last().expect("series").stars)),
+                    },
+                    theme,
+                ),
+            ),
         ];
         for (rank, row) in people.iter().take(6).enumerate() {
             let member = crew::Member {

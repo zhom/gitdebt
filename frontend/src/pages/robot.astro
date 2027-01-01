@@ -1,0 +1,160 @@
+---
+export const prerender = true;
+
+import Sheet from "@/layouts/Sheet.astro";
+import { CodeBlock } from "@/components/CodeBlock";
+import RobotViews from "@/components/RobotViews.astro";
+import {
+  BODY,
+  CAPTION,
+  HEADING,
+  LEAD,
+  MEASURE,
+  PROSE_LINK,
+  TITLE,
+} from "@/components/style-tokens";
+import { bestEmbed, readmeLink, repoEmbedAssets } from "@/lib/readme-embeds";
+import { MARK_VIEWBOX, robotPath } from "@/lib/robot-path";
+import { staticApiBase } from "@/lib/static-api-base";
+import logoSource from "../../../assets/gitdebt-logo.svg?raw";
+
+const apiBase = staticApiBase();
+const site = (Astro.site ?? new URL("https://gitdebt.com")).href.replace(/\/$/, "");
+const EXAMPLE = "facebook/react";
+
+const title = "The gitdebt robot in 3D · gitdebt";
+const description =
+  "Turn the gitdebt logo by hand, put it in a README with your star count on its visor, use it as a chat emoji, or print it.";
+
+/** The two images of the catalog that show the robot, for the example. */
+const images = repoEmbedAssets(EXAMPLE)
+  .filter((asset) => asset.id === "robot" || asset.id === "chart-robot")
+  .reverse()
+  .map((asset) => ({
+    ...asset,
+    src: `${apiBase}${asset.path}${asset.path.includes("?") ? "&" : "?"}theme=light&animate=1`,
+    snippet: bestEmbed(apiBase, asset, readmeLink(site, EXAMPLE)),
+  }));
+
+const emojis = [
+  { name: "yes", says: "nods" },
+  { name: "no", says: "shakes its head" },
+  { name: "star", says: "gets star eyes" },
+  { name: "love", says: "gets heart eyes" },
+  { name: "dizzy", says: "is dizzy" },
+  { name: "spin", says: "turns around" },
+];
+---
+
+<Sheet
+  title={title}
+  description={description}
+  canonicalPath="/robot"
+  ogImage={`${apiBase}/api/og.png`}
+>
+  <section class="registered border-b border-rule bg-paper">
+    <div class="mx-auto w-full max-w-6xl px-6 pt-14 pb-16">
+      <div class="grid items-center gap-x-12 gap-y-8 lg:grid-cols-[1fr_1.1fr]">
+        <div>
+          <h1 class={TITLE}>The robot</h1>
+          <p class:list={["mt-5", LEAD, MEASURE]}>
+            The gitdebt logo is one view of a solid head. Drag it to see the
+            others. Throw it, and it gets dizzy.
+          </p>
+        </div>
+        <button
+          type="button"
+          data-robot="perch"
+          aria-label="Turn the robot around"
+          class="mx-auto block w-full max-w-md cursor-grab touch-pan-y px-6 py-10 text-ink outline-offset-4 select-none active:cursor-grabbing"
+        >
+          <svg
+            class="block w-full overflow-visible"
+            viewBox={MARK_VIEWBOX}
+            fill="currentColor"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path fill-rule="evenodd" d={robotPath(logoSource)}></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-16">
+        <RobotViews />
+      </div>
+      <p class:list={["mt-10", BODY, MEASURE]}>
+        The sizes are those of a printed one.{" "}
+        <a class={PROSE_LINK} href="/robot/gitdebt-robot.stl" download>
+          Download the STL file
+        </a>{" "}
+        for a 3D printer.
+      </p>
+    </div>
+  </section>
+
+  <section class="bg-table">
+    <div class="mx-auto w-full max-w-6xl px-6 py-16">
+      <h2 class={HEADING}>In a README</h2>
+      <p class:list={["mt-3", BODY, MEASURE]}>
+        Both images take the star count of any public repository. Get the snippet
+        for yours on the <a class={PROSE_LINK} href="/badges">README images page</a>,
+        or write <code class="font-mono text-ink">@gitdebt robot</code> in an issue.
+      </p>
+      <div class="mt-8 grid gap-10">
+        {
+          images.map((image) => (
+            <figure class="grid items-center gap-x-10 gap-y-5 lg:grid-cols-2">
+              <img
+                src={image.src}
+                alt={image.alt}
+                loading="lazy"
+                class="mx-auto block w-full"
+                style={image.id === "robot" ? "max-width: 26rem; aspect-ratio: 4 / 3" : "aspect-ratio: 2"}
+              />
+              <figcaption class="min-w-0">
+                <p class={BODY}>{image.purpose}</p>
+                <div class="mt-4">
+                  <CodeBlock client:visible code={image.snippet} language="html" />
+                </div>
+              </figcaption>
+            </figure>
+          ))
+        }
+      </div>
+
+      <h2 class:list={["mt-16", HEADING]}>In a chat</h2>
+      <p class:list={["mt-3", BODY, MEASURE]}>
+        GIFs of 128 pixels, small enough for a Slack or Discord emoji.
+      </p>
+      <ul role="list" class="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-6">
+        {
+          emojis.map((emoji) => (
+            <li>
+              <a
+                href={`/robot/gitdebt-${emoji.name}.gif`}
+                download
+                class="block outline-offset-4"
+              >
+                <img
+                  src={`/robot/gitdebt-${emoji.name}.gif`}
+                  alt={`The robot ${emoji.says}`}
+                  width="128"
+                  height="128"
+                  loading="lazy"
+                  class="block size-24"
+                />
+                <span class:list={["mt-2 block font-mono", CAPTION]}>:gitdebt-{emoji.name}:</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+
+      <h2 class:list={["mt-16", HEADING]}>In a terminal</h2>
+      <div class="mt-4 max-w-xl">
+        <CodeBlock client:visible code={`curl ${site}/robot`} language="bash" />
+      </div>
+    </div>
+  </section>
+</Sheet>

@@ -29,6 +29,7 @@ const PAGES: SitemapPage[] = [
   { path: "/badges", changefreq: "weekly", priority: "0.8" },
   { path: "/fix", changefreq: "weekly", priority: "0.8" },
   { path: "/bot", changefreq: "monthly", priority: "0.6" },
+  { path: "/robot", changefreq: "yearly", priority: "0.4" },
   // Listed even while the blog is empty: the empty index is `noindex`, and the
   // post-build SEO pass prunes it from the sitemap until a post exists.
   { path: "/blog", changefreq: "weekly", priority: "0.6" },

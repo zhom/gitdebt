@@ -70,7 +70,7 @@ curl "https://api.gitdebt.com/api/leaderboard.json?metric=velocity&window=30&lan
 
 ## Images
 
-Charts, cards and badges are image addresses under `/api/repos/OWNER/REPO/` and `/api/users/LOGIN/`, as `.svg`, `.png` or `.webp`. [badges.md](https://gitdebt.com/badges.md) lists each one with its snippet and parameters.
+Charts, cards and badges are image addresses under `/api/repos/OWNER/REPO/` and `/api/users/LOGIN/`, as `.svg`, `.png` or `.webp`. [badges.md](https://gitdebt.com/badges.md) lists each one with its snippet and parameters. `robot.svg` shows the star count on the visor of the gitdebt robot, and `chart.svg?pen=robot` puts the robot on the star curve.
 
 ## README repair
 

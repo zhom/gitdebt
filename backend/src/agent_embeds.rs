@@ -236,6 +236,34 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
             grid: None,
         },
         EmbedAsset {
+            id: "chart-robot",
+            name: "Star history with a rider",
+            purpose: "The star curve with the gitdebt robot on the pen. Its eyes turn to stars \
+                      at each milestone.",
+            path: format!("{base}/chart.svg?pen=robot"),
+            alt: format!("{slug} star history, drawn by the gitdebt robot"),
+            themed: true,
+            formats: MOTION_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "the `## Star history` section, in place of the plain chart",
+            tabs: None,
+            grid: None,
+        },
+        EmbedAsset {
+            id: "robot",
+            name: "Star robot",
+            purpose: "The gitdebt robot with the star count on its visor. It turns around once \
+                      and counts up again.",
+            path: format!("{base}/robot.svg"),
+            alt: format!("{slug} stars on the visor of the gitdebt robot"),
+            themed: true,
+            formats: MOTION_FORMATS,
+            group: EmbedGroup::Headline,
+            placement: "the top of the README, under the title",
+            tabs: None,
+            grid: None,
+        },
+        EmbedAsset {
             id: "card",
             name: "Repository card",
             purpose: "Stars, forks, contributors, languages, and a 90-day sparkline in one panel.",
@@ -774,6 +802,11 @@ pub const QUERY_REFERENCE: &[QueryParam] = &[
         effect: "Logarithmic y axis.",
     },
     QueryParam {
+        param: "pen=robot",
+        applies: "/chart.svg of one repository",
+        effect: "Puts the gitdebt robot on the curve.",
+    },
+    QueryParam {
         param: "repos=owner/repo,owner/repo",
         applies: "/api/chart.svg",
         effect: "Overlays several repositories on one chart.",
@@ -855,8 +888,10 @@ mod tests {
     #[test]
     fn only_animating_routes_advertise_gif() {
         for asset in repo_embed_assets("owner/repo") {
-            let animates =
-                matches!(asset.id, "chart" | "card" | "panel") || asset.path.contains("/stats/");
+            let animates = matches!(
+                asset.id,
+                "chart" | "chart-robot" | "robot" | "card" | "panel"
+            ) || asset.path.contains("/stats/");
             assert_eq!(
                 asset.formats.contains(&"gif"),
                 animates,

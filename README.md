@@ -1,8 +1,11 @@
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/favicon.svg">
-    <img src="assets/gitdebt-logo.svg" alt="gitdebt" width="96">
-  </picture>
+  <a href="https://gitdebt.com/robot?ref=readme">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="assets/gitdebt-logo.svg">
+      <source media="(prefers-color-scheme: dark)" srcset="frontend/public/robot/gitdebt-logo-dark.svg">
+      <img src="frontend/public/robot/gitdebt-logo-light.svg" alt="gitdebt" width="200">
+    </picture>
+  </a>
   <h1>gitdebt</h1>
   <p>
     Star history and repository health for any public GitHub repository.<br>
@@ -53,6 +56,7 @@
 - Repository health from the git history: commit skyline, commits per month, contributors, language activity, file change frequency, fix-labelled changes and TODO/FIXME movement.
 - Stars against package downloads from npm, crates.io, PyPI and Docker Hub.
 - README images: clickable contributors, a tabbed panel, charts, cards and badges, each in light and dark.
+- A robot for your README that shows the star count on its visor, or rides the star curve.
 - Profiles with the total stars and charts of a user or an organization, the projects a person helped build, the ones they joined early, and the people they build with.
 - A [README repair tool](https://gitdebt.com/fix) that finds images that no longer load and gives back the fixed file.
 - A [GitHub bot](https://gitdebt.com/bot): write `@gitdebt skyline` in an issue of any public repository, and it answers with the chart.
@@ -245,6 +249,32 @@ The projects you helped build are tiles that open each repository. For the peopl
 ```
 
 [gitdebt.com/badges](https://gitdebt.com/badges) has every image, all parameters and a preview for your repository.
+
+### The robot
+
+It shows the star count on its visor, turns around and counts up again. This one reads facebook/react:
+
+<a href="https://gitdebt.com/facebook/react?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/facebook/react/robot.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/facebook/react/robot.svg?theme=dark&animate=1" />
+    <img alt="facebook/react stars on the visor of the gitdebt robot" src="https://api.gitdebt.com/api/repos/facebook/react/robot.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO stars on the visor of the gitdebt robot" src="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+Add `pen=robot` to the address of a star history, and the robot rides the curve: `chart.svg?pen=robot&animate=1`.
+
+[gitdebt.com/robot](https://gitdebt.com/robot) has the robot to turn by hand, as chat emojis and as a file for a 3D printer. GitHub shows [that file](frontend/public/robot/gitdebt-robot.stl) in 3D. In a terminal, run `curl https://gitdebt.com/robot`.
 
 ## Browser extension
 

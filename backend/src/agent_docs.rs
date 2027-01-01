@@ -241,6 +241,38 @@ Goes in a `## Star history` section near the bottom of the README, above License
 </a>
 ```
 
+### Star history with a rider
+
+The star curve with the gitdebt robot on the pen. Its eyes turn to stars at each milestone.
+
+Goes in the `## Star history` section, in place of the plain chart.
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=dark&animate=1" />
+    <img alt="OWNER/REPO star history, drawn by the gitdebt robot" src="https://api.gitdebt.com/api/repos/OWNER/REPO/chart.svg?pen=robot&theme=light&animate=1" />
+  </picture>
+</a>
+```
+
+### Star robot
+
+The gitdebt robot with the star count on its visor. It turns around once and counts up again.
+
+Goes in the top of the README, under the title.
+
+```html
+<a href="https://gitdebt.com/OWNER/REPO?ref=readme">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&ground=1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=dark&animate=1" />
+    <img alt="OWNER/REPO stars on the visor of the gitdebt robot" src="https://api.gitdebt.com/api/repos/OWNER/REPO/robot.svg?theme=light&animate=1" />
+  </picture>
+</a>
+```
+
 ### Repository card
 
 Stars, forks, contributors, languages, and a 90-day sparkline in one panel.
@@ -646,6 +678,7 @@ One chart, several series, for a comparison table or a docs page.
 | `rebase=1` | star-history charts | Starts every series at zero, so projects of different ages compare fairly. |
 | `type=date\|timeline` | star-history charts | Calendar dates, or days since the first star. |
 | `log=1` | star-history charts | Logarithmic y axis. |
+| `pen=robot` | /chart.svg of one repository | Puts the gitdebt robot on the curve. |
 | `repos=owner/repo,owner/repo` | /api/chart.svg | Overlays several repositories on one chart. |
 | `metrics=stars,forks,downloads` | /badge.svg | Chooses the chips and their order. `downloads` needs a published package. |
 | `signal=active\|community\|momentum\|contributor-ready` | /badge.svg | Shows one signal, or the metrics badge while the repository does not hold it. |

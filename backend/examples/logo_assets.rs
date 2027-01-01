@@ -3,11 +3,15 @@
 //! Run from anywhere in the workspace:
 //!
 //!     cargo run -p backend --example logo_assets
+//!
+//! The file for a 3D printer comes from `frontend/scripts/robot-files.mjs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use gitdebt::raster::{RasterFormat, rasterize};
+use gitdebt::theme::{DARK, LIGHT};
+use gitdebt::{animated_gif, robot_reel};
 
 const SOURCE_SIZE: f32 = 512.0;
 
@@ -68,6 +72,20 @@ fn main() {
         )
         .expect("rasterize maskable logo");
         write(&destination, &png);
+    }
+
+    // The logo in motion: for this repository's README, and for a chat.
+    let robot = root.join("frontend/public/robot");
+    for (name, theme) in [("light", &LIGHT), ("dark", &DARK)] {
+        write(
+            &robot.join(format!("gitdebt-logo-{name}.svg")),
+            robot_reel::logo(theme.fg).as_bytes(),
+        );
+    }
+    for (name, film) in robot_reel::emojis() {
+        let frames = robot_reel::emoji_frames(&film);
+        let gif = animated_gif::encode_film(&frames, "#000000").expect("encode emoji");
+        write(&robot.join(format!("gitdebt-{name}.gif")), &gif.bytes);
     }
 }
 

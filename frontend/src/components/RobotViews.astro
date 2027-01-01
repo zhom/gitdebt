@@ -1,0 +1,132 @@
+---
+/**
+ * The robot measured from three sides, as a drawing states a part.
+ *
+ * The views come from the model that turns everywhere else on the site
+ * (`lib/robot.ts`), and the dimensions are those of the file for a 3D printer,
+ * so a printed robot can be held against this sheet.
+ */
+import { robotOutlines, pathData, type Outline, type Pose } from "@/lib/robot";
+import { lettering } from "@/lib/robot-letters";
+import { HEAD_MM } from "@/lib/robot-stl";
+import { FIELD } from "@/components/style-tokens";
+
+const straight = (yaw: number): Pose => ({ yaw, pitch: 0, roll: 0 });
+const note = lettering("TODO", 170, 56);
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+const box = (outline: Outline): Box => {
+  const xs = outline.map(([x]) => x);
+  const ys = outline.map(([, y]) => y);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys),
+  };
+};
+
+const size = ({ left, right, top, bottom }: Box) => (right - left) * (bottom - top);
+
+/** The head is the largest outline of every view. */
+const head = (outlines: Outline[]) =>
+  outlines.map(box).reduce((largest, next) => (size(next) > size(largest) ? next : largest));
+
+const views = [
+  { name: "Front", pose: straight(0), across: HEAD_MM.width, up: HEAD_MM.height },
+  { name: "Side", pose: straight(Math.PI / 2), across: HEAD_MM.depth, up: null },
+  { name: "Back", pose: straight(Math.PI), across: null, up: null },
+].map((view) => {
+  const outlines = robotOutlines({ pose: view.pose, note });
+  return { ...view, d: pathData(outlines), head: head(outlines) };
+});
+
+const mm = (value: number) => `${Math.round(value)} mm`;
+/** Half the head of a dimension arrow, and its length. */
+const HALF = 5;
+const TIP = 15;
+const BELOW = 452;
+const BESIDE = 530;
+---
+
+<div class="grid gap-x-8 gap-y-10 sm:grid-cols-3">
+  {
+    views.map(({ name, d, head, across, up }) => (
+      <figure>
+        <svg
+          class="block w-full text-ink"
+          viewBox="-48 60 608 420"
+          role="img"
+          aria-label={[
+            `${name} of the robot`,
+            across && `${mm(across)} across`,
+            up && `${mm(up)} high`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        >
+          <path fill="currentColor" fill-rule="evenodd" d={d} />
+          {across && (
+            <g class="text-signal" fill="currentColor" stroke="currentColor">
+              <path
+                stroke="var(--rule-strong)"
+                fill="none"
+                stroke-width="1.5"
+                d={`M${head.left} ${head.bottom + 12}V${BELOW + 10}M${head.right} ${head.bottom + 12}V${BELOW + 10}`}
+              />
+              <path stroke-width="1.5" d={`M${head.left} ${BELOW}H${head.right}`} />
+              <path
+                stroke="none"
+                d={`M${head.left} ${BELOW}l${TIP} ${-HALF}v${HALF * 2}zM${head.right} ${BELOW}l${-TIP} ${-HALF}v${HALF * 2}z`}
+              />
+              <text
+                x={(head.left + head.right) / 2}
+                y={BELOW}
+                dy="0.35em"
+                text-anchor="middle"
+                class="font-draft"
+                font-size="30"
+                stroke="var(--paper)"
+                stroke-width="16"
+                paint-order="stroke"
+              >
+                {mm(across)}
+              </text>
+            </g>
+          )}
+          {up && (
+            <g class="text-signal" fill="currentColor" stroke="currentColor">
+              <path
+                stroke="var(--rule-strong)"
+                fill="none"
+                stroke-width="1.5"
+                d={`M${head.right + 12} ${head.top}H${BESIDE + 10}M${head.right + 12} ${head.bottom}H${BESIDE + 10}`}
+              />
+              <path stroke-width="1.5" d={`M${BESIDE} ${head.top}V${head.bottom}`} />
+              <path
+                stroke="none"
+                d={`M${BESIDE} ${head.top}l${-HALF} ${TIP}h${HALF * 2}zM${BESIDE} ${head.bottom}l${-HALF} ${-TIP}h${HALF * 2}z`}
+              />
+              <text
+                x={BESIDE}
+                y={(head.top + head.bottom) / 2}
+                dy="0.35em"
+                text-anchor="middle"
+                transform={`rotate(-90 ${BESIDE} ${(head.top + head.bottom) / 2})`}
+                class="font-draft"
+                font-size="30"
+                stroke="var(--paper)"
+                stroke-width="16"
+                paint-order="stroke"
+              >
+                {mm(up)}
+              </text>
+            </g>
+          )}
+        </svg>
+        <figcaption class:list={["mt-3 text-center", FIELD]}>{name}</figcaption>
+      </figure>
+    ))
+  }
+</div>

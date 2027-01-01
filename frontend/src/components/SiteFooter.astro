@@ -49,12 +49,15 @@ const reference = [
   { label: "Alternatives", href: "/alternatives" },
   { label: "README templates", href: "/templates" },
   { label: "Glossary", href: "/glossary" },
+  { label: "The robot in 3D", href: "/robot" },
   { label: "Star statistics", href: "/research/github-star-statistics" },
   {
     label: "Top repositories of 2026",
     href: "/research/fastest-growing-github-repositories-2026",
   },
 ];
+
+const ROBOT_PATH = robotPath(logoSource);
 
 const legal = [
   { label: "About", href: "/about" },
@@ -63,6 +66,8 @@ const legal = [
   { label: "Terms", href: "/terms" },
   { label: "llms.txt", href: "/llms.txt" },
 ];
+import logoSource from "../../../assets/gitdebt-logo.svg?raw";
+import { MARK_VIEWBOX, robotPath } from "@/lib/robot-path";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { EXTENSION_STORES } from "@/lib/extension-links";
 ---
@@ -195,15 +200,29 @@ import { EXTENSION_STORES } from "@/lib/extension-links";
     The signature. Set in the drawing's own hand, tracked out, and anchored
     flush to the bottom edge so it bleeds off the sheet.
 
-    It is clipped at the BOTTOM only: `pt-8` and the line-height give the cap
+    It is clipped at the BOTTOM only: the robot and the line-height give the cap
     tops real clearance, and the negative bottom margin pushes the baseline past
     the edge. A wordmark whose cap tops are shaved is the failure this is
     written to avoid, so the clearance above is not optional.
   -->
-  <div class="mt-16 overflow-hidden" aria-hidden="true">
+  <div class="mt-16 overflow-hidden" data-mdast="ignore" style="font-size: clamp(3.5rem, 17vw, 13rem)">
+    {/*
+      The robot looks over the word. It is a button because it answers: turn it
+      by hand, poke it, or leave it alone until it sleeps (`lib/robot-marks.ts`).
+    */}
+    <button
+      type="button"
+      data-robot="perch"
+      aria-label="Turn the gitdebt robot around"
+      class="robot-perch mx-auto block w-[0.92em] cursor-grab touch-pan-y pt-[0.12em] text-ink outline-offset-4 select-none active:cursor-grabbing"
+    >
+      <svg class="block w-full overflow-visible" viewBox={MARK_VIEWBOX} fill="currentColor" aria-hidden="true" focusable="false">
+        <path fill-rule="evenodd" d={ROBOT_PATH}></path>
+      </svg>
+    </button>
     <p
-      class="px-6 pt-8 -mb-[0.16em] text-center font-draft leading-[0.8] tracking-[0.16em] text-rule-strong select-none"
-      style="font-size: clamp(3.5rem, 17vw, 13rem)"
+      class="pointer-events-none relative -mt-[0.03em] -mb-[0.16em] px-6 text-center font-draft leading-[0.8] tracking-[0.16em] text-rule-strong select-none"
+      aria-hidden="true"
     >
       GITDEBT
     </p>

@@ -61,6 +61,10 @@ const ENDPOINTS: &[Endpoint] = &[
     endpoint("/api/repos/OWNER/REPO/chart.svg", "star history chart"),
     endpoint("/api/repos/OWNER/REPO/card.svg", "repository card"),
     endpoint(
+        "/api/repos/OWNER/REPO/robot.svg",
+        "star count on the visor of the gitdebt robot",
+    ),
+    endpoint(
         "/api/repos/OWNER/REPO/badge.svg",
         "badge with stars and forks",
     ),

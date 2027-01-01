@@ -480,6 +480,7 @@ pub fn router(state: ApiState) -> Router {
         .merge(crate::people::router())
         .merge(crate::shield::router())
         .merge(crate::readme_check::router())
+        .merge(crate::robot_endpoints::router())
         .layer(axum::middleware::from_fn_with_state(
             images_limiter,
             admission,
@@ -1515,6 +1516,7 @@ pub const RESERVED_FIRST_SEGMENTS: &[&str] = &[
     "quickstart",
     "report",
     "research",
+    "robot",
     "robots.txt",
     "sitemap-index.xml",
     "sitemaps",
@@ -3462,7 +3464,7 @@ fn user_stat_svg_response(
     conditional_media_response(request_headers, headers, body.into_bytes())
 }
 
-fn gif_media_response(
+pub(crate) fn gif_media_response(
     request_headers: &HeaderMap,
     bytes: std::sync::Arc<Vec<u8>>,
     short_ttl: bool,
@@ -3896,6 +3898,9 @@ struct ChartQuery {
     /// `ground=1` paints the sheet's own background. See
     /// [`crate::brand::with_ground`].
     ground: Option<String>,
+    /// `pen=robot` puts the gitdebt robot on the pen of one star history. Any
+    /// other value is the plain pen.
+    pen: Option<String>,
 }
 
 impl ChartQuery {
@@ -3913,6 +3918,10 @@ impl ChartQuery {
             axis: TimeAxis::parse(self.type_.as_deref()),
             log_y: matches!(self.log.as_deref(), Some("1") | Some("true")),
             animate: flag_on(self.animate.as_deref()),
+            rider: self
+                .pen
+                .as_deref()
+                .is_some_and(|pen| pen.eq_ignore_ascii_case("robot")),
         }
     }
     /// Parsed + validated date-range spec. 400 on invalid dates or
@@ -3931,8 +3940,10 @@ impl ChartQuery {
             TimeAxis::Date => "date",
             TimeAxis::Timeline => "timeline",
         };
-        let log = if self.opts().log_y { "log" } else { "lin" };
-        format!("{axis}:{log}")
+        let opts = self.opts();
+        let log = if opts.log_y { "log" } else { "lin" };
+        let pen = if opts.rider { ":robot" } else { "" };
+        format!("{axis}:{log}{pen}")
     }
     /// SVG/raster cache fragment, including the explicit animation choice
     /// and the render revision (a renderer redesign must never serve a
@@ -4716,7 +4727,7 @@ impl UsageQuery {
         ChartOpts {
             axis: TimeAxis::parse(self.type_.as_deref()),
             log_y: matches!(self.log.as_deref(), Some("1") | Some("true")),
-            animate: false,
+            ..ChartOpts::default()
         }
     }
     /// Parsed + validated date-range spec. 400 on invalid dates or
@@ -5407,7 +5418,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r27";
+pub(crate) const RENDER_REVISION: &str = "r28";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -6375,7 +6386,7 @@ async fn single_flight_card(
 /// the `Err` arm so moka never memoizes it into the 24h raster cache — the
 /// frame is served short-TTL and re-encoded on the next request once the
 /// star queue catches up. `Failed` carries a real error.
-enum GifMiss {
+pub(crate) enum GifMiss {
     Pending(std::sync::Arc<Vec<u8>>),
     Failed(ApiError),
 }
@@ -6392,7 +6403,7 @@ impl From<ApiError> for GifMiss {
 /// run it once, not once per request. Complete encodes are memoized for
 /// 24h and served `(bytes, short_ttl = false)`; pending encodes are served
 /// `(bytes, true)` and never cached. Errors are never memoized.
-async fn single_flight_gif(
+pub(crate) async fn single_flight_gif(
     cache: &MokaCache<String, std::sync::Arc<Vec<u8>>>,
     key: String,
     init: impl std::future::Future<Output = Result<std::sync::Arc<Vec<u8>>, GifMiss>>,
@@ -6419,7 +6430,7 @@ const MEDIA_CACHE_CONTROL: &str =
 /// must NEVER ride the 4h edge policy.
 const PENDING_CACHE_CONTROL: &str = "public, s-maxage=300, max-age=60";
 
-fn card_cache_control(short_ttl: bool) -> HeaderValue {
+pub(crate) fn card_cache_control(short_ttl: bool) -> HeaderValue {
     if short_ttl {
         HeaderValue::from_static(PENDING_CACHE_CONTROL)
     } else {
@@ -6498,7 +6509,7 @@ fn card_svg_response(request_headers: &HeaderMap, card: RenderedCard) -> axum::r
     conditional_media_response(request_headers, headers, body.into_bytes())
 }
 
-fn card_raster_response(
+pub(crate) fn card_raster_response(
     request_headers: &HeaderMap,
     format: crate::raster::RasterFormat,
     bytes: std::sync::Arc<Vec<u8>>,
@@ -7909,6 +7920,7 @@ mod tests {
                 "quickstart",
                 "report",
                 "research",
+                "robot",
                 "robots.txt",
                 "sitemap-index.xml",
                 "sitemaps",

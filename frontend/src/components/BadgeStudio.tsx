@@ -330,6 +330,7 @@ export function BadgeStudio({
 /** Assets whose natural aspect ratio needs the full row to stay legible. */
 const FULL_WIDTH = new Set([
   "chart",
+  "chart-robot",
   "contributor-grid",
   "panel",
   "og",

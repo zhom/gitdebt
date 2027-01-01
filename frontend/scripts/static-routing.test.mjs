@@ -88,6 +88,7 @@ function validOutput(directory, redirects = null) {
     "pricing",
     "privacy",
     "profile",
+    "robot",
     "templates",
     "terms",
     "tools",
@@ -149,6 +150,7 @@ function validOutput(directory, redirects = null) {
 /leaderboard/ /leaderboard 301
 /pricing/ /pricing 301
 /report/ /report 301
+/robot/ /robot 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301
@@ -289,6 +291,7 @@ test("reserved first segments are never published or resolved as profiles", () =
     "privacy",
     "profile",
     "report",
+    "robot",
     "terms",
     "vs",
     "api",
@@ -363,6 +366,7 @@ test("requires the legacy /u profile prefix to reach the root in one hop", () =>
 /compare/ /compare 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
+/robot/ /robot 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301
@@ -392,6 +396,7 @@ test("rejects a generic two-segment slash rule declared before /u/:login/", () =
 /compare/ /compare 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
+/robot/ /robot 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301
@@ -458,6 +463,7 @@ test("proves badges slash canonicalization is one-way and exactly one hop", () =
 /compare/ /compare 301
 /leaderboard/ /leaderboard 301
 /report/ /report 301
+/robot/ /robot 301
 /privacy/ /privacy 301
 /profile/ /profile 301
 /terms/ /terms 301

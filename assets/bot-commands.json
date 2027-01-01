@@ -8,6 +8,8 @@
   { "group": "This repository", "name": "card", "args": "", "does": "Stars, forks, contributors, languages and the last 90 days in one card." },
   { "group": "This repository", "name": "rank", "args": "", "does": "The GitHub star rank as a badge." },
   { "group": "This repository", "name": "panel", "args": "", "does": "Stars, commits and people behind tabs." },
+  { "group": "This repository", "name": "robot", "args": "", "does": "The star count on the visor of the gitdebt robot." },
+  { "group": "This repository", "name": "surf", "args": "", "does": "Star history, with the robot on the curve." },
   { "group": "This repository", "name": "fix", "args": "", "does": "Broken images in the README, and a patch that replaces them." },
   { "group": "Other repositories", "name": "compare", "args": "owner/repo", "does": "This repository's stars against up to four others." },
   { "group": "Other repositories", "name": "race", "args": "owner/repo", "does": "The same comparison, each one from its first star." },

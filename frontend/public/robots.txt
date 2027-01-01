@@ -1,3 +1,18 @@
+#
+#            ⢀⣀⣀⣠⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣀
+#       ⣀⣤⣶⡏⣰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡆
+#     ⢰⣿⣿⣿⣿⡆⣿⣿⣿⡿⠟⠛⠛⠛⠛⠛⠛⠋⠉⠉⠉⠉⠙⢿⣷
+#     ⠸⠿⢿⣿⣿⡇⢹⣿⡏          ⣀ ⣠ ⠈⣿ ⣦
+#    ⣴⣶⣶⣦⠘⣿⡇⢸⣿⡇  ⠿⣦⣾⠏    ⢙⣿⣏  ⣿⡄⣿
+#    ⣿⣿⣿⣿⡀⣿⣿⠸⣿⡇  ⣴⡿⠻⣷    ⠛⠁⠙⠃ ⣹⡇⢻
+#    ⣿⣿⣿⣿⡇⢻⣿ ⣿⣿             ⣀⣠⣿⡇⠈
+#    ⠹⠿⠿⠿⢃⣾⣿⡆⣿⣿⣷⣦⣤⣤⣤⣶⣶⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿
+#      ⢰⣾⣿⣿⣿⡇⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠏
+#      ⠈⠻⣿⣿⣿⣷⡘⢿⣿⣿⣿⣿⣿⣿⣿⠿⠿⠿⠛⠛⠛⠉⠉⠁
+#          ⠈⠉⠁ ⠉⠉⠉⠉
+#
+# Robots are welcome. The one above lives at https://gitdebt.com/robot
+#
 # Search engines, AI assistants and coding agents may read every page.
 User-agent: *
 User-agent: Googlebot

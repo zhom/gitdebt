@@ -153,6 +153,7 @@ Query parameters, if the defaults do not fit:
 - `rebase=1` (star-history charts): Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts): Calendar dates, or days since the first star.
 - `log=1` (star-history charts): Logarithmic y axis.
+- `pen=robot` (/chart.svg of one repository): Puts the gitdebt robot on the curve.
 - `repos=owner/repo,owner/repo` (/api/chart.svg): Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg): Chooses the chips and their order. `downloads` needs a published package.
 - `signal=active|community|momentum|contributor-ready` (/badge.svg): Shows one signal, or the metrics badge while the repository does not hold it.
@@ -289,6 +290,7 @@ Query parameters, if the defaults do not fit:
 - `rebase=1` (star-history charts): Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts): Calendar dates, or days since the first star.
 - `log=1` (star-history charts): Logarithmic y axis.
+- `pen=robot` (/chart.svg of one repository): Puts the gitdebt robot on the curve.
 - `repos=owner/repo,owner/repo` (/api/chart.svg): Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg): Chooses the chips and their order. `downloads` needs a published package.
 - `signal=active|community|momentum|contributor-ready` (/badge.svg): Shows one signal, or the metrics badge while the repository does not hold it.
@@ -426,6 +428,7 @@ Query parameters, if the defaults do not fit:
 - `rebase=1` (star-history charts): Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts): Calendar dates, or days since the first star.
 - `log=1` (star-history charts): Logarithmic y axis.
+- `pen=robot` (/chart.svg of one repository): Puts the gitdebt robot on the curve.
 - `repos=owner/repo,owner/repo` (/api/chart.svg): Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg): Chooses the chips and their order. `downloads` needs a published package.
 - `signal=active|community|momentum|contributor-ready` (/badge.svg): Shows one signal, or the metrics badge while the repository does not hold it.
@@ -562,6 +565,7 @@ Query parameters, if the defaults do not fit:
 - `rebase=1` (star-history charts): Starts every series at zero, so projects of different ages compare fairly.
 - `type=date|timeline` (star-history charts): Calendar dates, or days since the first star.
 - `log=1` (star-history charts): Logarithmic y axis.
+- `pen=robot` (/chart.svg of one repository): Puts the gitdebt robot on the curve.
 - `repos=owner/repo,owner/repo` (/api/chart.svg): Overlays several repositories on one chart.
 - `metrics=stars,forks,downloads` (/badge.svg): Chooses the chips and their order. `downloads` needs a published package.
 - `signal=active|community|momentum|contributor-ready` (/badge.svg): Shows one signal, or the metrics badge while the repository does not hold it.

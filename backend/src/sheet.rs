@@ -65,6 +65,7 @@ impl Sheet<'_> {
                 escape_xml(self.detail)
             )
         };
+        let footer = brand::moving_lockup(self.width - MARGIN, self.height - 18.0, theme);
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="{aria}">
   <style><![CDATA[
@@ -84,8 +85,8 @@ impl Sheet<'_> {
             muted = theme.muted,
             ink3 = theme.ink_3,
             css = self.css,
-            motion = motion::sheet(&format!("{figure_css}{}", self.motion)),
-            footer = brand::footer_lockup(self.width - MARGIN, self.height - 18.0, theme),
+            motion = motion::sheet(&format!("{figure_css}{}{}", self.motion, footer.css)),
+            footer = footer.svg,
         )
     }
 }

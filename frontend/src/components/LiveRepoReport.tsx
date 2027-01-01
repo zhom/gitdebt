@@ -6,6 +6,7 @@ import { InteractiveRepoSignals } from "@/components/InteractiveRepoSignals";
 import { LiveUserProfile } from "@/components/LiveUserProfile";
 import { RepoHero } from "@/components/RepoHero";
 import { RepoStarChart } from "@/components/RepoStarChart";
+import { Robot } from "@/components/Robot";
 import {
   BODY,
   CAPTION,
@@ -160,6 +161,11 @@ export function LiveRepoReport({ apiBase }: { apiBase: string }) {
   if (!selected || !slug) {
     return (
       <div>
+        <Robot
+          mood="lost"
+          says={window.location.pathname === "/report" ? undefined : "404"}
+          className="mb-10 ml-6 w-48"
+        />
         <h1 className={TITLE}>Enter a public repository</h1>
         <p className={cn(LEAD, MEASURE, "mt-4")}>
           Enter it as owner/repo on the home page, or open gitdebt.com

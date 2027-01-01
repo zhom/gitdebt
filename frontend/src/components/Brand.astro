@@ -7,6 +7,9 @@ import { MARK_VIEWBOX, robotPath } from "@/lib/robot-path";
  * hand. The mark is placed by its ink bounds rather than its artboard, because
  * the artwork leaves ~40% of the square empty and a small mark should spend
  * every pixel on the glyph.
+ *
+ * The mark blinks and glances at the pointer once the page is idle
+ * (`lib/robot-marks.ts`). At rest it is this path.
  */
 const ROBOT_PATH = robotPath(logoSource);
 
@@ -23,15 +26,25 @@ const {
 } = Astro.props;
 ---
 
-<span class="inline-flex min-w-0 items-center gap-2.5">
+<span class="inline-flex min-w-0 items-center gap-2.5" data-robot="mark">
   <svg
-    class:list={[markClass, "block w-auto shrink-0 text-ink"]}
+    class:list={[markClass, "block w-auto shrink-0 overflow-visible text-ink"]}
     viewBox={MARK_VIEWBOX}
     fill="currentColor"
     aria-hidden="true"
     focusable="false"
   >
-    <path d={ROBOT_PATH}></path>
+    <path fill-rule="evenodd" d={ROBOT_PATH}></path>
   </svg>
   {showWordmark && <span class={wordmarkClass}>gitdebt</span>}
 </span>
+
+<script>
+  const animate = () =>
+    void import("@/lib/robot-marks").then(({ animateMarks }) => animateMarks());
+  if ("requestIdleCallback" in window) {
+    requestIdleCallback(animate, { timeout: 4000 });
+  } else {
+    setTimeout(animate, 1500);
+  }
+</script>

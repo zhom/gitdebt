@@ -231,6 +231,32 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
         "a `## Star history` section near the bottom of the README, above License",
     },
     {
+      id: "chart-robot",
+      name: "Star history with a rider",
+      purpose:
+        "The star curve with the gitdebt robot on the pen. Its eyes turn to stars " +
+        "at each milestone.",
+      path: `${base}/chart.svg?pen=robot`,
+      alt: `${slug} star history, drawn by the gitdebt robot`,
+      themed: true,
+      formats: ["svg", "png", "webp", "gif"],
+      group: "headline",
+      placement: "the `## Star history` section, in place of the plain chart",
+    },
+    {
+      id: "robot",
+      name: "Star robot",
+      purpose:
+        "The gitdebt robot with the star count on its visor. It turns around once " +
+        "and counts up again.",
+      path: `${base}/robot.svg`,
+      alt: `${slug} stars on the visor of the gitdebt robot`,
+      themed: true,
+      formats: ["svg", "png", "webp", "gif"],
+      group: "headline",
+      placement: "the top of the README, under the title",
+    },
+    {
       id: "card",
       name: "Repository card",
       purpose:
@@ -707,6 +733,11 @@ export const QUERY_REFERENCE: {
     param: "log=1",
     applies: "star-history charts",
     effect: "Logarithmic y axis.",
+  },
+  {
+    param: "pen=robot",
+    applies: "/chart.svg of one repository",
+    effect: "Puts the gitdebt robot on the curve.",
   },
   {
     param: "repos=owner/repo,owner/repo",

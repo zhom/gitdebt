@@ -5,6 +5,11 @@
 //! inline the canonical repository artwork, recolor it with concrete theme
 //! values, and keep the output deterministic.
 
+use std::sync::LazyLock;
+
+use crate::motion::CYCLE_S;
+use crate::robot::{self, Eyes, Look, Pose};
+use crate::robot_film::{Film, Place, Reel};
 use crate::theme::Theme;
 
 const LOGO_SVG: &str = include_str!("../../assets/gitdebt-logo.svg");
@@ -62,21 +67,76 @@ pub fn themed_logo_mark(x: f32, y: f32, width: f32, theme: &Theme) -> String {
     logo_mark(x, y, width, theme.fg)
 }
 
+const LOCKUP_MARK_W: f32 = 20.0;
+
+/// Where the mark of a footer lockup stands.
+fn lockup_mark(right_x: f32, baseline_y: f32) -> (f32, f32) {
+    // The monospace wordmark occupies roughly 48 units at 11px. Leave a
+    // deliberate 10-unit gutter so the robot never collides with the `g`,
+    // even when a renderer substitutes a slightly wider system monospace.
+    // The glyph is centred on the wordmark's x-height, not on its baseline.
+    (
+        right_x - 86.0,
+        baseline_y - 4.0 - mark_height(LOCKUP_MARK_W) / 2.0,
+    )
+}
+
 /// Compact bottom-right logo + wordmark used by chart and card footers.
 ///
 /// The supplied coordinates are the right edge and text baseline, matching
 /// the existing right-anchored footer labels.
 pub fn footer_lockup(right_x: f32, baseline_y: f32, theme: &Theme) -> String {
-    const MARK_W: f32 = 20.0;
-    // The monospace wordmark occupies roughly 48 units at 11px. Leave a
-    // deliberate 10-unit gutter so the robot never collides with the `g`,
-    // even when a renderer substitutes a slightly wider system monospace.
-    let mark_x = right_x - 86.0;
-    // Centre the glyph on the wordmark's x-height rather than its baseline.
-    let mark_y = baseline_y - 4.0 - mark_height(MARK_W) / 2.0;
+    lockup(right_x, baseline_y, theme, "")
+}
+
+/// [`footer_lockup`] whose robot watches the sheet draw itself. The rules go
+/// into the motion stylesheet of the sheet.
+pub fn moving_lockup(right_x: f32, baseline_y: f32, theme: &Theme) -> Reel {
+    static FILM: LazyLock<Film> = LazyLock::new(onlooker);
+    let (x, y) = lockup_mark(right_x, baseline_y);
+    let reel = FILM.reel(
+        "robot",
+        "robot-still",
+        &Place {
+            x,
+            y,
+            width: LOCKUP_MARK_W,
+            ink: theme.muted,
+            ground: None,
+        },
+    );
+    Reel {
+        svg: lockup(right_x, baseline_y, theme, &reel.svg),
+        css: reel.css,
+    }
+}
+
+/// It looks up at the drawing while the pen runs, turns once around when the
+/// pen lands, and then rests as the logo.
+fn onlooker() -> Film {
+    // Few views: this film travels with every moving asset.
+    let mut film = Film::new(14.0);
+    let rest = Look::at(robot::rest());
+    let watching = Look::at(Pose {
+        yaw: -0.5,
+        pitch: 0.22,
+        roll: 0.06,
+    });
+    film.hold(&rest, 0.3);
+    film.turn(0.4, &rest, &watching);
+    film.hold_until(&watching, 3.0);
+    film.spin(0.9, watching.pose, Eyes::Star);
+    film.hold(&rest, 3.6);
+    film.blink(&rest);
+    film.hold_until(&rest, CYCLE_S);
+    film
+}
+
+fn lockup(right_x: f32, baseline_y: f32, theme: &Theme, film: &str) -> String {
+    let (mark_x, mark_y) = lockup_mark(right_x, baseline_y);
     format!(
-        "  <a href=\"https://gitdebt.com\" target=\"_blank\" rel=\"noopener\" aria-label=\"gitdebt\">\n{}    <text class=\"footer-link\" x=\"{right_x:.1}\" y=\"{baseline_y:.1}\" text-anchor=\"end\" fill=\"{muted}\" font-family=\"ui-sans-serif, system-ui, sans-serif\" font-size=\"13\" font-weight=\"600\">gitdebt</text>\n  </a>\n",
-        logo_mark(mark_x, mark_y, MARK_W, theme.muted),
+        "  <a href=\"https://gitdebt.com\" target=\"_blank\" rel=\"noopener\" aria-label=\"gitdebt\">\n{film}  <g class=\"robot-still\">{}</g>\n    <text class=\"footer-link\" x=\"{right_x:.1}\" y=\"{baseline_y:.1}\" text-anchor=\"end\" fill=\"{muted}\" font-family=\"ui-sans-serif, system-ui, sans-serif\" font-size=\"13\" font-weight=\"600\">gitdebt</text>\n  </a>\n",
+        logo_mark(mark_x, mark_y, LOCKUP_MARK_W, theme.muted).trim(),
         muted = theme.muted,
     )
 }

@@ -220,6 +220,30 @@ Charts letter at 1:1: the viewBox width is the **measured** width
 (`usePlotWidth`). A fixed viewBox stretched to fit condenses every label to a
 third of its width on a phone.
 
+## The robot
+
+The logo is one view of a solid head. `assets/robot-model.json` holds that head
+and the camera of the artwork, and every view comes out in the logo's own hand:
+flat ink, with a gap of one width between two faces. There is no shading, no
+second tone and no live 3D. A view is one path.
+
+- At rest a robot is the artwork's own path, not a likeness of it. It returns
+  there after every movement.
+- The mark in the header stays the logo first. It blinks, and it glances at the
+  pointer by a few degrees. It never grows and nothing touches it.
+- Large movement has its own places: the foot of the sheet, `/robot`, a page that
+  waits and a page that found nothing.
+- The visor shows eyes or lettering, never both. The letters are strokes of the
+  eyes' weight.
+- It is happy or neutral about a repository, never sad.
+- Each of these also works from the keyboard or needs no hand at all, and reduced
+  motion leaves the logo still.
+
+What a curious reader finds: the note on the back, five pokes, sleep after half a
+minute, the words `stars`, `todo` and `robot` typed on any page, the Konami code,
+the console, `curl https://gitdebt.com/robot`, and a few star counts that the
+README robot comments on (`robot_card.rs`).
+
 ## Actions
 
 Four kinds:

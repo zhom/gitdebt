@@ -379,6 +379,14 @@ impl<'a> Overlay<'a> {
         }
         let (parts, parts_css) = self.parts(&heads);
         css.push_str(&parts_css);
+        let (right, baseline) = (self.width - MARGIN, self.height - 18.0);
+        let footer = if animate {
+            let footer = brand::moving_lockup(right, baseline, theme);
+            css.push_str(&footer.css);
+            footer.svg
+        } else {
+            brand::footer_lockup(right, baseline, theme)
+        };
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="{aria}">
   <style><![CDATA[
@@ -412,7 +420,6 @@ impl<'a> Overlay<'a> {
             } else {
                 self.station(at)
             },
-            footer = brand::footer_lockup(self.width - MARGIN, self.height - 18.0, theme),
         )
     }
 

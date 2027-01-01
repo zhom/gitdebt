@@ -412,7 +412,10 @@ export function ChartFrame({
       <figcaption className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
         {title && <span className={FIELD}>{title}</span>}
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+        {/* The basis is the width in which the controls fit on two lines. With
+            less room beside the title they take the line below it. A zero basis
+            never wraps: it squeezes them until the labels overlap. */}
+        <div className="flex min-w-0 grow basis-[min(100%,24rem)] flex-wrap items-center gap-x-3 gap-y-2">
           <Segmented
             role="radiogroup"
             aria-label="Range"

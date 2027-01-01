@@ -265,7 +265,9 @@ function MetricGroup({
         <p className={CAPTION}>{GROUP_COPY[group]}</p>
       </div>
 
-      <div className="mt-4 overflow-x-auto border border-rule-strong bg-paper">
+      {/* Positioned, so that the cells' screen-reader text scrolls with the table
+          and does not make the page wider than a phone. */}
+      <div className="relative mt-4 overflow-x-auto border border-rule-strong bg-paper">
         <table className="w-full min-w-[42rem] border-collapse text-left">
           <thead>
             <tr className="border-b border-rule-strong">

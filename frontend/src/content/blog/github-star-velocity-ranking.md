@@ -20,7 +20,7 @@ tags:
   - commit history
   - repository health
 title: "GitHub star velocity ranking: How to compare repos fairly"
-updatedDate: "2026-12-15"
+updatedDate: "2027-01-01"
 ---
 
 A GitHub star velocity ranking is a computed list of [stars gained over a window you pick](https://ghtrends.dev/daily/), such as 1, 7 or 30 days, sorted from highest to lowest. It is not an official GitHub ranking, and a spike says nothing about maintenance. Read it next to the repository's commit history, the second, independent source that shows whether the project is alive.
@@ -72,7 +72,7 @@ A GitHub star velocity ranking can mislead in five ways, each with a check.
 
 1. Small-base inflation. A handful of stars on a tiny repository produces a large relative figure. Read the relative figure beside the absolute count.
 2. Single-event spikes. A launch post packs weeks of attention into a day or two. The arXiv study [2511.04453](https://arxiv.org/abs/2511.04453) looks at Hacker News launches. Before you quote any figure from it, check its sample size, whether it reports means or medians, and the limits its authors state. Then open the commit history to see what the maintainers did after the spike.
-3. Window choice. State which window a figure uses, as the [gitdebt leaderboard](https://gitdebt.com/leaderboard) does with its 1, 7 and 30-day columns.
+3. Window choice. State which window a figure uses, as the [gitdebt leaderboard](https://gitdebt.com/leaderboard) does with its 7-day and 30-day columns.
 4. Inorganic stars. Suspected fake stars are a studied industry topic. The arXiv paper [2412.13459](https://arxiv.org/abs/2412.13459), "4.5 Million (Suspected) Fake Stars in GitHub", is one place to read the method and its limits. gitdebt does not flag stars as fake, real or suspicious, does not score accounts, and stores star dates and day counts only, never stargazer profiles, as [how gitdebt works](https://gitdebt.com/about) explains.
 5. Unstars. gitdebt reads GitHub's own star history, which is net of unstars, so a day can show a smaller gain than the number of people who starred that day.
 
@@ -188,4 +188,6 @@ A spike matched by a burst of commits needs less scrutiny. A spike over a quiet 
 
 ## Sources
 
-[GitHub Trending Today: Repositories Gaining the Most Stars](https://ghtrends.dev/daily/) · [Saving repositories with stars - GitHub Docs](https://docs.github.com/en/get-started/exploring-projects-on-github/saving-repositories-with-stars) · [What's in a GitHub Star? Understanding Repository Starring…](https://arxiv.org/abs/1811.07643) · [GitHub star velocity leaderboard](https://gitdebt.com/leaderboard) · [How gitdebt works: methodology and data sources](https://gitdebt.com/about) · [REST API endpoints for starring - GitHub Docs](https://docs.github.com/en/rest/activity/starring) · [angular/angular — star history & stats · gitdebt](https://gitdebt.com/angular/angular) · [Compare GitHub star history](https://gitdebt.com/compare). Every other source is linked where the article cites it.
+[GitHub Trending Today: Repositories Gaining the Most Stars](https://ghtrends.dev/daily/) · [Saving repositories with stars - GitHub Docs](https://docs.github.com/en/get-started/exploring-projects-on-github/saving-repositories-with-stars) · [What's in a GitHub Star? Understanding Repository Starring…](https://arxiv.org/abs/1811.07643) · [GitHub star velocity leaderboard](https://gitdebt.com/leaderboard) · [How the GitHub Trending Algorithm Actually Works | RepoBoost](https://buygithub.com/blog/how-github-stars-work/) · [How gitdebt works: methodology and data sources](https://gitdebt.com/about) · [REST API endpoints for starring - GitHub Docs](https://docs.github.com/en/rest/activity/starring) · [Compare GitHub star history](https://gitdebt.com/compare). Every other source is linked where the article cites it.
+
+Facts checked on 1 January 2027 against 12 sources.

@@ -19,10 +19,10 @@ tags:
   - complexity
   - refactoring
 title: "Code churn hotspots: find the files that change most in git"
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-01"
 ---
 
-Code churn hotspots are files that change often and are also complex or widely shared. Find them by counting changes per file with `git log --name-only` or `--numstat` over a fixed time window, then pair each count with a complexity measure. A high count is a reason to inspect a file. It doesn't prove instability or defects.
+Code churn hotspots are files that change often and are also complex or widely shared. Find them by [counting changes per file](https://gitdebt.com/blog/most-revisited-files-git) with `git log --name-only` or `--numstat` over a fixed time window, then pair each count with a complexity measure. A high count is a reason to inspect a file. It doesn't prove instability or defects.
 
 In a large repository where you can't read every file, hotspots point to the ones that keep getting revisited.
 

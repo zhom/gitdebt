@@ -20,7 +20,7 @@ tags:
   - star history
   - open source
 title: "GitHub Insights: what each view shows on repos you don't own"
-updatedDate: "2026-12-14"
+updatedDate: "2027-01-01"
 ---
 
 GitHub Insights has no single meaning: it can be a repository's Insights tab, insights for Projects charts, or a third-party tool such as git-insights/git-insights. To start with the tab, open the repository and click Insights. [Projects charts are built from project data](https://docs.github.com/en/issues/planning-and-tracking-with-projects/viewing-insights-from-your-project/about-insights-for-projects), and [git-insights is its own analytics tool](https://github.com/git-insights/git-insights). To judge a repository, read its commit history too.
@@ -55,7 +55,7 @@ All four are graphs in a repository's Insights tab.
 
 2. Contributors: commits, under stated rules. The Docs page on [viewing a project's contributors](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-a-projects-contributors) says merge commits and empty commits aren't counted. Read it for how many different names appear and whether one name dominates. It can't show who reviewed, triaged, wrote docs or answered questions, because none of that leaves a counted commit.
 
-3. Commits: weekly volume. The Docs on [analyzing changes to a repository's content](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/analyzing-changes-to-a-repositorys-content) describe a commit activity graph covering the last year. Look for steady bars versus a flat line that started months ago. It can't tell you whether a commit was a feature, a typo fix or a bot update, or whether anyone reviewed it.
+3. Commits: weekly volume. The Docs on [analyzing changes to a repository's content](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/analyzing-changes-to-a-repositorys-content) describe a [commit activity graph](https://gitdebt.com/blog/github-commit-activity-metrics) covering the last year. Look for steady bars versus a flat line that started months ago. It can't tell you whether a commit was a feature, a typo fix or a bot update, or whether anyone reviewed it.
 
 4. Code frequency: line churn. The same Docs page says the graph shows content additions and deletions for each week in the repository's history. Read it for the shape: steady small changes, or one huge spike followed by silence. Generated files, vendored code and renames inflate the totals as easily as real work does.
 

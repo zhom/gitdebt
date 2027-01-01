@@ -7863,7 +7863,7 @@ impl IntoResponse for ApiError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -8549,7 +8549,7 @@ mod tests {
     /// Full `ApiState` over the test database, or `None` (test no-ops)
     /// when `GITDEBT_TEST_DATABASE_URL` is unset — the same gating
     /// convention as the integration suites.
-    async fn test_db_state() -> Option<ApiState> {
+    pub(crate) async fn test_db_state() -> Option<ApiState> {
         let db = crate::test_db::shared().await?;
         let rate = std::sync::Arc::new(
             crate::rate_limit::RateLimitTracker::load(db.clone())

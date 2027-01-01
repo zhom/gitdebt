@@ -21,19 +21,46 @@ use crate::repo_endpoints::{StatQuery, is_valid_slug, stat_svg_motion};
 use crate::robot_card::{self, RobotCard};
 use crate::theme::theme_for;
 
+/// One route for each format. A pattern in the last segment would take every
+/// wrong address under a repository from the 404 that names the closest ones.
 pub(crate) fn router() -> Router<ApiState> {
-    Router::new().route("/api/repos/{owner}/{repo}/{robot}", get(robot))
+    [Format::Svg, Format::Gif, Format::Png, Format::Webp]
+        .into_iter()
+        .fold(Router::new(), |router, format| {
+            let path = format!("/api/repos/{{owner}}/{{repo}}/robot.{}", format.extension());
+            router.route(
+                &path,
+                get(move |state, path, query, headers| robot(format, state, path, query, headers)),
+            )
+        })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Svg,
+    Gif,
+    Png,
+    Webp,
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Svg => "svg",
+            Self::Gif => "gif",
+            Self::Png => "png",
+            Self::Webp => "webp",
+        }
+    }
 }
 
 async fn robot(
+    format: Format,
     State(state): State<ApiState>,
-    Path((owner, repo, file)): Path<(String, String, String)>,
+    Path((owner, repo)): Path<(String, String)>,
     Query(q): Query<StatQuery>,
     request_headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let Some(extension) = file.strip_prefix("robot.") else {
-        return Err(ApiError::not_found("there is no such image"));
-    };
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
@@ -47,8 +74,9 @@ async fn robot(
     let pending = stars.is_none();
     let card = RobotCard { repo: &name, stars };
 
-    let format = match extension {
-        "svg" => {
+    let extension = format.extension();
+    let format = match format {
+        Format::Svg => {
             let svg = stat_svg_motion(robot_card::render(&card, theme), q.animate());
             let mut headers = HeaderMap::new();
             headers.insert(
@@ -62,10 +90,9 @@ async fn robot(
                 q.finish(svg, theme).into_bytes(),
             ));
         }
-        "gif" => None,
-        "png" => Some(RasterFormat::Png),
-        "webp" => Some(RasterFormat::Webp),
-        _ => return Err(ApiError::bad_request("use .svg, .gif, .png or .webp")),
+        Format::Gif => None,
+        Format::Png => Some(RasterFormat::Png),
+        Format::Webp => Some(RasterFormat::Webp),
     };
     let shade = if theme.dark { "dark" } else { "light" };
     let key = format!("robot:{name}|{extension}|{shade}|{stars:?}|{RENDER_REVISION}");
@@ -97,4 +124,34 @@ async fn robot(
         bytes,
         pending,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    /// Only the four image addresses are taken. The router alone answers any
+    /// other one with its own 404, and the application with the closest routes.
+    #[tokio::test]
+    async fn a_wrong_address_is_left_to_the_404_that_helps() {
+        let Some(state) = crate::api::tests::test_db_state().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let app = super::router().with_state(state);
+        for (path, status) in [
+            ("robot.svg", StatusCode::OK),
+            ("robot.gif", StatusCode::OK),
+            ("robot.txt", StatusCode::NOT_FOUND),
+            ("star-history", StatusCode::NOT_FOUND),
+        ] {
+            let request = Request::get(format!("/api/repos/gitdebt-test-robot/none/{path}"))
+                .body(Body::empty())
+                .expect("request");
+            let response = app.clone().oneshot(request).await.expect("response");
+            assert_eq!(response.status(), status, "{path}");
+        }
+    }
 }

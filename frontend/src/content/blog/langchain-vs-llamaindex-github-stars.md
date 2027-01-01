@@ -16,9 +16,10 @@ tags:
   - llm frameworks
   - repository health
 title: Does LangChain or LlamaIndex have more GitHub stars right now?
+updatedDate: "2027-01-01"
 ---
 
-**`langchain-ai/langchain` leads the LangChain vs LlamaIndex GitHub stars comparison with 151,335 stars, while `run-llama/llama_index` has 53,425, according to [CountDeck's live star race](https://countdeck.app/race/langchain-vs-llamaindex) on December 29, 2026. The gap is 97,910 stars, and LangChain is gaining them faster.** A star count measures attention to a repository and doesn't show which framework fits your job.
+**`langchain-ai/langchain` leads the LangChain vs LlamaIndex GitHub stars comparison with 151,430 stars, while `run-llama/llama_index` has 53,427, according to [CountDeck's live star race](https://countdeck.app/race/langchain-vs-llamaindex) on Jan 1, 2027. The gap is 98,003 stars, and LangChain is gaining them faster.** A star count measures attention to a repository and doesn't show which framework fits your job.
 
 > **Key Takeaways**
 > - Calendar date shows which repository gained stars in the same month. Days since first star compares both at the same age.
@@ -28,15 +29,15 @@ title: Does LangChain or LlamaIndex have more GitHub stars right now?
 
 ## LangChain vs LlamaIndex GitHub stars: which repository has more?
 
-`langchain-ai/langchain` has more stars than `run-llama/llama_index`: 151,335 against 53,425 on December 29, 2026, according to [CountDeck's LangChain and LlamaIndex star race](https://countdeck.app/race/langchain-vs-llamaindex). Dividing the larger count by the smaller gives a ratio of about 2.83 to 1.
+`langchain-ai/langchain` has more stars than `run-llama/llama_index`: 151,430 against 53,427 on Jan 1, 2027, according to [CountDeck's LangChain and LlamaIndex star race](https://countdeck.app/race/langchain-vs-llamaindex). Dividing the larger count by the smaller gives a ratio of about 2.83 to 1.
 
 ![Illustration for LangChain vs LlamaIndex GitHub stars: which repository has more?](https://api.birchseek.com/m/tLgXvw-WTKezRbAaaseBRaJoqLn7Lhsf.webp)
 
 | Criterion | LangChain | LlamaIndex |
 | --- | --- | --- |
 | Exact slug | `langchain-ai/langchain` | `run-llama/llama_index` |
-| Stars on December 29, 2026 | 151,335 | 53,425 |
-| Stars gained per day, 30-day pace | about 39.5 | about 12.1 |
+| Stars on Jan 1, 2027 | 151,430 | 53,427 |
+| Stars gained per day, 30-day pace | about 37.9 | about 10.9 |
 | Main job | Agent orchestration | Data-heavy LLM apps |
 
 Subtract two counts only when they share a reading date. If you read LlamaIndex today and LangChain 7 days later, the later total includes a week of extra stars. At CountDeck's pace, that delay alone would add about 277 stars to the gap.
@@ -61,7 +62,7 @@ The star leader may still be the wrong tool for your job. [LangChain's own compa
 
 ## How has the LangChain vs LlamaIndex GitHub stars gap grown over time?
 
-`langchain-ai/langchain` is gaining stars faster than `run-llama/llama_index`: about 39.5 a day against 12.1 at the 30-day pace, according to [CountDeck's reading on December 29, 2026](https://countdeck.app/race/langchain-vs-llamaindex). That pace describes one window and can change.
+`langchain-ai/langchain` is gaining stars faster than `run-llama/llama_index`: about 37.9 a day against 10.9 at the 30-day pace, according to [CountDeck's reading on Jan 1, 2027](https://countdeck.app/race/langchain-vs-llamaindex). That pace describes one window and can change.
 
 To see how each total accumulated before that window, chart both star histories. gitdebt shows star history for public repositories [with no sign-in](https://gitdebt.com/blog/github-repository-analytics-free).
 
@@ -146,4 +147,4 @@ Before a major upgrade, open the same report and compare it with your dated note
 
 [CountDeck's live star race](https://countdeck.app/race/langchain-vs-llamaindex) · [langchain-ai/langgraph (GitHub)](https://github.com/langchain-ai/langgraph) · [LangChain vs LlamaIndex: from retrieval to reliable AI…](https://www.langchain.com/resources/langchain-vs-llamaindex) · [GitHub repository analytics free: Stars vs commit history](https://gitdebt.com/blog/github-repository-analytics-free) · [Compare GitHub star history](https://gitdebt.com/compare) · [Saving repositories with stars - GitHub Docs](https://docs.github.com/en/get-started/exploring-projects-on-github/saving-repositories-with-stars) · [run-llama/llama_index README](https://github.com/run-llama/llama_index) · [LangChain overview - Docs by LangChain](https://docs.langchain.com/oss/python/langchain/overview). Every other source is linked where the article cites it.
 
-Facts checked on 29 December 2026 against 14 sources.
+Facts checked on 1 January 2027 against 14 sources.

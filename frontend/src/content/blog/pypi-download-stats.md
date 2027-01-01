@@ -20,6 +20,7 @@ tags:
   - clickpy
   - bigquery
 title: "PyPI download stats: how to read them and check upkeep"
+updatedDate: "2027-01-01"
 ---
 
 PyPI download stats come from [PyPI's own BigQuery public datasets](https://pypi.org/stats/) and public dashboard, plus third-party sites such as pypistats.org, [pepy.tech](https://www.pepy.tech/) and ClickPy. Each figure counts download events, not users, so a CI run or a repeat install adds to it. Downloads show how often a package is fetched, but they can't tell you whether anyone still maintains it.
@@ -43,7 +44,7 @@ Four things add events without adding users:
 - Repeat downloads. Fetching the same version again counts again.
 - Mirrors. A mirror may fetch a file once and serve many machines behind it, so one event can stand for several installs.
 
-[Pepy](https://www.pepy.tech/) says its checker "shows downloads for the latest available complete day and the 7-day and 30-day windows ending on that day."
+[Pepy](https://www.pepy.tech/) says its checker "shows downloads for yesterday" and for the 7-day and 30-day windows ending on that day, all in UTC.
 
 [PyPI's statistics page](https://pypi.org/stats/) says it provides "public datasets, including download statistics and metadata via BigQuery." The [pypistats.org page for `__all__`](https://pypistats.org/packages/__all__) says its figures "indicate downloads across all packages on PyPI."
 
@@ -62,7 +63,7 @@ The right PyPI download stats source depends on your question: a custom query, P
 | BigQuery public datasets | Custom questions over raw download data | A SQL query |
 | PyPI dashboard | Usage and performance of PyPI itself | None, public page |
 | pypistats.org | Quick per-package lookups | None, search by name |
-| pepy.tech | Latest day plus 7-day and 30-day totals | No signup or API key |
+| pepy.tech | Yesterday (UTC) plus 7-day and 30-day totals ending on that day | No signup or API key |
 | ClickPy | Charts by version, Python version and system | None, browse dashboards |
 
 The [pypi.org statistics page](https://pypi.org/stats/) lists two first-party sources: public datasets on BigQuery that include download statistics, and a public dashboard with statistics on usage and performance.
@@ -174,7 +175,7 @@ A repository nobody has analyzed yet shows a placeholder and queues the work. To
 
 ### Why do pypistats.org and pepy.tech show different download numbers for the same package?
 
-They report different windows. [Pepy](https://www.pepy.tech/) shows the latest available complete day plus 7-day and 30-day windows ending on that day, while [pypistats.org](https://pypistats.org/packages/__all__) shows last day, last week and last month. Compare the same window on both sites before treating a gap as an error.
+They report different windows. [Pepy](https://www.pepy.tech/) shows downloads for yesterday plus 7-day and 30-day windows ending on that day, all in UTC, while [pypistats.org](https://pypistats.org/packages/__all__) shows last day, last week and last month. Compare the same window on both sites before treating a gap as an error.
 
 ### Does PyPI still show download counts, or do I need another site?
 
@@ -182,7 +183,7 @@ They report different windows. [Pepy](https://www.pepy.tech/) shows the latest a
 
 ### How fresh is the data on these sites?
 
-[pypistats.org](https://pypistats.org/) and [ClickPy](https://clickpy.clickhouse.com/) both say their data is updated daily. Pepy's checker reports the latest available complete day, so today's downloads won't show yet. Check the date on each page before comparing numbers.
+[pypistats.org](https://pypistats.org/) and [ClickPy](https://clickpy.clickhouse.com/) both say their data is updated daily. Pepy's checker uses yesterday (UTC) as the end date even when data is missing, so today's downloads won't show yet. Check the date on each page before comparing numbers.
 
 ### Do high PyPI downloads mean a package is maintained?
 
@@ -203,3 +204,5 @@ Look up the repository for any PyPI dependency at [gitdebt.com](https://gitdebt.
 ## Sources
 
 [Statistics · PyPI](https://pypi.org/stats/) · [PyPI Stats: Python Package Downloads | pepy.tech](https://www.pepy.tech/) · [PyPI Download Stats](https://pypistats.org/packages/__all__) · [PyPI downloads stats for pip - clickpy.clickhouse.com](https://clickpy.clickhouse.com/dashboard/pip) · [PyPI Download Stats](https://pypistats.org/) · [PEP 503 – Simple Repository API](https://peps.python.org/pep-0503/) · [PyPI downloads stats - ClickPy](https://clickpy.clickhouse.com/)
+
+Facts checked on 1 January 2027 against 7 sources.

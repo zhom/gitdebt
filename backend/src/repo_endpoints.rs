@@ -354,10 +354,7 @@ pub(crate) async fn first_analysis(
     if repo_analysis::is_terminal(db, repo).await? {
         return Ok(FirstAnalysis::Unavailable);
     }
-    // One request is one person or agent that waits, so it goes ahead of the
-    // catalog backfill, with no popularity bonus.
-    repo_analysis::enqueue_prioritized(db, repo, repo_analysis::VISITOR_PRIORITY_FLOOR, None)
-        .await?;
+    repo_analysis::enqueue_prioritized(db, repo, repo_analysis::WAITING_PRIORITY, None).await?;
     if let Ok(_permit) = ANALYSIS_WAITERS.try_acquire() {
         let deadline = tokio::time::Instant::now() + wait;
         while tokio::time::Instant::now() < deadline {

@@ -565,14 +565,18 @@ async fn health_data_gives_an_estimate_and_queues_the_analysis() {
         let body = body_json(response).await;
         assert_eq!(body["ready"], false);
         assert_eq!(body["retry_after"], wait);
-        let queued: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM repo_analysis_queue WHERE repo = $1 AND status = 'pending')",
+        let priority: Option<i64> = sqlx::query_scalar(
+            "SELECT priority FROM repo_analysis_queue WHERE repo = $1 AND status = 'pending'",
         )
         .bind(&repo)
-        .fetch_one(&site.db.pool)
+        .fetch_optional(&site.db.pool)
         .await
         .unwrap();
-        assert!(queued, "{file} promises an analysis that is in the queue");
+        let priority = priority.expect("the answer promises an analysis that is in the queue");
+        assert!(
+            priority > gitdebt::repo_analysis::WARM_PRIORITY,
+            "{file} waits behind the bulk work"
+        );
     }
 
     // The analysis lands while the request waits.

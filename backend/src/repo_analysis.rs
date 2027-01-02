@@ -62,6 +62,10 @@ pub const INTERACTIVE_PRIORITY: i64 = 1_000_000_000_000;
 /// warming a login's whole starred list must never outrank the report the
 /// next visitor is actually watching.
 pub const WARM_PRIORITY: i64 = 1_000_000;
+/// Priority for the first analysis of a repository that an anonymous request
+/// waits for: exactly one repository per request. Every bulk band is below it,
+/// or a crawler that opens profiles would fill the queue ahead of the answer.
+pub const WAITING_PRIORITY: i64 = 1_000_000_000;
 /// The band boundary between "a person is waiting on this" and "backfill".
 ///
 /// Sorting alone is not reservation: when every worker slot holds a
@@ -80,7 +84,8 @@ pub const VISITOR_PRIORITY_FLOOR: i64 = 1_000;
 /// below it. If that ever stopped holding, reserving workers for visitors
 /// would silently reserve them for the backfill instead.
 const _: () = assert!(
-    INTERACTIVE_PRIORITY > VISITOR_PRIORITY_FLOOR
+    INTERACTIVE_PRIORITY > WAITING_PRIORITY
+        && WAITING_PRIORITY > WARM_PRIORITY
         && WARM_PRIORITY > VISITOR_PRIORITY_FLOOR
         && VISITOR_PRIORITY_FLOOR > 0
 );

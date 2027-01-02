@@ -196,7 +196,8 @@ npm --prefix extension run package
 - An analysis that runs longer than `repo_analysis::LONG_RUN` keeps its worker
   only while less than half of the pool holds such runs (`long_run`), so a small
   repository never waits for a giant. A request never shortens the back-off of a
-  failed job.
+  failed job. One that waits for its first analysis goes ahead of all bulk work
+  (`WAITING_PRIORITY`).
 - The data App signs each git transfer (`GithubClient::git_authorization`):
   GitHub refuses anonymous clones from a busy address. A personal token signs
   none, because it may open private repositories.

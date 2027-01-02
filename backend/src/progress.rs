@@ -186,7 +186,7 @@ struct RawProgress {
     analysis_started_at: Option<DateTime<Utc>>,
     analysis_total_units: Option<i64>,
     analysis_completed_units: i64,
-    analysis_median_ms: i64,
+    analyses_per_minute: Option<f64>,
     repo_last_duration_ms: Option<i64>,
     analysis_complete: bool,
     analysis_scope_commits: Option<i64>,
@@ -272,7 +272,7 @@ impl ProgressSnapshot {
             .star_next_attempt_at
             .filter(|retry| star_phase.active() && *retry > Utc::now());
         let star_eta = match star_phase {
-            ProgressPhase::Pending | ProgressPhase::Retrying => star_wait_seconds(
+            ProgressPhase::Pending | ProgressPhase::Retrying => queue_wait_seconds(
                 raw.star_position,
                 raw.star_reads_per_minute,
                 star_retry_at.map(|retry| (retry - Utc::now()).num_seconds().max(0) as u64),
@@ -290,8 +290,10 @@ impl ProgressSnapshot {
             _ if raw.analysis_complete && raw.analysis_truncated => Some("recent_window"),
             _ => None,
         };
+        let running = raw.analysis_status.as_deref() == Some("in_progress");
         let elapsed = raw
             .analysis_started_at
+            .filter(|_| running)
             .map(|started| (Utc::now() - started).num_seconds().max(0) as u64);
         let completed_scope = raw
             .analysis_complete
@@ -334,7 +336,7 @@ impl ProgressSnapshot {
         let analysis_backoff_seconds = analysis_retry_at
             .map(|retry| (retry - Utc::now()).num_seconds().max(0) as u64)
             .unwrap_or(0);
-        let analysis_eta = if raw.analysis_status.as_deref() == Some("in_progress") {
+        let analysis_eta = if running {
             match (elapsed, analysis_processed, analysis_total) {
                 // The commit walk is the measured part of a run; saving and
                 // finishing are not. Scale the extrapolation instead of adding
@@ -352,8 +354,7 @@ impl ProgressSnapshot {
             raw.analysis_position.and_then(|position| {
                 pending_analysis_eta_seconds(
                     position,
-                    configured_analysis_workers() as u64,
-                    raw.analysis_median_ms,
+                    raw.analyses_per_minute,
                     raw.repo_last_duration_ms,
                     analysis_backoff_seconds,
                 )
@@ -402,100 +403,119 @@ impl ProgressSnapshot {
     }
 }
 
-/// Wait for a job that has not started yet.
+/// Wait for an analysis that has not started yet.
 ///
-/// The fleet median describes the jobs queued *ahead* of this one; this
-/// repository's own last measured run describes its own wave, and it is taken
-/// as measured. It used to be capped by the fleet median on the theory that
-/// the queued run is only an incremental re-analysis, but the cases that make
-/// a run expensive — a bumped `CURRENT_ANALYSIS_REVISION`, an evicted clone —
-/// are exactly the ones that skip the head-unchanged branch and re-walk the
-/// whole window. Over-estimating from this repository's own evidence is the
-/// honest direction to be wrong in.
+/// The jobs ahead of it take as long as the fleet's measured rate says. Its
+/// own run takes what this repository's last one took, as measured: the cases
+/// that make a run expensive (a new analysis revision, an evicted clone) are
+/// the ones that walk the whole history again.
 ///
-/// A repository that has never been analyzed contributes nothing of its own.
-/// When nothing is queued ahead of it either and it is not parked in backoff,
-/// every input to the number would be a statistic about unrelated
-/// repositories — return `None` and let the client say it is still measuring
-/// rather than state a confident wait that the viewed repository had no part
-/// in.
+/// A repository that was never analyzed has no figure of its own, so with
+/// nothing ahead of it every input would be a statistic about unrelated
+/// repositories. The answer is then `None`, and the client says that it is
+/// still measuring.
 fn pending_analysis_eta_seconds(
     position: i64,
-    workers: u64,
-    fleet_median_ms: i64,
+    finished_per_minute: Option<f64>,
     repo_last_duration_ms: Option<i64>,
     backoff_seconds: u64,
 ) -> Option<u64> {
-    let waves = (position.max(1) as u64).div_ceil(workers.max(1));
-    let fleet = (fleet_median_ms.max(1) as u64).div_ceil(1_000);
-    let queue_wait = waves.saturating_sub(1).saturating_mul(fleet);
-    let own = repo_last_duration_ms
-        .map(|ms| (ms.max(1) as u64).div_ceil(1_000))
-        .or_else(|| (queue_wait > 0).then_some(fleet));
-    match own {
-        Some(own) => Some(
-            backoff_seconds
-                .saturating_add(queue_wait)
-                .saturating_add(own),
-        ),
+    let ahead = position.max(1) - 1;
+    let own = repo_last_duration_ms.map(|ms| (ms.max(1) as u64).div_ceil(1_000));
+    let wait = match (own, ahead) {
+        (Some(own), 0) => own,
+        (Some(own), ahead) => queue_wait_seconds(Some(ahead), finished_per_minute, None)? + own,
         // Backoff is a measurement of this row, not of the fleet: it is worth
-        // reporting on its own even when nothing else about the job is known.
-        None => (backoff_seconds > 0).then_some(backoff_seconds),
-    }
+        // reporting when nothing else about the job is known.
+        (None, 0) if backoff_seconds > 0 => 0,
+        (None, 0) => return None,
+        (None, _) => queue_wait_seconds(Some(position), finished_per_minute, None)?,
+    };
+    Some(backoff_seconds.saturating_add(wait))
 }
 
 fn bounded_position(position: Option<i64>) -> Option<u32> {
     position.map(|value| value.clamp(1, u32::MAX as i64) as u32)
 }
 
-fn configured_analysis_workers() -> usize {
-    crate::repo_analysis::configured_analysis_workers()
-}
-
-/// Seconds until a queued star-history read is likely done.
+/// Seconds until a queued job is likely done.
 ///
 /// Measured, never assumed: the jobs ahead of this one divided by the rate
-/// the fleet finished reads at over the last ten minutes, plus one job's
-/// share for its own read, plus any backoff it still owes. With no reads
-/// finished recently there is no rate to divide by, and the honest answer is
-/// no estimate.
-fn star_wait_seconds(
+/// the fleet finished such jobs at over the last ten minutes, plus one job's
+/// share for its own, plus any backoff it still owes. With none finished
+/// recently there is no rate to divide by, and the honest answer is no
+/// estimate.
+fn queue_wait_seconds(
     position: Option<i64>,
-    reads_per_minute: Option<f64>,
+    finished_per_minute: Option<f64>,
     backoff_seconds: Option<u64>,
 ) -> Option<u64> {
-    let rate = reads_per_minute.filter(|rate| rate.is_finite() && *rate > 0.0)?;
+    let rate = finished_per_minute.filter(|rate| rate.is_finite() && *rate > 0.0)?;
     let jobs = position.unwrap_or(1).max(1) as f64;
     let queue = (jobs * 60.0 / rate).ceil() as u64;
     Some(queue.saturating_add(backoff_seconds.unwrap_or(0)))
 }
 
-/// How long the fleet's star-history read rate is reused before it is
-/// measured again.
-const STAR_RATE_TTL: Duration = Duration::from_secs(30);
+/// How long a fleet rate is reused before it is measured again.
+const RATE_TTL: Duration = Duration::from_secs(30);
 
-/// Star-history reads finished per minute over the last ten minutes, cached
-/// per process like [`fleet_analysis_median_ms`], so a poll stays a handful
-/// of primary-key lookups.
+/// A fleet rate with the moment it was measured, cached per process like
+/// [`fleet_analysis_median_ms`], so a poll stays a handful of primary-key
+/// lookups.
+type MeasuredRate = Mutex<Option<(Instant, Option<f64>)>>;
+
+/// Star-history reads finished per minute over the last ten minutes.
 async fn star_reads_per_minute(db: &crate::db::Db) -> Option<f64> {
-    /// When the rate was measured, and the rate.
-    type Measured = Option<(Instant, Option<f64>)>;
-    static CACHED: OnceLock<Mutex<Measured>> = OnceLock::new();
-    let cell = CACHED.get_or_init(|| Mutex::new(None));
-    let now = Instant::now();
-    if let Some((measured_at, value)) =
-        *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-        && now.duration_since(measured_at) < STAR_RATE_TTL
-    {
-        return value;
-    }
-    let finished: Option<i64> = sqlx::query_scalar(
+    static CACHED: MeasuredRate = Mutex::new(None);
+    finished_per_minute(
+        db,
+        &CACHED,
         "SELECT COUNT(*)::BIGINT FROM repos \
          WHERE stargazers_fetched_at > NOW() - INTERVAL '10 minutes'",
     )
-    .fetch_one(&db.pool)
     .await
-    .ok();
+}
+
+/// Commit analyses finished per minute over the last ten minutes, as the
+/// queued job of `repo` sees them. `None` for a job that is known to take
+/// long: it waits for the other long ones, and the rate is that of the rest.
+async fn analyses_per_minute(db: &crate::db::Db, repo: &str) -> Option<f64> {
+    static CACHED: MeasuredRate = Mutex::new(None);
+    let long_run: Option<bool> =
+        sqlx::query_scalar("SELECT long_run FROM repo_analysis_queue WHERE repo = $1")
+            .bind(repo)
+            .fetch_optional(&db.pool)
+            .await
+            .ok()?;
+    if long_run == Some(true) {
+        return None;
+    }
+    finished_per_minute(
+        db,
+        &CACHED,
+        "SELECT COUNT(*)::BIGINT FROM repo_history \
+         WHERE last_analyzed_at > NOW() - INTERVAL '10 minutes'",
+    )
+    .await
+}
+
+/// `None` when nothing finished, or when the count could not be read.
+async fn finished_per_minute(
+    db: &crate::db::Db,
+    cell: &'static MeasuredRate,
+    finished_in_ten_minutes: &'static str,
+) -> Option<f64> {
+    let now = Instant::now();
+    if let Some((measured_at, value)) =
+        *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        && now.duration_since(measured_at) < RATE_TTL
+    {
+        return value;
+    }
+    let finished: Option<i64> = sqlx::query_scalar(finished_in_ten_minutes)
+        .fetch_one(&db.pool)
+        .await
+        .ok();
     let value = finished
         .filter(|count| *count > 0)
         .map(|count| count as f64 / 10.0);
@@ -512,25 +532,55 @@ pub(crate) async fn queued_star_read_secs(db: &crate::db::Db, repo: &str) -> Opt
         .fetch_one(&db.pool)
         .await
         .ok()?;
-    star_wait_seconds(position, star_reads_per_minute(db).await, None)
+    queue_wait_seconds(position, star_reads_per_minute(db).await, None)
 }
 
 /// Shortest and longest `Retry-After` of a health answer.
 const ANALYSIS_RETRY_SECS: std::ops::RangeInclusive<u64> = 5..=3_600;
 
+/// The window the fleet's rate is measured over. A queue that finished nothing
+/// in it will not finish this job sooner.
+const RATE_WINDOW_SECS: u64 = 600;
+
 /// Seconds until the commit analysis of `repo` is likely done, for a
-/// `Retry-After`. The estimate is the one `progress.json` gives. Where that has
-/// none, because nobody measured this repository before, it is the median run
-/// less the time this one already had.
+/// `Retry-After`.
 pub(crate) async fn analysis_retry_secs(state: &ApiState, repo: &str) -> u64 {
     let median = (fleet_analysis_median_ms(state).await.max(1) as u64).div_ceil(1_000);
     let secs = match load_snapshot_bounded(state, repo).await {
-        Ok(snapshot) => snapshot.analysis.eta_seconds.unwrap_or_else(|| {
-            median.saturating_sub(snapshot.analysis.elapsed_seconds.unwrap_or(0))
-        }),
+        Ok(snapshot) => {
+            let rate = analyses_per_minute(state.analyzer.cache.db(), repo).await;
+            analysis_wait_secs(&snapshot.analysis, rate, median)
+        }
         Err(_) => median,
     };
     secs.clamp(*ANALYSIS_RETRY_SECS.start(), *ANALYSIS_RETRY_SECS.end())
+}
+
+/// The wait behind [`analysis_retry_secs`], which always has an answer, where
+/// the progress page can say that it is still measuring.
+///
+/// `median` is how long a usual run takes, in seconds.
+fn analysis_wait_secs(
+    analysis: &WorkProgress,
+    finished_per_minute: Option<f64>,
+    median: u64,
+) -> u64 {
+    let Some(position) = analysis.queue_position else {
+        // A run past the usual time is a large one, and likely needs as long
+        // again as it already had.
+        let elapsed = analysis.elapsed_seconds.unwrap_or(0);
+        return analysis
+            .eta_seconds
+            .unwrap_or_else(|| median.saturating_sub(elapsed).max(elapsed));
+    };
+    let backoff = analysis
+        .retry_at
+        .map(|retry| (retry - Utc::now()).num_seconds().max(0) as u64);
+    // A free worker claims a job within a second, so a job that is still in
+    // the queue waits for one of them to finish, also at position 1.
+    queue_wait_seconds(Some(i64::from(position)), finished_per_minute, backoff)
+        .unwrap_or_else(|| RATE_WINDOW_SECS.saturating_add(backoff.unwrap_or(0)))
+        .max(analysis.eta_seconds.unwrap_or(0))
 }
 
 /// Rank among the analysis jobs a claimer could take right now.
@@ -538,8 +588,12 @@ pub(crate) async fn analysis_retry_secs(state: &ApiState, repo: &str) -> u64 {
 /// Kept as one string because [`analysis_queue_position`] runs it verbatim:
 /// the `next_attempt_at` predicate is the part most easily broken by a later
 /// edit, and a database-backed test of a hand-copied query proves nothing.
+///
+/// Jobs that are known to take long wait in a line of their own, so they are
+/// not ahead of the others.
 const ANALYSIS_POSITION_SQL: &str = "SELECT COUNT(*)::BIGINT + 1 FROM repo_analysis_queue ahead \
      WHERE ahead.status = 'pending' \
+       AND ahead.long_run = analysis.long_run \
        AND ahead.next_attempt_at <= NOW() \
        AND (ahead.priority > analysis.priority OR \
             (ahead.priority = analysis.priority AND ahead.enqueued_at < analysis.enqueued_at))";
@@ -609,8 +663,8 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
         .bind(repo)
         .fetch_one(&state.analyzer.cache.db().pool)
         .await?;
-    let analysis_median_ms = fleet_analysis_median_ms(state).await;
     let star_reads_per_minute = star_reads_per_minute(state.analyzer.cache.db()).await;
+    let analyses_per_minute = analyses_per_minute(state.analyzer.cache.db(), repo).await;
     Ok(ProgressSnapshot::from_raw(
         repo.to_string(),
         RawProgress {
@@ -635,7 +689,7 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
             analysis_started_at: row.try_get("analysis_started_at")?,
             analysis_total_units: row.try_get("analysis_total_units")?,
             analysis_completed_units: row.try_get("analysis_completed_units")?,
-            analysis_median_ms,
+            analyses_per_minute,
             repo_last_duration_ms: row.try_get("repo_last_duration_ms")?,
             analysis_complete: row.try_get("analysis_complete")?,
             analysis_scope_commits: row.try_get("analysis_scope_commits")?,
@@ -1128,12 +1182,12 @@ mod tests {
     #[test]
     fn star_wait_is_measured_or_absent() {
         // Third in line while the fleet finishes 30 reads a minute: 6 seconds.
-        assert_eq!(star_wait_seconds(Some(3), Some(30.0), None), Some(6));
+        assert_eq!(queue_wait_seconds(Some(3), Some(30.0), None), Some(6));
         // Backoff still owed is added on top.
-        assert_eq!(star_wait_seconds(Some(1), Some(60.0), Some(20)), Some(21));
+        assert_eq!(queue_wait_seconds(Some(1), Some(60.0), Some(20)), Some(21));
         // Nothing finished recently: no rate, no estimate.
-        assert_eq!(star_wait_seconds(Some(3), None, None), None);
-        assert_eq!(star_wait_seconds(Some(3), Some(0.0), None), None);
+        assert_eq!(queue_wait_seconds(Some(3), None, None), None);
+        assert_eq!(queue_wait_seconds(Some(3), Some(0.0), None), None);
     }
 
     #[test]
@@ -1183,7 +1237,6 @@ mod tests {
         let value = snapshot(RawProgress {
             analysis_status: Some("pending".into()),
             analysis_position: Some(1),
-            analysis_median_ms: 300_000,
             ..RawProgress::default()
         });
         assert_eq!(value.analysis.phase, ProgressPhase::Pending);
@@ -1196,7 +1249,6 @@ mod tests {
         let value = snapshot(RawProgress {
             analysis_status: Some("pending".into()),
             analysis_position: Some(1),
-            analysis_median_ms: 300_000,
             repo_last_duration_ms: Some(4_000),
             ..RawProgress::default()
         });
@@ -1204,40 +1256,71 @@ mod tests {
     }
 
     #[test]
-    fn queue_wait_uses_the_fleet_median_and_the_repo_owns_its_wave() {
-        // Twelve jobs ahead fill two waves of six workers; the thirteenth then
-        // runs for as long as this repository itself last took.
+    fn a_pending_analysis_waits_for_the_jobs_ahead_at_the_measured_rate() {
+        // Twelve jobs ahead at six a minute, then this repository's own run.
         assert_eq!(
-            pending_analysis_eta_seconds(13, 6, 300_000, Some(4_000), 0),
-            Some(2 * 300 + 4)
+            pending_analysis_eta_seconds(13, Some(6.0), Some(4_000), 0),
+            Some(120 + 4)
         );
+        // Without a run of its own it counts as one more usual job.
         assert_eq!(
-            pending_analysis_eta_seconds(13, 6, 300_000, None, 0),
-            Some(900)
+            pending_analysis_eta_seconds(13, Some(6.0), None, 0),
+            Some(130)
         );
-        assert_eq!(pending_analysis_eta_seconds(1, 6, 300_000, None, 0), None);
-        // The repository's own measured run is reported as measured: a repo
-        // that has only ever taken twenty minutes is not promised five.
+        // Nothing finished lately: no rate, so no promise.
+        assert_eq!(pending_analysis_eta_seconds(13, None, Some(4_000), 0), None);
+        assert_eq!(pending_analysis_eta_seconds(1, Some(6.0), None, 0), None);
+        // A repository that took twenty minutes is not promised five.
         assert_eq!(
-            pending_analysis_eta_seconds(1, 6, 300_000, Some(1_200_000), 0),
+            pending_analysis_eta_seconds(1, None, Some(1_200_000), 0),
             Some(1_200)
         );
     }
 
     #[test]
     fn a_job_parked_in_backoff_is_promised_its_own_backoff_first() {
-        // Nothing claimable is ahead of it, so its position is 1 — but it is
+        // Nothing claimable is ahead of it, so its position is 1, but it is
         // not claimable either for another half hour.
         assert_eq!(
-            pending_analysis_eta_seconds(1, 6, 300_000, Some(4_000), 1_800),
+            pending_analysis_eta_seconds(1, None, Some(4_000), 1_800),
             Some(1_804)
         );
         // With no timing of its own, the backoff is still a real measurement
         // of this job and is worth reporting alone.
         assert_eq!(
-            pending_analysis_eta_seconds(1, 6, 300_000, None, 1_800),
+            pending_analysis_eta_seconds(1, None, None, 1_800),
             Some(1_800)
         );
+    }
+
+    #[test]
+    fn the_retry_after_of_an_analysis_says_how_long_it_likely_takes() {
+        let wait = |raw: RawProgress, rate| analysis_wait_secs(&snapshot(raw).analysis, rate, 3);
+        let pending = || RawProgress {
+            analysis_status: Some("pending".into()),
+            analysis_position: Some(5),
+            ..RawProgress::default()
+        };
+        // Every worker is busy, or the job would not be in the queue still.
+        assert_eq!(wait(pending(), Some(6.0)), 50);
+        assert_eq!(wait(pending(), None), 600);
+        // The stamp of a run that failed is not the time of this one.
+        let retrying = RawProgress {
+            analysis_attempts: 1,
+            analysis_started_at: Some(Utc::now() - chrono::Duration::hours(2)),
+            analysis_next_attempt_at: Some(Utc::now() + chrono::Duration::seconds(240)),
+            ..pending()
+        };
+        assert!((285..=290).contains(&wait(retrying, Some(6.0))));
+
+        let running = |seconds| RawProgress {
+            analysis_status: Some("in_progress".into()),
+            analysis_phase: Some("cloning".into()),
+            analysis_started_at: Some(Utc::now() - chrono::Duration::seconds(seconds)),
+            ..RawProgress::default()
+        };
+        assert_eq!(wait(running(0), Some(6.0)), 3);
+        assert_eq!(wait(running(200), Some(6.0)), 200);
     }
 
     #[test]
@@ -1248,7 +1331,6 @@ mod tests {
             analysis_attempts: 6,
             analysis_position: Some(1),
             analysis_next_attempt_at: Some(retry_at),
-            analysis_median_ms: 300_000,
             repo_last_duration_ms: Some(4_000),
             ..RawProgress::default()
         });
@@ -1267,7 +1349,6 @@ mod tests {
             analysis_status: Some("pending".into()),
             analysis_position: Some(1),
             analysis_next_attempt_at: Some(Utc::now() - chrono::Duration::minutes(5)),
-            analysis_median_ms: 300_000,
             repo_last_duration_ms: Some(4_000),
             ..RawProgress::default()
         });

@@ -21,7 +21,9 @@ async fn isolated_database(suffix: &str) -> Option<(PgPool, String, String)> {
         .await
         .expect("connect to test Postgres");
     let database_name = format!("gitdebt_connect_test_{}_{}", std::process::id(), suffix);
-    let create = format!(r#"CREATE DATABASE "{database_name}""#);
+    // Postgres refuses to copy a template that has a session, and its own
+    // maintenance opens one on the default template.
+    let create = format!(r#"CREATE DATABASE "{database_name}" TEMPLATE template0"#);
     let drop = format!(r#"DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)"#);
 
     sqlx::query(sqlx::AssertSqlSafe(drop.as_str()))

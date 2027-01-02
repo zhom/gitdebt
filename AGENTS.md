@@ -193,6 +193,13 @@ npm --prefix extension run package
 - Everything but that first read stays off the request path: refreshes and
   commit analyses are durable queue work. A first health answer waits a few
   seconds for the worker and never does the analysis itself.
+- An analysis that runs longer than `repo_analysis::LONG_RUN` keeps its worker
+  only while less than half of the pool holds such runs (`long_run`), so a small
+  repository never waits for a giant. A request never shortens the back-off of a
+  failed job.
+- The data App signs each git transfer (`GithubClient::git_authorization`):
+  GitHub refuses anonymous clones from a busy address. A personal token signs
+  none, because it may open private repositories.
 - Queue jobs, GitHub budgets, and worker state remain durable in Postgres.
 - Validate every repo slug and external registry override.
 - Forwarded client-IP headers are trusted only from configured proxies.

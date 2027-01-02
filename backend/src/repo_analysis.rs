@@ -4,7 +4,7 @@
 //! `repo_history`, walks new commits, applies aggregates via
 //! `repo_stats::apply_commits`, runs eviction.
 //!
-//! Two scheduling rules shape the pool, both of them consequences of the same
+//! Three scheduling rules shape the pool, all of them consequences of the same
 //! fact: an analysis covers a repository's complete history, so a single job
 //! can legitimately run for a very long time.
 //!
@@ -13,6 +13,10 @@
 //!     [`catalog_concurrency_cap`] rows below it may run at once — otherwise a
 //!     few hundred queued catalog repositories hold every slot and a visitor's
 //!     top-priority row waits behind all of them regardless of its priority.
+//!   * **Long runs share a part of the pool.** A run past [`LONG_RUN`] keeps its
+//!     worker only while fewer than [`long_run_cap`] others do. Otherwise a
+//!     handful of giant repositories holds every slot for hours, and the small
+//!     one that needs seconds waits behind them.
 //!   * **Silence is what is bounded.** A run is killed when it stops making
 //!     progress, not for taking long: killing a working job on a flat wall
 //!     clock guarantees a large repository never finishes, because each
@@ -115,6 +119,9 @@ struct AnalysisJob {
     /// large repository grinding forward, not a stuck one — and resets
     /// `prior_stalls`.
     best_units: u64,
+    /// An earlier run of this job went past [`LONG_RUN`], so this one was
+    /// claimed within [`long_run_cap`] and keeps its worker.
+    long_run: bool,
 }
 
 pub(crate) fn analysis_freshness() -> chrono::Duration {
@@ -165,7 +172,9 @@ pub async fn enqueue(db: &Db, repo: &str) -> Result<EnqueueOutcome> {
 }
 
 /// Raise an existing queue row's priority and requester without disturbing
-/// a claimed job's lease or a pending job's place in line.
+/// a claimed job's lease, a pending job's place in line, or the back-off of a
+/// failed one: a caller that polls would otherwise spend every attempt of the
+/// job within minutes and retire the repository.
 async fn bump_active_job(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     repo: &str,
@@ -176,7 +185,6 @@ async fn bump_active_job(
         "UPDATE repo_analysis_queue SET \
             priority = GREATEST(priority, $2), \
             requested_by_user_id = COALESCE($3, requested_by_user_id), \
-            next_attempt_at = CASE WHEN status = 'pending' THEN NOW() ELSE next_attempt_at END, \
             updated_at = NOW() \
          WHERE repo = $1",
     )
@@ -693,6 +701,21 @@ fn catalog_cap_for(general_workers: usize) -> i64 {
     i64::try_from((general_workers / 2).max(1)).unwrap_or(i64::MAX)
 }
 
+/// A run that takes longer than this is a long one. Nearly every repository is
+/// done well inside it, so what goes past it is large, and is likely to hold
+/// its worker for much longer still.
+const LONG_RUN: Duration = Duration::from_secs(300);
+
+/// Long runs that may be in progress at once, across every replica: half the
+/// pool, so the other half always turns over within [`LONG_RUN`].
+fn long_run_cap() -> i64 {
+    long_run_cap_for(configured_analysis_workers())
+}
+
+fn long_run_cap_for(pool: usize) -> i64 {
+    i64::try_from((pool / 2).max(1)).unwrap_or(i64::MAX)
+}
+
 /// Empty visitor-only polls a reserved worker tolerates before it also claims
 /// general work. The reservation must not become idleness while the queue has
 /// work: three one-second polls is long enough that a reserved worker is
@@ -764,7 +787,14 @@ async fn run_worker(worker_id: String, ctx: AnalysisCtx, lane: Lane) {
     let mut empty_polls: u32 = 0;
     loop {
         let min_priority = claim_min_priority(lane, empty_polls);
-        let job = match claim_one(&ctx.db, &worker_id, min_priority, catalog_cap).await {
+        let claimed = claim_one(
+            &ctx.db,
+            &worker_id,
+            min_priority,
+            catalog_cap,
+            long_run_cap(),
+        );
+        let job = match claimed.await {
             Ok(Some(repo)) => {
                 empty_polls = 0;
                 repo
@@ -790,10 +820,16 @@ async fn run_worker(worker_id: String, ctx: AnalysisCtx, lane: Lane) {
         );
         let heartbeat_stop =
             spawn_lease_heartbeat(ctx.db.clone(), job.repo.clone(), worker_id.clone());
-        let outcome = run_until_stalled(&job, &ctx).await;
+        let outcome = run_job(&job, &ctx).await;
         let _ = heartbeat_stop.send(true);
         match outcome {
-            Ok(commits_applied) => {
+            RunEnd::SetAside => {
+                tracing::info!(repo = %job.repo, "analysis run set aside for shorter ones");
+                if let Err(e) = set_aside(&ctx.db, &job.repo, &worker_id).await {
+                    tracing::warn!(repo = %job.repo, error = %e, "queue set-aside failed");
+                }
+            }
+            RunEnd::Done(commits_applied) => {
                 tracing::info!(repo = %job.repo, commits_applied, "analysis run complete");
                 if let Err(e) = complete(&ctx.db, &job.repo).await {
                     tracing::warn!(repo = %job.repo, error = %e, "queue complete failed");
@@ -809,7 +845,7 @@ async fn run_worker(worker_id: String, ctx: AnalysisCtx, lane: Lane) {
                     tracing::warn!(error = %e, "eviction pass failed");
                 }
             }
-            Err(failure) => {
+            RunEnd::Failed(failure) => {
                 tracing::warn!(
                     repo = %job.repo,
                     error = %failure.message,
@@ -966,6 +1002,14 @@ impl Heartbeat {
     fn current_phase(&self) -> &'static str {
         *self.phase.lock().unwrap_or_else(|error| error.into_inner())
     }
+
+    /// Whether the commit walk, the part that takes long, is behind this run.
+    fn is_wrapping_up(&self) -> bool {
+        matches!(
+            self.current_phase(),
+            "scanning_todos" | "saving_history" | "finishing"
+        )
+    }
 }
 
 /// Run one analysis, killing it only when it stops making progress.
@@ -974,17 +1018,96 @@ impl Heartbeat {
 /// guarantees no peer will ever steal a job from a wedged one, so a wedged run
 /// must be ended by this process or not at all. Dropping the returned future
 /// is what ends it: `kill_on_drop` on the git commands reaps the subprocess.
-async fn run_until_stalled(job: &AnalysisJob, ctx: &AnalysisCtx) -> Result<usize, Failure> {
-    let beat = Heartbeat::default();
-    let work = process(job, ctx, &beat);
+async fn run_until_stalled(
+    job: &AnalysisJob,
+    ctx: &AnalysisCtx,
+    beat: &Heartbeat,
+) -> Result<usize, Failure> {
+    let work = process(job, ctx, beat);
     guard_progress(
         job,
-        &beat,
+        beat,
         ANALYSIS_STALL_WINDOW,
         Some(ABSOLUTE_JOB_CEILING),
         work,
     )
     .await
+}
+
+/// How a run ended.
+enum RunEnd {
+    /// Finished, with the number of commits it applied.
+    Done(usize),
+    Failed(Failure),
+    /// Stopped after [`LONG_RUN`], because [`long_run_cap`] others were long
+    /// already. The job goes back into the queue and has lost no attempt.
+    SetAside,
+}
+
+async fn run_job(job: &AnalysisJob, ctx: &AnalysisCtx) -> RunEnd {
+    let beat = Heartbeat::default();
+    tokio::select! {
+        done = run_until_stalled(job, ctx, &beat) => match done {
+            Ok(commits_applied) => RunEnd::Done(commits_applied),
+            Err(failure) => RunEnd::Failed(failure),
+        },
+        () = too_many_long_runs(job, &ctx.db, &beat, LONG_RUN, long_run_cap()) => RunEnd::SetAside,
+    }
+}
+
+/// Resolves when `job` has run for `patience` and `cap` other long runs are in
+/// progress. Never resolves for a run that may keep its worker.
+async fn too_many_long_runs(
+    job: &AnalysisJob,
+    db: &Db,
+    beat: &Heartbeat,
+    patience: Duration,
+    cap: i64,
+) {
+    if !job.long_run {
+        sleep(patience).await;
+        match count_as_long(db, &job.repo).await {
+            // What is left after the walk is short, and stopping there would
+            // throw the whole walk away.
+            Ok(others) if others >= cap && !beat.is_wrapping_up() => return,
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(repo = %job.repo, %error, "long-run mark failed");
+            }
+        }
+    }
+    std::future::pending().await
+}
+
+/// Mark the running job of `repo` as a long one, and count the others in
+/// progress. Two runs that cross the line in the same instant can miss each
+/// other, which makes the cap a soft one, like the catalog's.
+async fn count_as_long(db: &Db, repo: &str) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "UPDATE repo_analysis_queue SET long_run = TRUE WHERE repo = $1 \
+         RETURNING (SELECT COUNT(*) FROM repo_analysis_queue running \
+                    WHERE running.status = 'in_progress' AND running.long_run \
+                      AND running.repo <> $1 \
+                      AND running.claimed_at >= NOW() - INTERVAL '2 minutes')",
+    )
+    .bind(repo)
+    .fetch_one(&db.pool)
+    .await?)
+}
+
+/// Put a job that gave its worker up back into the queue.
+async fn set_aside(db: &Db, repo: &str, worker_id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE repo_analysis_queue SET status = 'pending', phase = 'queued', \
+             worker_id = NULL, claimed_at = NULL, started_at = NULL, \
+             total_units = NULL, completed_units = 0, updated_at = NOW() \
+         WHERE repo = $1 AND status = 'in_progress' AND worker_id = $2",
+    )
+    .bind(repo)
+    .bind(worker_id)
+    .execute(&db.pool)
+    .await?;
+    Ok(())
 }
 
 /// The guard proper, over any work that reports through `beat`.
@@ -1071,7 +1194,9 @@ fn spawn_lease_heartbeat(db: Db, repo: String, worker_id: String) -> watch::Send
 /// what makes reservation different from ordering. `catalog_cap` bounds how
 /// many rows *below* that floor may be in progress at once.
 ///
-/// Both predicates live inside the existing `FOR UPDATE SKIP LOCKED`
+/// `long_cap` bounds how many jobs that are known to take long may be.
+///
+/// All three predicates live inside the existing `FOR UPDATE SKIP LOCKED`
 /// subquery, so the claim stays exactly one atomic statement and multi-replica
 /// claiming and the stale-lease steal path are untouched. The cap is a soft
 /// one under concurrency — two workers can read the same count in the same
@@ -1082,6 +1207,7 @@ async fn claim_one(
     worker_id: &str,
     min_priority: i64,
     catalog_cap: i64,
+    long_cap: i64,
 ) -> Result<Option<AnalysisJob>> {
     let now = Utc::now();
     let row = sqlx::query(
@@ -1101,16 +1227,22 @@ async fn claim_one(
                       AND running.priority < $4 \
                       AND running.claimed_at >= NOW() - INTERVAL '2 minutes' \
                   ) < $5) \
+              AND (NOT candidate.long_run OR ( \
+                    SELECT COUNT(*) FROM repo_analysis_queue running \
+                    WHERE running.status = 'in_progress' AND running.long_run \
+                      AND running.claimed_at >= NOW() - INTERVAL '2 minutes' \
+                  ) < $6) \
             ORDER BY candidate.priority DESC, candidate.enqueued_at \
             FOR UPDATE SKIP LOCKED LIMIT 1 \
          ) \
-         RETURNING repo, requested_by_user_id, last_error",
+         RETURNING repo, requested_by_user_id, last_error, long_run",
     )
     .bind(worker_id)
     .bind(now)
     .bind(min_priority)
     .bind(VISITOR_PRIORITY_FLOOR)
     .bind(catalog_cap)
+    .bind(long_cap)
     .fetch_optional(&db.pool)
     .await?;
     Ok(row.map(|row| {
@@ -1124,6 +1256,7 @@ async fn claim_one(
             requested_by_user_id: row.try_get("requested_by_user_id").ok().flatten(),
             prior_stalls,
             best_units,
+            long_run: row.try_get("long_run").unwrap_or_default(),
         }
     }))
 }
@@ -1445,10 +1578,12 @@ async fn process(job: &AnalysisJob, ctx: &AnalysisCtx, beat: &Heartbeat) -> Resu
     // arriving and stops beating when they stop.
     beat.phase("cloning");
     let clone_is_alive = || beat.phase("cloning");
+    let authorization = ctx.github.git_authorization().await?;
     let handle = repo_history::open_or_clone(
         &ctx.storage,
         repo,
         last_sha.as_deref(),
+        authorization.as_ref(),
         Some(&clone_is_alive),
     )
     .await
@@ -2298,6 +2433,7 @@ mod tests {
             requested_by_user_id: None,
             prior_stalls,
             best_units,
+            long_run: false,
         }
     }
 
@@ -2646,7 +2782,7 @@ mod tests {
     ) -> Vec<String> {
         let mut held = Vec::new();
         for _ in 0..tries {
-            match claim_one(db, worker, min_priority, cap)
+            match claim_one(db, worker, min_priority, cap, i64::MAX)
                 .await
                 .expect("claim")
             {
@@ -2661,6 +2797,103 @@ mod tests {
             }
         }
         held
+    }
+
+    /// The start of a small repository must never wait for a giant to finish.
+    #[tokio::test]
+    async fn long_runs_share_half_of_the_pool() {
+        assert_eq!(long_run_cap_for(1), 1);
+        assert_eq!(long_run_cap_for(3), 1);
+        assert_eq!(long_run_cap_for(8), 4);
+
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let _guard = CLAIM_LOCK.lock().await;
+        let prefix = "gitdebt-test-long/";
+        purge(&db, prefix).await;
+        let [first, second, small] =
+            ["first", "second", "small"].map(|name| format!("{prefix}{name}"));
+        let claim = || async {
+            claim_one(&db, "test-long", VISITOR_PRIORITY_FLOOR, 1, 1)
+                .await
+                .expect("claim")
+                .map(|job| job.repo)
+        };
+        // Runs of a few milliseconds stand in for the real patience.
+        let patience = Duration::from_millis(1);
+        let gives_up = async |repo: &str, phase| {
+            let job = AnalysisJob {
+                repo: repo.to_string(),
+                ..job_after(0, 0)
+            };
+            let beat = beat_at(phase, 1);
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                too_many_long_runs(&job, &db, &beat, patience, 1),
+            )
+            .await
+            .is_ok()
+        };
+
+        // Two giants run. The first may stay, the second gives its worker up.
+        seed(&db, &first, i64::MAX / 2, "pending", false).await;
+        assert_eq!(claim().await.as_deref(), Some(first.as_str()));
+        seed(&db, &second, i64::MAX / 2 - 1, "pending", false).await;
+        assert_eq!(claim().await.as_deref(), Some(second.as_str()));
+        assert!(!gives_up(&first, "cloning").await);
+        assert!(
+            !gives_up(&second, "saving_history").await,
+            "the walk is done"
+        );
+        assert!(gives_up(&second, "scanning_history").await);
+        set_aside(&db, &second, "test-long")
+            .await
+            .expect("set aside");
+
+        // It waits for the first one, although it is next in line, and the
+        // small repository behind it does not wait.
+        seed(&db, &small, i64::MAX / 2 - 2, "pending", false).await;
+        assert_eq!(claim().await.as_deref(), Some(small.as_str()));
+        assert_eq!(
+            crate::progress::analysis_queue_position(&db, &second)
+                .await
+                .expect("position"),
+            Some(1)
+        );
+        complete(&db, &first).await.expect("complete");
+        assert_eq!(claim().await.as_deref(), Some(second.as_str()));
+        purge(&db, prefix).await;
+    }
+
+    /// A caller that polls must not spend the attempts of a failing job.
+    #[tokio::test]
+    async fn a_request_keeps_the_back_off_of_a_failed_job() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let _guard = CLAIM_LOCK.lock().await;
+        let repo = "gitdebt-test-backoff/repo";
+        purge(&db, repo).await;
+        seed(&db, repo, 0, "in_progress", true).await;
+        let refused = Failure::transient(&anyhow::anyhow!("git clone failed: refused"));
+        fail(&db, repo, &refused).await.expect("fail");
+        enqueue_prioritized(&db, repo, VISITOR_PRIORITY_FLOOR, None)
+            .await
+            .expect("enqueue");
+        let (waits, priority): (bool, i64) = sqlx::query_as(
+            "SELECT next_attempt_at > NOW() + INTERVAL '10 seconds', priority \
+             FROM repo_analysis_queue WHERE repo = $1",
+        )
+        .bind(repo)
+        .fetch_one(&db.pool)
+        .await
+        .expect("read the row");
+        assert!(waits, "the request took the back-off away");
+        assert_eq!(priority, VISITOR_PRIORITY_FLOOR);
+        purge(&db, repo).await;
     }
 
     /// The production shape the reservation exists for: every slot is held by
@@ -2691,7 +2924,7 @@ mod tests {
         // Above any real row, for the same reason.
         seed(&db, &visitor, i64::MAX / 2, "pending", false).await;
 
-        let claimed = claim_one(&db, "test-reserved", VISITOR_PRIORITY_FLOOR, 1)
+        let claimed = claim_one(&db, "test-reserved", VISITOR_PRIORITY_FLOOR, 1, i64::MAX)
             .await
             .expect("reserved claim")
             .expect("a visitor row is claimable while the catalog holds every slot")

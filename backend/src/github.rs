@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use reqwest::Response;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, LINK, USER_AGENT};
@@ -96,6 +98,23 @@ fn star_history_page_url(base: &str, owner: &str, repo: &str, page: u32) -> Stri
     format!(
         "{base}/repos/{owner}/{repo}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}"
     )
+}
+
+/// A REST `Authorization` value in the form GitHub's git server takes: basic
+/// authentication with the token as the password.
+fn git_header(authorization: &HeaderValue) -> Result<HeaderValue, GithubError> {
+    let token = authorization
+        .to_str()
+        .ok()
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or(GithubError::InvalidToken)?;
+    let mut value = HeaderValue::from_str(&format!(
+        "Basic {}",
+        STANDARD.encode(format!("x-access-token:{token}"))
+    ))
+    .map_err(|_| GithubError::InvalidToken)?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 /// What a client signs its requests with.
@@ -238,6 +257,17 @@ impl GithubClient {
     /// finds the shared token at its reserve.
     pub async fn has_spare_budget(&self, share: f64) -> bool {
         self.rate.has_headroom(&self.source, self.pace, share).await
+    }
+
+    /// The header that signs a git transfer, when the data App can sign it.
+    /// GitHub refuses anonymous transfers from an address that makes many, and
+    /// a signed one costs nothing of the REST budget. A personal token signs
+    /// none: it may open private repositories, and the App cannot.
+    pub(crate) async fn git_authorization(&self) -> Result<Option<HeaderValue>, GithubError> {
+        let Credential::App(app) = &self.credential else {
+            return Ok(None);
+        };
+        git_header(&app.authorization(&self.http).await?).map(Some)
     }
 
     /// Seconds until this client's part of the budget is open again, 0 when it
@@ -851,6 +881,32 @@ struct CommitResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_git_transfer_is_signed_with_the_token_as_its_password() {
+        let header = git_header(&HeaderValue::from_static("Bearer ghs_example")).unwrap();
+        assert!(header.is_sensitive());
+        let encoded = header.to_str().unwrap().strip_prefix("Basic ").unwrap();
+        assert_eq!(
+            STANDARD.decode(encoded).unwrap(),
+            b"x-access-token:ghs_example"
+        );
+        assert!(git_header(&HeaderValue::from_static("token x")).is_err());
+    }
+
+    /// A personal token may open private repositories, so it signs no clone.
+    #[tokio::test]
+    async fn only_the_data_app_signs_a_git_transfer() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let rate = Arc::new(RateLimitTracker::load(db).await.unwrap());
+        for token in [None, Some("ghp_example")] {
+            let client = GithubClient::new(token, rate.clone()).unwrap();
+            assert_eq!(client.git_authorization().await.unwrap(), None);
+        }
+    }
 
     /// A login is a user OR an organization, and only the response's
     /// `type` says which. Deserializing it wrong sends an organization to

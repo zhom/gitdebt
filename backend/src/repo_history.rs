@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, NaiveDate, Utc};
+use reqwest::header::HeaderValue;
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -478,6 +479,25 @@ fn git_in(path: &Path) -> Command {
     command
 }
 
+/// [`git`] for a transfer from GitHub, signed with `authorization`.
+///
+/// The header travels in the environment of the one command: an argument is
+/// visible to every process on the host, and a configuration file would keep
+/// the token on disk beside the clone.
+fn git_from_github(authorization: Option<&HeaderValue>) -> Result<Command> {
+    let mut command = git();
+    // A refused transfer must fail. Nobody is there to type a password.
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    if let Some(value) = authorization {
+        let value = value.to_str().context("read the GitHub credential")?;
+        command
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraHeader")
+            .env("GIT_CONFIG_VALUE_0", format!("Authorization: {value}"));
+    }
+    Ok(command)
+}
+
 /// Open the bare clone if present, otherwise clone fresh from GitHub.
 /// Idempotent — repeated calls fetch only the objects that appeared since the
 /// last run rather than re-cloning, which is what keeps a complete-history
@@ -491,6 +511,7 @@ pub(crate) async fn open_or_clone(
     storage: &RepoStorage,
     repo: &str,
     _since_sha: Option<&str>,
+    authorization: Option<&HeaderValue>,
     progress: Option<Progress<'_>>,
 ) -> Result<RepoHandle> {
     let path = storage.path_for(repo);
@@ -507,12 +528,12 @@ pub(crate) async fn open_or_clone(
         tokio::fs::remove_dir_all(&path)
             .await
             .context("remove legacy bare clone")?;
-        if let Err(clone_error) = clone_bare(repo, &path, progress).await {
+        if let Err(clone_error) = clone_bare(repo, &path, authorization, progress).await {
             let _ = tokio::fs::remove_dir_all(&path).await;
             return Err(clone_error);
         }
     } else if path.exists() {
-        if let Err(error) = fetch_updates(&path, progress).await {
+        if let Err(error) = fetch_updates(&path, authorization, progress).await {
             if budget_lapsed(&error) {
                 // A refresh that cannot finish inside its ceiling is not a
                 // reason to produce nothing: the clone on disk still resolves
@@ -533,7 +554,7 @@ pub(crate) async fn open_or_clone(
             tokio::fs::remove_dir_all(&path)
                 .await
                 .context("remove stale bare clone")?;
-            if let Err(clone_error) = clone_bare(repo, &path, progress).await {
+            if let Err(clone_error) = clone_bare(repo, &path, authorization, progress).await {
                 // A failed clone can leave a non-repository directory that
                 // would otherwise turn every later retry into a fetch error.
                 let _ = tokio::fs::remove_dir_all(&path).await;
@@ -541,7 +562,7 @@ pub(crate) async fn open_or_clone(
             }
         }
     } else {
-        clone_bare(repo, &path, progress).await?;
+        clone_bare(repo, &path, authorization, progress).await?;
     }
     let head_sha = rev_parse_head(&path).await?;
     Ok(RepoHandle { path, head_sha })
@@ -608,7 +629,12 @@ pub(crate) async fn discard_clone(path: &Path) {
     }
 }
 
-async fn clone_bare(repo: &str, path: &Path, progress: Option<Progress<'_>>) -> Result<()> {
+async fn clone_bare(
+    repo: &str,
+    path: &Path,
+    authorization: Option<&HeaderValue>,
+    progress: Option<Progress<'_>>,
+) -> Result<()> {
     let url = format!("https://github.com/{repo}.git");
     // No object filter. One bulk pack transfer of everything the default
     // branch reaches is cheaper end to end than a filtered clone plus the
@@ -616,7 +642,7 @@ async fn clone_bare(repo: &str, path: &Path, progress: Option<Progress<'_>>) -> 
     // is what makes every phase after this one local. `--no-tags` and
     // `--single-branch` still apply: gitdebt only ever analyzes the default
     // branch, so release tags and other branches are bytes nothing reads.
-    let mut command = git();
+    let mut command = git_from_github(authorization)?;
     // `--progress` forces the counting/receiving/resolving stream even though
     // stderr is a pipe. It is the evidence [`output_within_progress`] reads to
     // tell a multi-gigabyte transfer apart from a wedged one.
@@ -718,7 +744,11 @@ async fn cache_format_is_current(path: &Path) -> bool {
         && String::from_utf8_lossy(&output.stdout).trim() == CACHE_FORMAT_VERSION
 }
 
-async fn fetch_updates(path: &Path, progress: Option<Progress<'_>>) -> Result<()> {
+async fn fetch_updates(
+    path: &Path,
+    authorization: Option<&HeaderValue>,
+    progress: Option<Progress<'_>>,
+) -> Result<()> {
     // Resolve the clone's default branch from its HEAD symref. A bare
     // single-branch clone has NO `remote.origin.fetch` refspec, so a plain
     // `git fetch origin` only writes `FETCH_HEAD` and never advances the
@@ -733,7 +763,8 @@ async fn fetch_updates(path: &Path, progress: Option<Progress<'_>>) -> Result<()
     // before reaching here, so every clone this runs against is already
     // complete and unfiltered. This transfers exactly the objects pushed since
     // the last run — the whole reason a one-time full clone pays for itself.
-    let mut command = git_in(path);
+    let mut command = git_from_github(authorization)?;
+    command.arg("-C").arg(path);
     // A steady-state fetch is a year's commits at most, but the first fetch
     // after an eviction or a re-clone is another full transfer, so it reports
     // liveness on exactly the same terms as the clone.
@@ -2262,6 +2293,32 @@ pub async fn evict_clone(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every process on the host can read the arguments of a command.
+    #[test]
+    fn a_credential_never_stands_in_the_arguments_of_git() {
+        let header = HeaderValue::from_static("Basic c2VjcmV0");
+        let signed = git_from_github(Some(&header)).unwrap();
+        let signed = signed.as_std();
+        assert!(
+            signed
+                .get_args()
+                .all(|argument| !argument.to_string_lossy().contains("c2VjcmV0"))
+        );
+        let environment: Vec<_> = signed
+            .get_envs()
+            .filter_map(|(name, value)| Some((name.to_str()?, value?.to_str()?)))
+            .collect();
+        assert!(environment.contains(&("GIT_CONFIG_VALUE_0", "Authorization: Basic c2VjcmV0")));
+
+        let anonymous = git_from_github(None).unwrap();
+        assert!(
+            anonymous
+                .as_std()
+                .get_envs()
+                .all(|(name, _)| name != "GIT_CONFIG_COUNT")
+        );
+    }
 
     /// A keyword buried in a longer word must not hide a real one later in
     /// the same subject.

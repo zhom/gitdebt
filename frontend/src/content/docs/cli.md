@@ -32,6 +32,6 @@ Without `OWNER/REPO`, a command uses the repository of the current directory. No
 | 0 | Done |
 | 1 | Failed. The message says what to do |
 | 2 | Wrong command or flag |
-| 3 | gitdebt still reads the repository. Run the command again after a minute |
+| 3 | GitHub did not give the star history yet. Run the command again after a minute |
 
 Without `--from` and `--interval`, `--json` prints each day since the first star, which is long for an old repository.

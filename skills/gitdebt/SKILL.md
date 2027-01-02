@@ -5,7 +5,9 @@ description: Star history and repository health of any public GitHub repository,
 
 # gitdebt
 
-gitdebt reads a public GitHub repository and returns its star history and what its commits say about upkeep. It also serves charts, badges and cards as image URLs for a README. It is free and needs no account, key or GitHub token.
+gitdebt reads a public GitHub repository and returns its star history and what its commits say about upkeep. It also serves charts, badges and cards as image URLs for a README. It is free and needs no account, key or GitHub token. Any public repository works on the first request, also one that nobody asked for before.
+
+An answer with status 202 has no figures yet: wait for the seconds in `Retry-After` and ask again. Never read it as zero stars.
 
 With the GitHub CLI, install the extension and run its instructions. They have the command for each task:
 

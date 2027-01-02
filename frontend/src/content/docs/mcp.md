@@ -51,7 +51,7 @@ Try: "Compare the star growth of vite and webpack" or "Is this dependency still 
 
 ## A repository that is not read yet
 
-The first request for a repository puts it in a queue. The tool then answers with the state of the queue and tells the agent when to call again.
+The first call reads its star history from GitHub and returns it, usually within three seconds. The health figures need an analysis of the commits. When it is not done, the report says so and tells the agent after how many seconds to call again.
 
 ## Without MCP
 

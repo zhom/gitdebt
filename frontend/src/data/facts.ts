@@ -100,6 +100,6 @@ export const FAQ: readonly Question[] = [
   {
     question: "How long does the first report of a repository take?",
     answer:
-      "A repository that nobody opened before goes into a queue. The report shows its place in the queue and the expected time, and fills in when the data arrives.",
+      "The star history of a repository that nobody opened before comes from GitHub within a few seconds. The health figures follow when its commits are analyzed, which takes seconds for most repositories and minutes for very large ones.",
   },
 ];

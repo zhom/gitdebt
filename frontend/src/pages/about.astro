@@ -202,7 +202,7 @@ function groupColumns(count: number): string {
 const access = [
   {
     term: "Cold vs cached",
-    desc: "The first request for a repository starts the star history read and the analysis of a shallow clone for the health charts. The report shows a measured ETA and fills in each finished section without a reload. Results are then cached and served from the edge. Popular repositories refresh more often, and the browser extension reports the repositories people view so that their data stays current. Very large histories are read in parts and appear only after the complete snapshot is stored.",
+    desc: "The first request for a repository reads its star history from GitHub and returns it, usually within three seconds. It also starts the analysis of a shallow clone for the health charts. The report shows a measured ETA for that and fills in each finished section without a reload. Results are then cached and served from the edge. Popular repositories refresh more often, and the browser extension reports the repositories people view so that their data stays current. Very large histories are read in parts and appear only after the complete snapshot is stored.",
   },
   {
     term: "What gitdebt does not do",

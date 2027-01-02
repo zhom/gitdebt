@@ -2,13 +2,13 @@
 title: "Give an AI agent or a report live GitHub repository data"
 metaTitle: "GitHub repository data for AI agents"
 description: "Read star history, commit activity and contributors of a public GitHub repository as Markdown, JSON or CSV. No key and no GitHub token."
-updatedDate: "2026-12-30"
+updatedDate: "2027-01-02"
 order: 4
 faq:
   - question: "Do I need an API key?"
     answer: "No. The API is public. Each IP address has a rate limit."
   - question: "What happens for a repository that gitdebt does not know yet?"
-    answer: "The Markdown report answers with status 202 and puts the repository in a queue. The progress.json address gives its place in the queue and the expected time."
+    answer: "The first request reads the star history from GitHub and returns it within a few seconds. The health figures need an analysis of the commits. Until it is done, health.json answers with status 202, and its Retry-After header says when to ask again."
   - question: "Can an agent read private repositories through gitdebt?"
     answer: "No. gitdebt reads public repositories only."
   - question: "Is there an overview for language models?"

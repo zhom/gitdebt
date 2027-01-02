@@ -2,7 +2,7 @@
 title: "GitHub star history and milestones in n8n"
 metaTitle: "n8n node: GitHub stars, milestones and health"
 description: "n8n nodes that read the star history and health of a public GitHub repository, and start a workflow when it passes a star milestone. No key."
-updatedDate: "2026-12-30"
+updatedDate: "2027-01-02"
 order: 4
 faq:
   - question: "Do I need a credential?"
@@ -65,6 +65,6 @@ The same trigger works with Discord, Telegram, email or a post on social media.
 | gitdebt Trigger | Star Milestone | The stars pass the next step |
 | gitdebt Trigger | Strong Day | One day gained at least your number of stars |
 
-The first time somebody asks for a repository, gitdebt reads it. The node waits for up to 90 seconds.
+The first time somebody asks for a repository, gitdebt reads its star history from GitHub and analyzes its commits. That takes a few seconds for most repositories, and the node waits for up to 90.
 
 The package is on [npm](https://www.npmjs.com/package/n8n-nodes-gitdebt), and its [source](https://github.com/zhom/n8n-nodes-gitdebt) is on GitHub under the MIT license.

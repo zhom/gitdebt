@@ -2,7 +2,7 @@
 title: "Star history in the terminal with the GitHub CLI"
 metaTitle: "GitHub star history in the terminal (gh CLI)"
 description: "Install the gh gitdebt extension to draw the star history of any public repository in the terminal, get it as JSON, or repair README images."
-updatedDate: "2026-12-30"
+updatedDate: "2027-01-02"
 order: 5
 faq:
   - question: "Does the extension send my GitHub token?"
@@ -11,8 +11,8 @@ faq:
     answer: "Yes. It is a bash script, and Git for Windows has the bash, curl and awk that it needs."
   - question: "Can an AI agent use it?"
     answer: "Yes. No command asks a question, --json gives the data as JSON, and gh gitdebt instructions prints short guidance for agents."
-  - question: "Why does the first call for a repository take a minute?"
-    answer: "gitdebt reads a repository when somebody asks for it the first time. The command waits for up to 90 seconds. After that, the answer comes at once."
+  - question: "Why can the first call for a repository take longer?"
+    answer: "The star history comes within a few seconds. The commit figures need an analysis, and the command waits for it for up to 90 seconds. After that, the answer comes at once."
 related:
   - label: "Repository stats API"
     href: "/guides/repository-stats-api"
@@ -74,6 +74,6 @@ withastro/astro
 gh gitdebt cli/cli --json | jq '.stars.series[-1]'
 ```
 
-The command ends with 0 when it worked, 1 when it failed, 2 for a wrong command and 3 when gitdebt still reads the repository.
+The command ends with 0 when it worked, 1 when it failed, 2 for a wrong command and 3 when GitHub did not give the star history yet.
 
 The code is on GitHub: [zhom/gh-gitdebt](https://github.com/zhom/gh-gitdebt).

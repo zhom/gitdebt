@@ -2,7 +2,7 @@
 title: "How to fix a star history chart that stopped updating"
 metaTitle: "Fix a star history chart that stopped updating"
 description: "Star history chart frozen since July 2026? Check if it reads GitHub's restricted stargazer list, swap the image in place and clear GitHub's image cache."
-updatedDate: "2026-10-30"
+updatedDate: "2027-01-02"
 order: 2
 related:
   - add-star-history-chart-to-readme
@@ -66,7 +66,7 @@ If the old chart was a file in the repository, delete the file and the workflow 
 
 ## 5. Commit and check the result
 
-Commit and push, then reload the README on GitHub. The first request for a repository that gitdebt has not read yet returns a placeholder and queues the work. The chart fills in at the same URL, usually within a few minutes.
+Commit and push, then reload the README on GitHub. The chart is there on the first load, also for a repository that gitdebt did not read before. If the image says that the history is still being read, reload the page after a moment.
 
 To check from a terminal:
 

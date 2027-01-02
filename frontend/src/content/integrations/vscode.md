@@ -2,7 +2,7 @@
 title: "Star history of your dependencies in VS Code"
 metaTitle: "VS Code extension: star history of dependencies"
 description: "Point at a package in package.json, Cargo.toml, pyproject.toml or go.mod and see the star history, commits and contributors of its repository."
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-02"
 order: 1
 faq:
   - question: "Which files does it read?"
@@ -40,6 +40,6 @@ It needs no account and no key.
 
 ## What it needs
 
-The package must name a public GitHub repository as its source. The first time somebody asks for a repository, gitdebt reads it, and the box says so. Point at the name again after a minute.
+The package must name a public GitHub repository as its source. The first time somebody asks for a repository, gitdebt analyzes its commits. If that takes longer than a few seconds, the box says so: point at the name again after a minute.
 
 To turn the box off, set `gitdebt.hover.enabled` to `false`. The [source](https://github.com/zhom/gitdebt-vscode) is on GitHub under the MIT license.

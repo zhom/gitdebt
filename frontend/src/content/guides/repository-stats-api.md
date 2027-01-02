@@ -2,7 +2,7 @@
 title: "How to get GitHub repository stats as JSON"
 metaTitle: "Get GitHub repository stats as JSON"
 description: "Read commit cadence, bus factor, contributors, hotspot files and TODO trends for any public GitHub repository as JSON, with curl, JavaScript or Python."
-updatedDate: "2026-12-12"
+updatedDate: "2027-01-02"
 order: 11
 related:
   - export-star-history
@@ -96,20 +96,15 @@ A falling `commits_window` against `commits_previous_window` and an old `last_co
 
 ## 4. Start the analysis for a new repository
 
-`health.json` and `stats.json` read gitdebt's database and never start work. For a repository nobody has analyzed yet, they answer:
+The first request for `health.json` or `stats.json` starts the analysis and waits for it for up to 8 seconds, which is enough for most repositories. A longer one answers:
 
 ```text
 HTTP/2 202
-{"ready":false,"repo":"owner/repo"}
+retry-after: 24
+{"ready":false,"repo":"owner/repo","retry_after":24,...}
 ```
 
-To queue the analysis, request the Markdown report once. It answers 202 with a `Retry-After` header while the work runs:
-
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://api.gitdebt.com/api/repos/OWNER/REPO/report.md
-```
-
-Then poll the progress until the code analysis is done:
+Wait for the seconds in `Retry-After` and ask again. To watch the analysis of a large repository:
 
 ```bash
 curl -s https://api.gitdebt.com/api/repos/OWNER/REPO/progress.json | jq '.analysis'
@@ -119,7 +114,7 @@ curl -s https://api.gitdebt.com/api/repos/OWNER/REPO/progress.json | jq '.analys
 {"phase":"complete","complete":true,"processed_units":2,"total_units":2,"percent":100}
 ```
 
-The analysis clones the repository, so a large repository takes longer than a small one. Add `?enqueue=0` to `report.md` to read without queueing anything.
+The analysis clones the repository, so a large repository takes longer than a small one. Add `?enqueue=0` to read without starting one.
 
 ## 5. Check many repositories
 
@@ -138,7 +133,7 @@ Each line prints the slug, the last commit day, the commits in 90 days and the b
 
 | Status | Body | Cause |
 | --- | --- | --- |
-| 202 | `{"ready":false,...}` | No finished analysis yet. Do step 4 |
+| 202 | `{"ready":false,...}` | The analysis is not done. Wait for the seconds in `Retry-After` |
 | 400 | `{"error":"invalid owner/repo"}` | The slug has characters GitHub does not allow |
 | 429 | `Too Many Requests! Wait for 5s` | Too many requests from one IP. Wait for the seconds in `Retry-After` |
 | 403 | `error code: 1010` | The edge refused the client's user agent. Send a `User-Agent` header |

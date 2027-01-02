@@ -43,7 +43,7 @@ export const GET: APIRoute = async ({ site }) => {
     ].join("\n"),
     "## Data about a repository",
     [
-      "Replace the capitals. Each address works for any public repository. A first request can answer 202: wait for the seconds in `Retry-After`, then ask again.",
+      "Replace the capitals. Each address works for any public repository, also one that nobody asked for before: the first request reads its star history and returns it. Health figures can take longer. An answer with status 202 has no figures yet: wait for the seconds in `Retry-After`, then ask again.",
       "",
       link("Report", `${api}/api/md/OWNER/REPO`, "stars, growth records, health and README snippets"),
       link("User or organization", `${api}/api/md/LOGIN`, "totals over its public repositories"),

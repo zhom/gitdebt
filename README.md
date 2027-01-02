@@ -301,7 +301,7 @@ curl $R/stats.json     # all health data
 curl https://api.gitdebt.com/api/leaderboard.json
 ```
 
-For a repository that gitdebt has not read yet, `report.md` answers 202 and puts the repository in a queue. `/api/repos/OWNER/REPO/progress.json` then gives its place in the queue and the expected time.
+This works for any public repository. When nobody asked for it before, the first request reads its star history from GitHub and answers after a few seconds. An answer with status 202 has no figures yet: wait for the seconds in `Retry-After`.
 
 For AI agents:
 

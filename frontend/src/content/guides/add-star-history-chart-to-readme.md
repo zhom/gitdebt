@@ -2,7 +2,7 @@
 title: "How to add a star history chart to your GitHub README"
 metaTitle: "Add a star history chart to a GitHub README"
 description: "Paste one snippet to show a repository's full star history in its README, with light and dark versions, date ranges and log scale. No token needed."
-updatedDate: "2026-10-30"
+updatedDate: "2027-01-02"
 order: 1
 related:
   - readme-dark-mode-images
@@ -64,11 +64,11 @@ Commit and push, then open the repository on GitHub. GitHub sends README images 
 
 If the README already has a star history chart from another service, replace that image in place. Keep your heading and text, and do not stack a second chart under the first.
 
-## 4. Wait for the first read
+## 4. Check the image
 
-If nobody has opened your repository on gitdebt before, the first request returns a placeholder frame and queues the work. The real chart replaces it at the same URL, usually within a few minutes. A browser can keep its copy of the placeholder for up to four hours, so open the image URL in a private window to see the current state.
+The first request for the image reads the star history from GitHub and draws the chart, also when nobody asked gitdebt for your repository before. If the image says that the history is still being read, reload the page after a moment. The chart appears at the same URL.
 
-To start the work at once, open `https://gitdebt.com/OWNER/REPO` in a browser. To check its state from a terminal:
+To check the state from a terminal:
 
 ```bash
 curl -s https://api.gitdebt.com/api/repos/OWNER/REPO/progress.json

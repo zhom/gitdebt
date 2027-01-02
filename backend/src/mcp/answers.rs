@@ -651,8 +651,8 @@ fn comparison(rows: &[Compared], date: Option<NaiveDate>, site: &str, api: &str)
         ));
     }
     notes.push(
-        "Not covered: releases, a deprecation in a package registry, downloads and security \
-         notices."
+        "Not covered: releases, a deprecation in a package registry and security notices. The \
+         downloads of a package next to its stars are in the image `usage` of get_readme_images."
             .to_string(),
     );
     let described: Vec<String> = rows

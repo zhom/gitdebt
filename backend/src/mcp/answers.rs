@@ -41,6 +41,7 @@ pub(super) struct StarHistoryArguments {
 #[serde(deny_unknown_fields)]
 pub(super) struct CompareArguments {
     repositories: Vec<String>,
+    date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -305,9 +306,9 @@ impl Series<'_> {
              call it a net count."
                 .to_string()
         } else {
-            "The series counts the stars that still exist, by the day they were given. A count \
-             that somebody wrote down on a past day can be higher, by the stars that were removed \
-             since. Nobody publishes how many that are."
+            "The series counts the stars that still exist, by the day they were given. Stars that \
+             people took back since then are missing, so a count from that day can be higher. \
+             GitHub does not publish by how much."
                 .to_string()
         });
         // A curve needs a few points: one day is a dot.
@@ -339,6 +340,8 @@ struct Compared {
     stars: Option<i64>,
     /// Stars gained in 30, 90 and 365 days.
     gained: Option<[i64; 3]>,
+    /// Stars at the end of the past date that was asked for.
+    stars_then: Option<i64>,
     health: Option<Box<ReportHealth>>,
     created_on: Option<NaiveDate>,
     read_on: Option<NaiveDate>,
@@ -361,6 +364,12 @@ pub(super) async fn compare(state: &ApiState, client: &Client, asked: CompareArg
             asked.repositories.len()
         )));
     }
+    let date = subject::day(asked.date.as_deref(), End::Last)?;
+    if let Some(date) = date.filter(|date| *date >= Utc::now().date_naive()) {
+        return Err(Refusal::invalid(format!(
+            "`date` ({date}) is not a past date. Leave it out for the stars of now."
+        )));
+    }
     let read = futures::future::join_all(
         asked
             .repositories
@@ -381,7 +390,7 @@ pub(super) async fn compare(state: &ApiState, client: &Client, asked: CompareArg
     let rows = futures::future::try_join_all(
         wanted
             .iter()
-            .map(|repository| compared(state, client, repository)),
+            .map(|repository| compared(state, client, repository, date)),
     )
     .await?;
     let mut known = Vec::new();
@@ -404,7 +413,7 @@ pub(super) async fn compare(state: &ApiState, client: &Client, asked: CompareArg
         }
         return Err(Refusal::invalid(message));
     }
-    let mut text = comparison(&known, &state.frontend_origin, api_origin(state)?);
+    let mut text = comparison(&known, date, &state.frontend_origin, api_origin(state)?);
     let notes: Vec<String> = wanted
         .into_iter()
         .filter_map(|repository| repository.read_as)
@@ -425,6 +434,7 @@ async fn compared(
     state: &ApiState,
     client: &Client,
     repository: &Repository,
+    date: Option<NaiveDate>,
 ) -> Result<Option<Compared>, Refusal> {
     let failed = |error: api::ApiError| Refusal::from_api(&error);
     let Repository { owner, repo, .. } = repository;
@@ -457,6 +467,7 @@ async fn compared(
         slug,
         stars: stars.total_stars,
         gained: read_on.map(|day| [30, 90, 365].map(|days| export::gained(&deltas, day, days))),
+        stars_then: date.map(|date| export::total_on(&deltas, date)),
         created_on: day_of(summary.as_ref().and_then(|row| row.created_at)),
         read_on,
         archived: summary.as_ref().is_some_and(|row| row.archived),
@@ -497,7 +508,7 @@ async fn compared(
 /// What a cell holds when nobody measured its figure.
 const NOT_MEASURED: &str = "—";
 
-fn comparison(rows: &[Compared], site: &str, api: &str) -> String {
+fn comparison(rows: &[Compared], date: Option<NaiveDate>, site: &str, api: &str) -> String {
     let or_dash = |value: Option<String>| value.unwrap_or_else(|| NOT_MEASURED.to_string());
     let cells: Vec<Vec<String>> = rows
         .iter()
@@ -519,9 +530,11 @@ fn comparison(rows: &[Compared], site: &str, api: &str) -> String {
                     format!("+{}", thousands(year))
                 }
             });
-            vec![
-                row.slug.clone(),
-                or_dash(row.stars.map(thousands)),
+            let mut cells = vec![row.slug.clone(), or_dash(row.stars.map(thousands))];
+            if date.is_some() {
+                cells.push(or_dash(row.stars_then.map(thousands)));
+            }
+            cells.extend([
                 gained(0),
                 gained(1),
                 or_dash(year),
@@ -534,9 +547,23 @@ fn comparison(rows: &[Compared], site: &str, api: &str) -> String {
                 ),
                 or_dash(health.map(|health| thousands(health.contributors.max(0)))),
                 or_dash(row.created_on.map(|day| day.to_string())),
-            ]
+            ]);
+            cells
         })
         .collect();
+    let then = date.map(|date| format!("Stars at the end of {date}"));
+    let mut headers = vec!["Repository", "Stars"];
+    headers.extend(then.as_deref());
+    headers.extend([
+        "Gained in 30 days",
+        "in 90 days",
+        "in 365 days",
+        "Commits in 90 days",
+        "in the 90 before",
+        "Last commit",
+        "Contributors, all time",
+        "Created",
+    ]);
     let repos = rows
         .iter()
         .map(|row| row.slug.replace('/', "%2F"))
@@ -548,25 +575,19 @@ fn comparison(rows: &[Compared], site: &str, api: &str) -> String {
             "Page: {site}/compare?repos={repos}\n\
              One picture with all star curves, whole history: \
              {api}/api/chart.png?repos={repos} (PNG for slides and documents), \
-             {api}/api/chart.svg?repos={repos} (SVG for the web)"
+             {api}/api/chart.svg?repos={repos} (SVG for the web). For a shorter period add \
+             &from=YYYY-MM-DD and &rebase=1, which starts each curve at zero."
         ),
-        table(
-            &[
-                "Repository",
-                "Stars",
-                "Gained in 30 days",
-                "in 90 days",
-                "in 365 days",
-                "Commits in 90 days",
-                "in the 90 before",
-                "Last commit",
-                "Contributors",
-                "Created",
-            ],
-            &cells,
-        ),
+        table(&headers, &cells),
     ];
     let mut notes: Vec<String> = Vec::new();
+    if date.is_some() {
+        notes.push(
+            "The stars of the past date are the ones that still exist, so the count that GitHub \
+             showed on that day can have been higher."
+                .to_string(),
+        );
+    }
     for row in rows {
         let slug = &row.slug;
         if let Some(current) = &row.moved_to {
@@ -674,7 +695,12 @@ pub(super) async fn profile(state: &ApiState, asked: ProfileArguments) -> Answer
         }
         Err(error) => return Err(Refusal::from_api(&error)),
     };
-    let pool = &state.analyzer.cache.db().pool;
+    let cache = &state.analyzer.cache;
+    let listed = cache
+        .get_login_repos_meta(&login)
+        .await
+        .map_err(|error| Refusal::from_api(&error.into()))?;
+    let pool = &cache.db().pool;
     let commits = match aggregate.account_type.as_deref() {
         Some("Organization") => None,
         _ => Some(
@@ -691,6 +717,9 @@ pub(super) async fn profile(state: &ApiState, asked: ProfileArguments) -> Answer
             of_others: found.external_repos,
         }),
         limit,
+        listed
+            .and_then(|list| list.fetched_at)
+            .map(|at| at.date_naive()),
         &state.frontend_origin,
     ))
 }
@@ -706,6 +735,7 @@ fn profile_text(
     aggregate: &crate::aggregate::UserAggregate,
     commits: Option<Commits>,
     limit: usize,
+    listed_on: Option<NaiveDate>,
     site: &str,
 ) -> String {
     let login = &aggregate.login;
@@ -739,6 +769,25 @@ fn profile_text(
         ],
         vec!["Public repositories".to_string(), thousands(total)],
     ];
+    let least = aggregate
+        .repos
+        .last()
+        .map_or(0, |(_, stars)| (*stars).max(0));
+    if total > listed {
+        rows.insert(
+            1,
+            vec![
+                "Stars of all its repositories".to_string(),
+                format!(
+                    "between {} and {}: each of the other {} has at most {}",
+                    thousands(stars),
+                    thousands(stars + (total - listed) * least),
+                    thousands(total - listed),
+                    thousands(least)
+                ),
+            ],
+        );
+    }
     if let Some(first) = aggregate.series.first() {
         rows.push(vec![
             "First star".to_string(),
@@ -747,9 +796,10 @@ fn profile_text(
     }
     if let Some(found) = commits.filter(|found| found.authored > 0) {
         rows.push(vec![
-            "Commits that gitdebt found".to_string(),
+            "Commits found so far".to_string(),
             format!(
-                "{} in {} public repositories, {} of them owned by others",
+                "{} in {} repositories, {} of them owned by others. Repositories that gitdebt has \
+                 not analyzed are not counted",
                 thousands(found.authored),
                 thousands(found.repositories),
                 thousands(found.of_others)
@@ -779,29 +829,14 @@ fn profile_text(
             ));
         }
     }
-    let mut notes = Vec::new();
-    if total > listed {
-        let least = aggregate
-            .repos
-            .last()
-            .map_or(0, |(_, stars)| (*stars).max(0));
-        notes.push(format!(
-            "The other {} repositories have at most {} stars each and are not in the sum.",
-            thousands(total - listed),
-            thousands(least)
-        ));
-    }
+    let mut notes = vec![match listed_on {
+        Some(day) => format!("The star counts are from the list that GitHub gave on {day}."),
+        None => "The star counts are from the list of the account.".to_string(),
+    }];
     let with_stars = aggregate.repos.iter().filter(|(_, stars)| *stars > 0);
-    let with_stars = with_stars.count();
-    if with_stars > limit {
+    if with_stars.count() > limit {
         notes.push(format!(
-            "{} of its repositories have stars. For more of them set `limit`, up to \
-             {MAX_PROFILE_ROWS}.",
-            if total > listed {
-                format!("At least {with_stars}")
-            } else {
-                with_stars.to_string()
-            }
+            "This list has {limit} rows. For more set `limit`, up to {MAX_PROFILE_ROWS}."
         ));
     }
     notes.push(format!(
@@ -1038,13 +1073,14 @@ pub(super) async fn readme_images(
             let set = ImageSet {
                 subject: &slug,
                 assets: &assets,
-                main: "chart",
+                main: &["badge-metrics", "chart"],
                 start: START_PROJECT,
                 now: &now,
             };
             let text = set.text(asked.image.as_deref(), api, &link)?;
-            let text =
-                format!("{text}\nAll images of {slug} on one page: {site}/badges?repo={slug}\n");
+            let text = format!(
+                "{text}\nAll images of {slug} on one page, with their snippets: {site}/badges?repo={slug}\n"
+            );
             Ok(read_as(&repository, &text))
         }
         (None, Some(given)) => {
@@ -1053,7 +1089,7 @@ pub(super) async fn readme_images(
             let set = ImageSet {
                 subject: &login,
                 assets: &profile_embed_assets(&login),
-                main: "card",
+                main: &["card"],
                 start: START_PROFILE,
                 now: &[],
             };
@@ -1143,9 +1179,17 @@ async fn shown_now(
         .await
         .map_err(failed)?;
     if !people.is_empty() {
+        let names: Vec<String> = people
+            .into_iter()
+            .map(|login| login.unwrap_or_else(|| "a person without a GitHub login".to_string()))
+            .collect();
         now.push((
             "contributor-grid",
-            format!("The tiles show these people now: {}.", people.join(", ")),
+            format!(
+                "The tiles show these people now, in this order: {}. Bots are left out, and a \
+                 tile after the last person is empty.",
+                names.join(", ")
+            ),
         ));
     }
     Ok(now)
@@ -1154,19 +1198,19 @@ async fn shown_now(
 const SIGNAL_BADGE: &str = "badge-signal";
 
 /// What to take when somebody does not know yet.
-const START_PROJECT: &str = "A good start: `badge-metrics` under the title and `chart` near the \
-bottom. For the people of the project add `contributor-grid`. For something playful take `robot` at \
-the top, or `chart-robot` in place of `chart`.";
-const START_PROFILE: &str = "A good start: `card` at the top, and `helped` for work in the projects \
-of others or `repositories` for your own.";
+const START_PROJECT: &str = "The two above are a good start for every project. For the people of \
+the project add `contributor-grid`. For something playful take `robot` at the top, or `chart-robot` \
+in place of `chart`.";
+const START_PROFILE: &str = "Under the card, `helped` shows work in the projects of others and \
+`repositories` shows your own.";
 
 /// Everything that one README can show.
 struct ImageSet<'a> {
     /// `owner/repo`, or a login.
     subject: &'a str,
     assets: &'a [EmbedAsset],
-    /// The id of the image that most people come for.
-    main: &'static str,
+    /// The ids of the images to start with.
+    main: &'static [&'static str],
     start: &'static str,
     now: &'a [Shown],
 }
@@ -1197,7 +1241,7 @@ impl ImageSet<'_> {
         let (shown, others): (Vec<&EmbedAsset>, Vec<&EmbedAsset>) =
             assets.iter().partition(|asset| {
                 if asked.is_empty() {
-                    asset.id == self.main
+                    self.main.contains(&asset.id)
                 } else {
                     asked.contains(&asset.id)
                 }
@@ -1230,11 +1274,15 @@ impl ImageSet<'_> {
                 list(&|group| group == EmbedGroup::Health)
             ));
         }
-        let mut rules = vec![PASTE];
-        if shown.iter().any(|asset| moves(asset)) {
-            rules.push(MOTION);
+        sections.push(PASTE.to_string());
+        let moving: Vec<String> = shown
+            .iter()
+            .filter(|asset| moves(asset))
+            .map(|asset| format!("`{}`", asset.id))
+            .collect();
+        if !moving.is_empty() {
+            sections.push(format!("Images that move: {}. {MOTION}", moving.join(", ")));
         }
-        sections.push(rules.join(" "));
         Ok(document(&sections))
     }
 
@@ -1267,13 +1315,14 @@ fn moves(asset: &EmbedAsset) -> bool {
     asset.formats.contains(&"gif") || asset.grid.is_some()
 }
 
-const PASTE: &str = "No account, token or GitHub Action is necessary. To paste a snippet on GitHub: \
-open the README, choose the pencil, paste, and look at the Preview tab. Each snippet has a version for the light and the dark theme. Keep the link \
-with `?ref=readme`. The images update by themselves.";
+const PASTE: &str = "The images are free and need no account, token or GitHub Action. To paste a \
+snippet on GitHub: open the README, choose the pencil, paste, and look at the Preview tab. Each \
+snippet has a version for the light and the dark theme, and updates by itself. Keep the link with \
+`?ref=readme`: it counts the visits from READMEs.";
 
-const MOTION: &str = "The images move. Readers who ask for reduced motion get a still one, which is \
-the first `<source>` and reads on both themes. To stop the motion for everybody remove `&animate=1`. \
-npm, PyPI and Docker Hub show an SVG without motion, so change `.svg` to `.gif` there.";
+const MOTION: &str = "Readers who ask for reduced motion get a still one, which is the first \
+`<source>` and reads on both themes. To stop the motion for everybody remove `&animate=1`. npm, \
+PyPI and Docker Hub show an SVG without motion, so change `.svg` to `.gif` there.";
 
 pub(super) async fn check_readme(state: &ApiState, asked: OneRepository) -> Answer {
     let repository = subject::readme(state, &asked.repository).await?;
@@ -1420,6 +1469,7 @@ mod tests {
                     slug: "a/one".into(),
                     stars: Some(12_000),
                     gained: Some([0, 30, 4_000]),
+                    stars_then: Some(7_000),
                     health: Some(Box::new(health)),
                     created_on: Some(d("2020-01-01")),
                     read_on: Some(d("2026-03-10")),
@@ -1434,12 +1484,14 @@ mod tests {
                     ..Compared::default()
                 },
             ],
+            Some(d("2024-02-29")),
             SITE,
             API,
         );
         for part in [
-            "| a/one | 12,000 | +0 | +30 | +4,000 (50.0%) | 0 | 40 | 2026-01-09 | 12 | 2020-01-01 |",
-            "| c/two | — | — | — | — | — | — | — | — | — |",
+            "| Repository | Stars | Stars at the end of 2024-02-29 | Gained in 30 days |",
+            "| a/one | 12,000 | 7,000 | +0 | +30 | +4,000 (50.0%) | 0 | 40 | 2026-01-09 | 12 | 2020-01-01 |",
+            "| c/two | — | — | — | — | — | — | — | — | — | — |",
             "Page: https://gitdebt.com/compare?repos=a%2Fone%2Cc%2Ftwo\n",
             "GitHub now has a/one at b/one.",
             r#"- a/one: "A \"one\" tool""#,
@@ -1475,24 +1527,25 @@ mod tests {
                 of_others: 67,
             })
         };
-        let text = profile_text(&aggregate, commits(), 1, SITE);
+        let text = profile_text(&aggregate, commits(), 1, None, SITE);
         assert!(
             !text.contains("acme/boat") && text.contains("set `limit`"),
             "{text}"
         );
-        let text = profile_text(&aggregate, commits(), 10, SITE);
+        let text = profile_text(&aggregate, commits(), 10, Some(d("2026-03-10")), SITE);
         for part in [
             "# acme, a GitHub user",
             "| Stars of its 2 most starred repositories | 1,520 |",
             "| acme/rocket | 1,500 |",
-            "The other 1,198 repositories have at most 20 stars each",
-            "7,000 in 90 public repositories, 67 of them owned by others",
+            "between 1,520 and 25,480: each of the other 1,198 has at most 20",
+            "GitHub gave on 2026-03-10",
+            "7,000 in 90 repositories, 67 of them owned by others",
         ] {
             assert!(text.contains(part), "{part}\n{text}");
         }
         aggregate.repos.clear();
         aggregate.repos_total = Some(0);
-        assert!(profile_text(&aggregate, None, 10, SITE).contains("no public repositories"));
+        assert!(profile_text(&aggregate, None, 10, None, SITE).contains("no public repositories"));
     }
 
     #[test]
@@ -1502,7 +1555,7 @@ mod tests {
         let set = ImageSet {
             subject: "facebook/react",
             assets: &assets,
-            main: "chart",
+            main: &["badge-metrics", "chart"],
             start: START_PROJECT,
             now: &[(SIGNAL_BADGE, "It has earned this.".to_string())],
         };
@@ -1518,7 +1571,7 @@ mod tests {
             assert!(one.contains(&format!("### {}\n", asset.name)));
             // The preview shows what the snippet publishes.
             assert_eq!(
-                one.contains("&animate=1\n\nNo account"),
+                one.contains("&animate=1\n\nThe images are free"),
                 one.contains("&animate=1\" />") || one.contains("&animate=1\" width"),
                 "{}",
                 asset.id

@@ -41,7 +41,7 @@ In another client, add a remote or HTTP server with the same address and no auth
 | --- | --- |
 | `get_repository_report` | Stars, recent growth, milestones, commits, last commit and contributors of one repository |
 | `get_star_history` | The stars of one repository by day, week, month or year, or on one date |
-| `compare_repositories` | Stars, growth, commits and contributors of two to eight repositories, and one chart of all |
+| `compare_repositories` | Stars now or on a past date, growth, commits and contributors of two to eight repositories, and one chart of all |
 | `get_profile` | The stars and the most starred repositories of a user or an organization |
 | `get_leaderboard` | Repositories by stars or by stars gained, by language, owner and age |
 | `get_readme_images` | Snippets of the charts, cards and badges for a README |

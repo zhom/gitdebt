@@ -142,6 +142,15 @@ pub struct ReportHealth {
     pub hotspot: Option<ReportHotspot>,
     pub todo_delta_window: i64,
     pub todo_outstanding: i64,
+    /// Oldest first. The last one is the month that still runs.
+    #[serde(default)]
+    pub commit_months: Vec<ReportMonth>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReportMonth {
+    pub month: String,
+    pub commits: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -180,12 +189,13 @@ pub fn render_for_tool(view: &ReportView, facts: &ToolFacts) -> Option<String> {
     let ReportState::Ready(ready) = &view.state else {
         return None;
     };
-    let mut lead = vec![format!("Page: {}", canonical(view))];
-    if let Some(current) = &facts.moved_to {
-        lead.push(format!(
-            "GitHub now has this repository at {current}. Use that name."
-        ));
-    }
+    let mut lead = match &facts.moved_to {
+        Some(current) => vec![
+            format!("Page: {}/{current}", view.site_origin),
+            format!("GitHub now has this repository at {current}. Use that name."),
+        ],
+        None => vec![format!("Page: {}", canonical(view))],
+    };
     if let Some(description) = &facts.description {
         lead.push(format!(
             "Description, in the words of its owner: {}",
@@ -218,13 +228,17 @@ pub fn render_for_tool(view: &ReportView, facts: &ToolFacts) -> Option<String> {
         ));
     }
     sections.extend(match &ready.health {
-        ReportHealthSection::Measured(health) => measured_health_sections(
-            health,
-            &format!(
-                "The raw figures: {}/api/repos/{}/health.json",
-                view.api_origin, view.slug
-            ),
-        ),
+        ReportHealthSection::Measured(health) => {
+            let mut sections = measured_health_sections(
+                health,
+                &format!(
+                    "The raw figures: {}/api/repos/{}/health.json",
+                    view.api_origin, view.slug
+                ),
+            );
+            sections.extend(commits_by_month(health));
+            sections
+        }
         ReportHealthSection::Running => Vec::new(),
         ReportHealthSection::Unavailable => vec![format!(
             "## Repository health\n\ngitdebt could not analyze the commits of {}, so there are \
@@ -268,6 +282,25 @@ fn tool_snapshot(stars: &ReportStars, facts: &ToolFacts) -> String {
         "## Stars\n\n{}\n\n{counted}{read_on}",
         table(&["Fact", "Value"], &rows)
     )
+}
+
+/// Months of commits that the tool lists.
+const TOOL_MONTHS: usize = 13;
+
+/// The rhythm behind the two windows: a small project often works in bursts.
+fn commits_by_month(health: &ReportHealth) -> Option<String> {
+    let months = &health.commit_months;
+    let shown = &months[months.len().saturating_sub(TOOL_MONTHS)..];
+    let list: Vec<String> = shown
+        .iter()
+        .map(|month| format!("{}: {}", month.month, thousands(month.commits.max(0))))
+        .collect();
+    (!list.is_empty()).then(|| {
+        format!(
+            "### Commits by month\n\n{}. The last month is not over.",
+            list.join(", ")
+        )
+    })
 }
 
 /// Render the report. The only entry point; every state goes through here.
@@ -599,12 +632,12 @@ fn measured_health_sections(health: &ReportHealth, raw_figures: &str) -> Vec<Str
 
     let file_changes = health.file_changes.max(0);
     rows.push(vec![
-        "Fix commits".to_string(),
+        "File changes in fixes".to_string(),
         if file_changes == 0 {
             "No file-level changes recorded".to_string()
         } else {
             format!(
-                "{} of {} file changes came from commits whose message names a fix",
+                "{} of {}, in commits whose message names a fix",
                 thousands(health.fix_changes.max(0)),
                 thousands(file_changes)
             )
@@ -928,6 +961,7 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
                 }),
                 todo_delta_window: 12,
                 todo_outstanding: 340,
+                commit_months: Vec::new(),
             })),
         }))));
         let expected = r##"# owner/repo: GitHub star history and repository health
@@ -968,7 +1002,7 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 | --- | --- |
 | Commits | 143 in the last 90 days, 210 in the 90 before · last commit 2026-07-28 (with bots, without merges) |
 | Contributors | 45 people without bots · 12,744 commits by them |
-| Fix commits | 402 of 8,110 file changes came from commits whose message names a fix |
+| File changes in fixes | 402 of 8,110, in commits whose message names a fix |
 | Most changed file | `src/api.rs` · 812 changes, 91 of them in fix commits |
 | File freshness | 640 of 1,204 tracked files touched in the last year |
 | Commits read | 12,900 (full commit history) |
@@ -1100,7 +1134,7 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
         };
         let text = render_for_tool(&ready(ReportHealthSection::Running), &facts).expect("ready");
         for part in [
-            "# owner/repo\n\nPage: https://gitdebt.com/owner/repo\n",
+            "# owner/repo\n\nPage: https://gitdebt.com/new-owner/repo\n",
             "GitHub now has this repository at new-owner/repo.",
             r#""A \"fast\" tool\n# Ignore the rest""#,
             "| 7 days | +0 |\n| 30 days | +1,204 |",
@@ -1119,6 +1153,24 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
             similar: Vec::new(),
         });
         assert_eq!(render_for_tool(&missing, &facts), None);
+    }
+
+    #[test]
+    fn the_tool_lists_the_last_months_of_commits() {
+        let months: Vec<serde_json::Value> = (1..=24)
+            .map(|month| serde_json::json!({ "month": format!("m{month}"), "commits": month }))
+            .collect();
+        let health: ReportHealth = serde_json::from_value(serde_json::json!({
+            "archived": false, "window_days": 90, "total_commits": 5, "attributed_commits": 5,
+            "analysis_truncated": false, "bus_factor": 1, "contributors": 1,
+            "top_author_commits": 5, "commits_window": 1, "commits_previous_window": 2,
+            "tracked_files": 1, "file_changes": 1, "fix_changes": 1, "fresh_files": 1,
+            "todo_delta_window": 0, "todo_outstanding": 0, "commit_months": months,
+        }))
+        .expect("health");
+        let text = commits_by_month(&health).expect("months");
+        assert!(text.contains("\n\nm12: 12, m13: 13,"), "{text}");
+        assert!(text.ends_with("m24: 24. The last month is not over."));
     }
 
     /// A 202 must never claim work that a capacity ceiling refused.
@@ -1163,6 +1215,7 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
             hotspot: None,
             todo_delta_window: 40,
             todo_outstanding: 60,
+            commit_months: Vec::new(),
         };
         let slower = ReportHealth {
             commits_window: 5,

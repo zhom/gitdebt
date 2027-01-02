@@ -43,7 +43,9 @@ use crate::export::{self, RangeSpec};
 use crate::first_read::{self, Client, FirstRead, FirstReads};
 use crate::og::{self, CompareEntry, RepoCard};
 use crate::redis::{Decision, HttpLimiter, RedisHandle, WindowLimit};
-use crate::repo_endpoints::{ANALYSIS_WAIT, FirstAnalysis, first_analysis, is_valid_slug};
+use crate::repo_endpoints::{
+    ANALYSIS_WAIT, BOT_LOGINS, FirstAnalysis, author_identities_sql, first_analysis, is_valid_slug,
+};
 use crate::streak::{CommitStreak, summarize_commit_streak};
 use crate::theme::theme_for;
 use crate::usage::{self, Resolved, UsageDownloads, UsageOverrides};
@@ -2543,36 +2545,8 @@ async fn warm_user_profile(
 
 // Profile-level code signals (Postgres only)
 
-/// Known automation accounts that don't carry `[bot]` in the commit
-/// author. Kept alongside the SQL fragment below so the profile-level
-/// maintenance signal excludes the same population as the per-repo bus
-/// factor without reaching across module boundaries.
-const PROFILE_BOT_LOGINS: &[&str] = &[
-    "dependabot",
-    "dependabot-preview",
-    "renovate",
-    "renovate-bot",
-    "mergify",
-    "imgbot",
-    "allcontributors",
-    "pre-commit-ci",
-    "github-actions",
-    "claude",
-    "claude-code",
-    "anthropic",
-    "cursor",
-    "copilot",
-    "gitkraken",
-    "snyk-bot",
-    "stale",
-    "deepsource-autofix",
-    "codacy-badger",
-    "scout-bot",
-    "lgtm-com",
-];
-
 /// `repo_author_stats` bot exclusion for the profile aggregate. `$2` is
-/// bound to [`PROFILE_BOT_LOGINS`].
+/// bound to [`BOT_LOGINS`].
 const PROFILE_NON_BOT_AUTHOR: &str = "author.author_name NOT LIKE '%[bot]%' \
        AND author.author_email NOT LIKE '%[bot]@%' \
        AND (author.github_login IS NULL OR author.github_login NOT LIKE '%[bot]%') \
@@ -2962,7 +2936,7 @@ async fn load_user_stats(db: &crate::db::Db, login: &str) -> Result<UserStats, A
     );
     let bus = sqlx::query(sqlx::AssertSqlSafe(bus_sql))
         .bind(&scope)
-        .bind(PROFILE_BOT_LOGINS)
+        .bind(BOT_LOGINS)
         .fetch_one(pool)
         .await?;
     let solo_maintained: i64 = bus.try_get("solo")?;
@@ -5322,22 +5296,20 @@ pub(crate) async fn load_repo_badges(
         let latest_commit: Option<chrono::NaiveDate> = activity.try_get("latest_commit")?;
         let commits_30d: i64 = activity.try_get("commits_30d")?;
 
-        // Badge qualification follows the same broad bot exclusions as the
-        // contributor chart. The result contains only aggregate commit counts.
-        let contributor_commits = sqlx::query_scalar::<_, i64>(
-            "SELECT commits FROM repo_author_stats \
-             WHERE repo = $1 \
-               AND author_name NOT LIKE '%[bot]%' \
-               AND author_email NOT LIKE '%[bot]@%' \
-               AND (github_login IS NULL OR github_login NOT LIKE '%[bot]%') \
-             ORDER BY commits DESC",
-        )
-        .bind(repo_full)
-        .fetch_all(&db.pool)
-        .await?
-        .into_iter()
-        .map(|value| value.max(0))
-        .collect::<Vec<_>>();
+        // The same people as in the report and on the contributor chart. The
+        // result contains only aggregate commit counts.
+        let sql = format!(
+            "WITH identities AS ({}) SELECT commits FROM identities ORDER BY commits DESC",
+            author_identities_sql(" AND commits > 0")
+        );
+        let contributor_commits = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
+            .bind(repo_full)
+            .bind(BOT_LOGINS)
+            .fetch_all(&db.pool)
+            .await?
+            .into_iter()
+            .map(|value| value.max(0))
+            .collect::<Vec<_>>();
         (
             latest_commit,
             commits_30d.max(0) as u64,

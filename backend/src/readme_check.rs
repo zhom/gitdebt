@@ -769,9 +769,7 @@ pub(crate) async fn tool_markdown(
 ) -> Result<String, ApiError> {
     let report = check(state, owner, repo).await?;
     let mut out = page(&report, api, TOOL_ROWS);
-    if report.broken == 0 {
-        out.push_str(&present(&report));
-    }
+    out.push_str(&loading(&report));
     if report.replaced > 0 {
         out.push_str(&format!(
             "\nWithout a checkout: open {} and paste the whole fixed file.\n\nA replacement \
@@ -804,20 +802,21 @@ pub(crate) async fn tool_markdown(
     Ok(out)
 }
 
-/// The images a README has, for somebody who wants to add another one.
-fn present(report: &Report) -> String {
+/// The images that a README has and that load, for somebody who wants to add
+/// another one or who sees more broken ones than this check.
+fn loading(report: &Report) -> String {
     let mut seen = HashSet::new();
     let lines: Vec<String> = report
         .images
         .iter()
-        .filter(|one| seen.insert(one.url.as_str()))
+        .filter(|one| one.status == Status::Ok && seen.insert(one.url.as_str()))
         .take(TOOL_ROWS)
         .map(|one| format!("- line {}: `{}`\n", one.line, one.url.replace('`', "%60")))
         .collect();
     if lines.is_empty() {
         return String::new();
     }
-    format!("\nThe images in it:\n\n{}", lines.concat())
+    format!("\nImages that load:\n\n{}", lines.concat())
 }
 
 fn page(report: &Report, api: &str, rows: usize) -> String {
@@ -867,7 +866,7 @@ fn page(report: &Report, api: &str, rows: usize) -> String {
         out.push_str(&format!(
             "Apply the replacements in a checkout of {slug}:\n\n```bash\ncurl -fsSL {api}/api/readme/{slug}/fix.patch | git apply --allow-empty\n```\n\n\
              The whole fixed file: {api}/api/readme/{slug}/fixed.md\n\n\
-             Only the addresses of broken images change. The replacements need no account and no token.\n"
+             The command changes nothing when no image is left to replace. Only the addresses of broken images change. The replacements need no account and no token.\n"
         ));
     }
     out
@@ -1100,7 +1099,7 @@ mod tests {
         assert!(text.contains("2 of the 3 images no longer load. Replacements: 1."));
         assert!(text.contains("curl -fsSL https://api.gitdebt.com/api/readme/ada/ada/fix.patch | git apply --allow-empty"));
         assert!(text.contains("| 2 |") && text.contains("| 3 |") && !text.contains("x.dev/ok.svg"));
-        assert!(present(&sample()).contains("- line 4: `https://x.dev/ok.svg`\n"));
+        assert!(loading(&sample()).contains("- line 4: `https://x.dev/ok.svg`\n"));
         let short = page(&sample(), "https://api.gitdebt.com", 1);
         assert!(short.contains("| 2 |") && !short.contains("| 3 |"));
         assert!(short.contains("1 more: https://api.gitdebt.com/api/readme/ada/ada/check.json"));

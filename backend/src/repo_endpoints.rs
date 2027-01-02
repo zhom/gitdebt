@@ -228,6 +228,7 @@ const DEPENDENCY_FILE_REGEX: &str = concat!(
 pub(crate) const BOT_LOGINS: &[&str] = &[
     "dependabot",
     "dependabot-preview",
+    "dependabot-support",
     "renovate",
     "renovate-bot",
     "mergify",
@@ -272,7 +273,7 @@ pub(crate) const NON_BOT_AUTHOR_FILTER: &str = "author_name NOT LIKE '%[bot]%' \
 /// dominant contributor. `author_email` carries the smallest address so ties
 /// still order deterministically. `$2` binds `BOT_LOGINS`, as for
 /// [`NON_BOT_AUTHOR_FILTER`]; `extra` is appended to the `WHERE` clause.
-fn author_identities_sql(extra: &str) -> String {
+pub(crate) fn author_identities_sql(extra: &str) -> String {
     format!(
         "SELECT COALESCE(MAX(NULLIF(github_login, '')), MAX(NULLIF(author_name, '')), \
                          MIN(author_email)) AS label, \
@@ -1360,13 +1361,14 @@ fn contributor_destination(owner: &str, repo: &str, login: Option<&str>) -> Stri
 /// cannot be cached on the four-hour asset policy.
 pub(crate) const CONTRIBUTOR_REDIRECT_CACHE: &str = "public, max-age=3600, s-maxage=3600";
 
-/// The logins on the first contributor tiles right now, the most active first.
-/// Empty before the first analysis.
+/// The people on the first contributor tiles right now, the most active first:
+/// the login, or `None` for an author without a known one. Empty before the
+/// first analysis.
 pub(crate) async fn contributor_logins(
     state: &ApiState,
     full: &str,
     most: usize,
-) -> Result<Vec<String>, ApiError> {
+) -> Result<Vec<Option<String>>, ApiError> {
     let Some(revision) = stat_revision(state, full, StatKind::Contributors).await? else {
         return Ok(Vec::new());
     };
@@ -1374,8 +1376,12 @@ pub(crate) async fn contributor_logins(
         .await?
         .iter()
         .take(most)
-        .filter_map(|member| member.row.login.clone())
-        .filter(|login| is_github_login(login))
+        .map(|member| {
+            let login = member.row.login.as_deref();
+            login
+                .filter(|login| is_github_login(login))
+                .map(str::to_string)
+        })
         .collect())
 }
 

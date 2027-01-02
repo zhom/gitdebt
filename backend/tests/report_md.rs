@@ -917,10 +917,14 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
         "{series}"
     );
 
-    let both = serde_json::json!({ "repositories": [ready, cold] });
+    let both = serde_json::json!({ "repositories": [ready, cold], "date": "2023-11" });
     let (table, is_error) = call_tool(&state, "compare_repositories", both).await;
     assert!(!is_error, "{table}");
-    assert!(table.contains(&format!("| {ready} | 5 |")), "{table}");
+    assert!(
+        table.contains(&format!("| {ready} | 5 | 5 | +0 |")),
+        "{table}"
+    );
+    assert!(table.contains("Stars at the end of 2023-11-30"), "{table}");
     assert!(table.contains(&format!("| {cold} | — |")), "{table}");
 
     let (queued, is_error) = call_tool(
@@ -934,6 +938,37 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
         queued.contains("There are no figures yet, and that is not a zero. Call this tool again"),
         "{queued}"
     );
+
+    // A name without an owner gets the repository that has it, under the name
+    // GitHub has for it now, and with the one it had before.
+    let old = format!("{owner}/old");
+    seed_public_repo(&state, &old, 5).await;
+    for statement in [
+        "INSERT INTO leaderboard_entries (repo, stars) VALUES ($1, 5) ON CONFLICT DO NOTHING",
+        "UPDATE repos SET moved_to = $1 WHERE repo LIKE split_part($1, '/', 1) || '/old'",
+    ] {
+        sqlx::query(statement)
+            .bind(&ready)
+            .execute(&db.pool)
+            .await
+            .expect("seed a moved repository");
+    }
+    let (known, is_error) = call_tool(
+        &state,
+        "get_repository_report",
+        serde_json::json!({ "repository": "ready" }),
+    )
+    .await;
+    assert!(is_error, "{known}");
+    assert!(
+        known.contains(&format!("{ready} (5 stars, before: {old})")),
+        "{known}"
+    );
+    sqlx::query("DELETE FROM leaderboard_entries WHERE repo = $1")
+        .bind(&ready)
+        .execute(&db.pool)
+        .await
+        .expect("clean up");
 
     cleanup(&db, owner).await;
 }

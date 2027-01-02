@@ -156,6 +156,15 @@ pub(crate) fn gained(deltas: &[(NaiveDate, i64)], last: NaiveDate, days: i64) ->
         .sum()
 }
 
+/// Stars up to and including `date`.
+pub(crate) fn total_on(deltas: &[(NaiveDate, i64)], date: NaiveDate) -> i64 {
+    deltas
+        .iter()
+        .take_while(|(day, _)| *day <= date)
+        .map(|(_, delta)| (*delta).max(0))
+        .sum()
+}
+
 /// Star counts that people name as milestones.
 const MILESTONES: [i64; 12] = [
     100, 500, 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
@@ -454,6 +463,8 @@ mod tests {
         assert_eq!(gained(&days, d("2024-01-08"), 7), 7);
         assert_eq!(gained(&days, d("2024-01-09"), 7), 1);
         assert_eq!(gained(&days, d("2024-06-01"), 30), 0);
+        assert_eq!(total_on(&days, d("2023-12-31")), 0);
+        assert_eq!(total_on(&days, d("2024-01-08")), 12);
     }
 
     #[test]

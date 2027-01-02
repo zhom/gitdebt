@@ -203,6 +203,9 @@ pub(super) async fn readme(state: &ApiState, given: &str) -> Result<Repository, 
     }
 }
 
+/// A repository, its stars, and the names it had before.
+type Known = (String, i64, Option<String>);
+
 /// Known repositories that a wrong name probably meant, with their stars: the
 /// same name under another owner first, then the other repositories of the
 /// owner.
@@ -210,9 +213,12 @@ pub(super) async fn closest(
     state: &ApiState,
     owner: &str,
     repo: &str,
-) -> Result<Vec<(String, i64)>, Refusal> {
+) -> Result<Vec<Known>, Refusal> {
     sqlx::query_as(
-        "SELECT entry.repo, entry.stars FROM leaderboard_entries entry \
+        "SELECT entry.repo, entry.stars, \
+                (SELECT string_agg(old.repo, ', ' ORDER BY old.repo) FROM repos old \
+                 WHERE old.github_id = repos.github_id AND old.moved_to = entry.repo) AS before \
+         FROM leaderboard_entries entry \
          JOIN repos ON repos.repo = entry.repo AND repos.moved_to IS NULL \
          WHERE split_part(entry.repo, '/', 2) = $2 OR split_part(entry.repo, '/', 1) = $1 \
          ORDER BY (split_part(entry.repo, '/', 2) = $2) DESC, entry.stars DESC, entry.repo ASC \
@@ -226,13 +232,19 @@ pub(super) async fn closest(
 }
 
 /// A sentence with a leading space, or nothing.
-pub(super) fn closest_sentence(known: &[(String, i64)]) -> String {
+pub(super) fn closest_sentence(known: &[Known]) -> String {
     if known.is_empty() {
         return String::new();
     }
     let names: Vec<String> = known
         .iter()
-        .map(|(repo, stars)| format!("{repo} ({} stars)", thousands(*stars)))
+        .map(|(repo, stars, before)| {
+            let before = before
+                .as_ref()
+                .map(|before| format!(", before: {before}"))
+                .unwrap_or_default();
+            format!("{repo} ({} stars{before})", thousands(*stars))
+        })
         .collect();
     format!(" The closest names are {}.", names.join(", "))
 }
@@ -365,6 +377,24 @@ mod tests {
             let name = name.to_string();
             assert_eq!(read(given), Given::Package { system, name }, "{given}");
         }
+    }
+
+    #[test]
+    fn a_close_name_says_what_it_was_called_before() {
+        let known = [
+            (
+                "react/react".to_string(),
+                251_837,
+                Some("facebook/react".to_string()),
+            ),
+            ("greensock/react".to_string(), 350, None),
+        ];
+        assert_eq!(
+            closest_sentence(&known),
+            " The closest names are react/react (251,837 stars, before: facebook/react), \
+             greensock/react (350 stars)."
+        );
+        assert_eq!(closest_sentence(&[]), "");
     }
 
     #[test]

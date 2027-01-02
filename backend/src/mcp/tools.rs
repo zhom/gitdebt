@@ -79,7 +79,7 @@ impl Tool {
             ),
             Self::CompareRepositories => (
                 "Compare repositories",
-                "Two to eight public GitHub repositories in one table: stars, stars gained in 30, 90 and 365 days, commits in 90 days, last commit, contributors. Links to one chart with all star curves. Answers which project is more popular, grows faster or is better maintained.",
+                "Two to eight public GitHub repositories in one table: stars, stars gained in 30, 90 and 365 days, commits in 90 days, last commit, contributors. Links to one chart with all star curves. Answers which project is more popular, grows faster or, as far as commits show, is better maintained.",
                 json!({
                     "repositories": {
                         "type": "array",
@@ -88,6 +88,7 @@ impl Tool {
                         "maxItems": MAX_COMPARED,
                         "description": "The repositories or packages to compare",
                     },
+                    "date": day("Adds the stars that each one had at the end of this past date"),
                 }),
                 json!(["repositories"]),
             ),
@@ -96,13 +97,13 @@ impl Tool {
                 "One GitHub user or organization: the stars of its public repositories together, its most starred repositories, and the commits of a user. For images on a profile page use get_readme_images.",
                 json!({
                     "login": { "type": "string", "description": "The GitHub login or the address of the profile. Example: vercel" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_PROFILE_ROWS, "default": 10, "description": "Repositories in the list, the most starred first" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_PROFILE_ROWS, "default": 10, "description": "Rows in the list, the most starred repositories first" },
                 }),
                 json!(["login"]),
             ),
             Self::Leaderboard => (
                 "Repository leaderboard",
-                "Public GitHub repositories ranked by total stars, or by stars gained in the last 1, 7, 30 or 365 days (trending). Filters: language, owner and age. The ranking is the one of now: for a past date use get_star_history for each repository.",
+                "Public GitHub repositories ranked by total stars, or by stars gained in the last 1, 7, 30 or 365 days (trending). Filters: language, owner and age. The ranking is the one of now: for a past date use compare_repositories.",
                 json!({
                     "rank_by": {
                         "type": "string",

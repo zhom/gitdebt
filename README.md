@@ -24,6 +24,7 @@
     <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111417"></a>
     <a href="https://gitdebt.com/zhom/gitdebt?ref=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/badge.svg?signal=active&theme=dark"><img alt="zhom/gitdebt actively maintained" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/badge.svg?signal=active&theme=light"></picture></a>
     <a href="https://gitdebt.com/zhom/gitdebt?ref=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/gitdebt/badge.svg?type=rank&theme=dark"><img alt="zhom/gitdebt GitHub star rank" src="https://api.gitdebt.com/api/repos/zhom/gitdebt/badge.svg?type=rank&theme=light"></picture></a>
+    <a href="https://www.tensorblock.co/mcp/servers/github-zhom-gitdebt-d9309a99"><img src="https://mcp-index.tensorblock.co/v1/servers/github-zhom-gitdebt-d9309a99/badge.svg" alt="Indexed on TensorBlock MCP Index" /></a>
   </p>
 </div>
 

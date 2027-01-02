@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use sqlx::Row;
 use thiserror::Error;
-use url::Url;
+use url::{Host, Url};
 
 use crate::api::ApiState;
 use crate::crypto::Crypto;
@@ -47,9 +47,6 @@ pub struct GithubAppConfig {
     pub client_secret: String,
     pub redirect_uri: String,
     pub session_secret: Vec<u8>,
-    /// Whether to mark cookies `Secure`. True in production (HTTPS),
-    /// false in local dev so cookies travel over plain HTTP.
-    pub cookie_secure: bool,
     /// HMAC secret for verifying inbound webhooks. Optional but expected
     /// in any real deployment.
     pub webhook_secret: Option<Vec<u8>>,
@@ -80,16 +77,7 @@ impl GithubAppConfig {
         }
         let redirect_uri = std::env::var("OAUTH_REDIRECT_URI")
             .unwrap_or_else(|_| "http://localhost:8787/auth/github/callback".to_string());
-        let redirect_url = Url::parse(&redirect_uri)
-            .map_err(|e| anyhow::anyhow!("OAUTH_REDIRECT_URI is invalid: {e}"))?;
-        if !matches!(redirect_url.scheme(), "http" | "https")
-            || redirect_url.host_str().is_none()
-            || redirect_url.fragment().is_some()
-        {
-            return Err(anyhow::anyhow!(
-                "OAUTH_REDIRECT_URI must be an absolute http(s) URL without a fragment"
-            ));
-        }
+        check_redirect_uri(&redirect_uri)?;
         // SESSION_SECRET handling diverges by build profile:
         //   - debug builds: an ephemeral per-process key is generated
         //     (sessions die on restart, fine for `cargo run`).
@@ -123,15 +111,6 @@ impl GithubAppConfig {
                 }
             }
         };
-        let cookie_secure = std::env::var("COOKIE_SECURE")
-            .ok()
-            .map(|s| s == "1" || s.eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
-        if redirect_url.scheme() == "https" && !cookie_secure {
-            return Err(anyhow::anyhow!(
-                "COOKIE_SECURE=1 is required with an HTTPS OAuth redirect"
-            ));
-        }
         let webhook_secret = std::env::var("GITHUB_WEBHOOK_SECRET")
             .ok()
             .filter(|s| !s.is_empty())
@@ -149,10 +128,34 @@ impl GithubAppConfig {
             client_secret,
             redirect_uri,
             session_secret,
-            cookie_secure,
             webhook_secret,
             crypto,
         }))
+    }
+}
+
+/// Every cookie is `Secure`, and a browser accepts one over plain HTTP from its
+/// own machine only. Any other HTTP address is refused here, because a sign-in
+/// there can never finish.
+fn check_redirect_uri(raw: &str) -> anyhow::Result<()> {
+    let url = Url::parse(raw).map_err(|e| anyhow::anyhow!("OAUTH_REDIRECT_URI is invalid: {e}"))?;
+    if url.fragment().is_some() {
+        return Err(anyhow::anyhow!(
+            "OAUTH_REDIRECT_URI must not have a fragment"
+        ));
+    }
+    let local = match url.host() {
+        Some(Host::Domain(name)) => name == "localhost",
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    };
+    match url.scheme() {
+        "https" => Ok(()),
+        "http" if local => Ok(()),
+        _ => Err(anyhow::anyhow!(
+            "OAUTH_REDIRECT_URI must be an absolute https URL, or http on localhost"
+        )),
     }
 }
 
@@ -213,16 +216,13 @@ async fn login_start(
 ) -> Result<(CookieJar, Redirect), AuthError> {
     let cfg = state.gh_app.as_ref().ok_or(AuthError::NotConfigured)?;
     let csrf = random_hex(32);
-    let csrf_cookie = build_cookie(CSRF_COOKIE, csrf.clone(), cfg.cookie_secure)
+    let csrf_cookie = build_cookie(CSRF_COOKIE, csrf.clone())
         .max_age(time::Duration::minutes(10))
         .build();
-    let return_to_cookie = build_cookie(
-        RETURN_TO_COOKIE,
-        safe_return_to(query.return_to.as_deref()),
-        cfg.cookie_secure,
-    )
-    .max_age(time::Duration::minutes(10))
-    .build();
+    let return_to_cookie =
+        build_cookie(RETURN_TO_COOKIE, safe_return_to(query.return_to.as_deref()))
+            .max_age(time::Duration::minutes(10))
+            .build();
 
     let mut auth = Url::parse(GITHUB_AUTHORIZE_URL).expect("static url");
     auth.query_pairs_mut()
@@ -416,7 +416,7 @@ async fn login_callback(
         user.id,
         now + Duration::days(SESSION_TTL_DAYS),
     );
-    let session_cookie = build_cookie(SESSION_COOKIE, session_value, cfg.cookie_secure)
+    let session_cookie = build_cookie(SESSION_COOKIE, session_value)
         .max_age(time::Duration::days(SESSION_TTL_DAYS))
         .build();
 
@@ -425,8 +425,8 @@ async fn login_callback(
 
     // Clear the short-lived OAuth cookies now that we've used them.
     let jar = jar
-        .remove(removal_cookie(CSRF_COOKIE, cfg.cookie_secure))
-        .remove(removal_cookie(RETURN_TO_COOKIE, cfg.cookie_secure))
+        .remove(removal_cookie(CSRF_COOKIE))
+        .remove(removal_cookie(RETURN_TO_COOKIE))
         .add(session_cookie);
     Ok((jar, Redirect::to(&destination)))
 }
@@ -515,11 +515,7 @@ fn authenticated_warm_slugs(
 }
 
 async fn logout(State(state): State<ApiState>, jar: CookieJar) -> (CookieJar, Redirect) {
-    let secure = state
-        .gh_app
-        .as_ref()
-        .is_some_and(|config| config.cookie_secure);
-    let jar = jar.remove(removal_cookie(SESSION_COOKIE, secure));
+    let jar = jar.remove(removal_cookie(SESSION_COOKIE));
     (jar, Redirect::to(&state.frontend_origin))
 }
 
@@ -780,16 +776,16 @@ fn verify_session(secret: &[u8], value: &str) -> Option<i64> {
     Some(user_id)
 }
 
-fn build_cookie<'a>(name: &'static str, value: String, secure: bool) -> cookie::CookieBuilder<'a> {
+fn build_cookie<'a>(name: &'static str, value: String) -> cookie::CookieBuilder<'a> {
     Cookie::build((name, value))
         .path("/")
         .http_only(true)
-        .secure(secure)
+        .secure(true)
         .same_site(SameSite::Lax)
 }
 
-fn removal_cookie(name: &'static str, secure: bool) -> Cookie<'static> {
-    build_cookie(name, String::new(), secure)
+fn removal_cookie(name: &'static str) -> Cookie<'static> {
+    build_cookie(name, String::new())
         .max_age(time::Duration::ZERO)
         .expires(time::OffsetDateTime::UNIX_EPOCH)
         .build()
@@ -846,10 +842,39 @@ mod tests {
 
     #[test]
     fn removal_cookie_matches_original_path() {
-        let cookie = removal_cookie(SESSION_COOKIE, true);
+        let cookie = removal_cookie(SESSION_COOKIE);
         assert_eq!(cookie.path(), Some("/"));
         assert!(cookie.secure().unwrap_or(false));
         assert_eq!(cookie.max_age(), Some(time::Duration::ZERO));
+    }
+
+    #[test]
+    fn a_cookie_never_travels_in_the_clear() {
+        let cookie = build_cookie(SESSION_COOKIE, "value".into()).build();
+        assert_eq!(cookie.secure(), Some(true));
+        assert_eq!(cookie.http_only(), Some(true));
+        assert_eq!(cookie.same_site(), Some(SameSite::Lax));
+    }
+
+    #[test]
+    fn plain_http_sign_in_is_for_this_machine_only() {
+        for allowed in [
+            "https://api.example.com/auth/github/callback",
+            "http://localhost:8787/auth/github/callback",
+            "http://127.0.0.1:8787/auth/github/callback",
+            "http://[::1]:8787/auth/github/callback",
+        ] {
+            assert!(check_redirect_uri(allowed).is_ok(), "{allowed}");
+        }
+        for refused in [
+            "http://api.example.com/auth/github/callback",
+            "http://localhost.example.com/auth/github/callback",
+            "https://api.example.com/auth/github/callback#part",
+            "ftp://localhost/auth/github/callback",
+            "/auth/github/callback",
+        ] {
+            assert!(check_redirect_uri(refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

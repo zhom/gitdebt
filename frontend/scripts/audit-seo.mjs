@@ -3,6 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  attribute,
+  decodeEntities,
+  metaContent,
+  tags,
+  titleText,
+} from "./html-tags.mjs";
 
 const DEFAULT_SITE = "https://gitdebt.com";
 
@@ -51,43 +58,6 @@ function walkFiles(directory, predicate) {
   return files;
 }
 
-function decodeXml(value) {
-  return value
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'");
-}
-
-function attribute(tag, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = tag.match(
-    new RegExp(
-      `(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-      "i",
-    ),
-  );
-  return match ? decodeXml(match[1] ?? match[2] ?? match[3] ?? "") : null;
-}
-
-function tags(html, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [...html.matchAll(new RegExp(`<${escaped}\\b[^>]*>`, "gi"))].map(
-    (match) => match[0],
-  );
-}
-
-function metaContent(html, key, value) {
-  const target = value.toLowerCase();
-  for (const tag of tags(html, "meta")) {
-    if (attribute(tag, key)?.toLowerCase() === target) {
-      return attribute(tag, "content");
-    }
-  }
-  return null;
-}
-
 function linkHref(html, relation) {
   const target = relation.toLowerCase();
   for (const tag of tags(html, "link")) {
@@ -97,16 +67,6 @@ function linkHref(html, relation) {
     if (relations.includes(target)) return attribute(tag, "href");
   }
   return null;
-}
-
-function elementText(html, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return (
-    html
-      .match(new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)</${escaped}>`, "i"))
-      ?.[1]?.replace(/<[^>]+>/g, "")
-      .trim() ?? null
-  );
 }
 
 function routeForHtml(distDir, filePath) {
@@ -146,7 +106,7 @@ function htmlFileForUrl(distDir, url) {
 
 function xmlLocs(xml) {
   return [...xml.matchAll(/<loc>\s*([\s\S]*?)\s*<\/loc>/gi)].map((match) =>
-    decodeXml(match[1].trim()),
+    decodeEntities(match[1].trim()),
   );
 }
 
@@ -207,7 +167,7 @@ function pageData(distDir, filePath) {
     filePath,
     route,
     html,
-    title: elementText(html, "title"),
+    title: titleText(html),
     description: metaContent(html, "name", "description"),
     canonical,
     robots,

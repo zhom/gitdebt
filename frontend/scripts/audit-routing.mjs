@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { profileLogin } from "../src/lib/static-routing.mjs";
 import { CLOSEST_SLOT } from "../worker/readers.ts";
+import { attribute, metaContent, tags, titleText } from "./html-tags.mjs";
 
 const REQUIRED_FILE_ROUTES = [
   "about.html",
@@ -76,43 +77,6 @@ function redirectRules(contents) {
     });
 }
 
-function decodeHtml(value) {
-  return value
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'");
-}
-
-function tags(html, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [...html.matchAll(new RegExp(`<${escaped}\\b[^>]*>`, "gi"))].map(
-    (match) => match[0],
-  );
-}
-
-function attribute(tag, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = tag.match(
-    new RegExp(
-      `(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-      "i",
-    ),
-  );
-  return match ? decodeHtml(match[1] ?? match[2] ?? match[3] ?? "") : null;
-}
-
-function metaContent(html, key, value) {
-  const target = value.toLowerCase();
-  for (const tag of tags(html, "meta")) {
-    if (attribute(tag, key)?.toLowerCase() === target) {
-      return attribute(tag, "content");
-    }
-  }
-  return null;
-}
-
 function canonicalHrefs(html) {
   return tags(html, "link").flatMap((tag) => {
     const relations = (attribute(tag, "rel") ?? "")
@@ -122,18 +86,10 @@ function canonicalHrefs(html) {
   });
 }
 
-function elementText(html, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = html.match(
-    new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)</${escaped}>`, "i"),
-  );
-  return match?.[1]?.replace(/<[^>]+>/g, "").trim() ?? null;
-}
-
 function badgeSeoErrors(html) {
   const errors = [];
   const prefix = "badges.html";
-  const title = elementText(html, "title");
+  const title = titleText(html);
   const description = metaContent(html, "name", "description");
   const robots = metaContent(html, "name", "robots");
   if (!title) errors.push(`${prefix} is missing a title`);

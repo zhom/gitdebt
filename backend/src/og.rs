@@ -152,8 +152,9 @@ const TRACE_SAMPLES: usize = 240;
 pub struct RepoCard {
     /// `owner/repo` slug (already lowercased by the caller).
     pub slug: String,
-    /// Total stars — the dimensioned value.
-    pub stars: u64,
+    /// Total stars — the dimensioned value. `None` until GitHub answered for
+    /// this repository, and then the sheet says so instead of a figure.
+    pub stars: Option<u64>,
     /// Fork count, when known.
     pub forks: Option<u64>,
     /// Best resolved download total + its source label, e.g.
@@ -189,10 +190,19 @@ pub fn render_repo_card(card: &RepoCard, theme: &Theme) -> String {
         ink.push_str(&mono_line(&secondary, theme.muted));
     }
 
+    let Some(stars) = card.stars else {
+        ink.push_str(&mono_line(
+            "Star history and repository health",
+            theme.muted,
+        ));
+        ink.push_str(&signature(theme));
+        return sheet(theme, &ink, &notation, &format!("gitdebt · {}", card.slug));
+    };
+
     let band = Band::single();
     // The vertical scale covers the reported total as well as the trace, so
     // the dimension measures against the same axis the object is drawn on.
-    match Range::of(&[card.series.as_slice()], card.stars) {
+    match Range::of(&[card.series.as_slice()], stars) {
         Some(range) => {
             notation.push_str(&zero_datum(&band, theme));
             notation.push_str(&ground(&card.series, &band, &range, theme));
@@ -203,10 +213,10 @@ pub fn render_repo_card(card: &RepoCard, theme: &Theme) -> String {
                 theme.accent,
                 texture::W_EMPHASIS,
             ));
-            notation.push_str(&star_dimension(card.stars, &band, &range, theme));
+            notation.push_str(&star_dimension(stars, &band, &range, theme));
         }
         // Nothing to trace, so nothing is measured: the total is lettered.
-        None => ink.push_str(&value_block(&fmt_count(card.stars), "GITHUB STARS", theme)),
+        None => ink.push_str(&value_block(&fmt_count(stars), "GITHUB STARS", theme)),
     }
 
     ink.push_str(&signature(theme));
@@ -941,7 +951,7 @@ mod tests {
     fn repo(series: Vec<Point>) -> RepoCard {
         RepoCard {
             slug: "facebook/react".into(),
-            stars: 234_567,
+            stars: Some(234_567),
             forks: Some(48_000),
             downloads: Some((21_000_000, "npm".into())),
             series,
@@ -1075,7 +1085,7 @@ mod tests {
         // nothing to trace the total is lettered instead of measured.
         let card = RepoCard {
             slug: "lonely/repo".into(),
-            stars: 7,
+            stars: Some(7),
             forks: None,
             downloads: None,
             series: Vec::new(),
@@ -1434,7 +1444,7 @@ mod tests {
     fn xml_is_escaped_on_every_text_path() {
         let card = RepoCard {
             slug: "<script>/x&y".into(),
-            stars: 1,
+            stars: Some(1),
             ..Default::default()
         };
         let svg = render_repo_card(&card, &DARK);

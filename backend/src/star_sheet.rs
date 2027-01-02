@@ -351,7 +351,7 @@ pub fn render_early(series: &[Point], repo: &str, moment: &Moment<'_>, theme: &T
         ..ChartOpts::default()
     };
     if series.is_empty() {
-        return crate::sheet::empty(moment.who, "No star history yet", theme);
+        return crate::sheet::empty(moment.who, crate::chart::NO_STARS, theme);
     }
     draw(series, &cfg, theme, &opts, 1.0, Some(moment))
 }
@@ -456,8 +456,9 @@ fn draw(
             bg = theme.bg,
             red = theme.accent,
             tx = coord(x - 11.0),
-            ty = coord(y - 18.0),
-            wy = coord(y - 3.0),
+            // Clear of a flat curve, which runs right under the date.
+            ty = coord(y - 21.0),
+            wy = coord(y - 6.0),
             label = short(*milestone),
         ));
         passed.push((x - plot.left) / width);

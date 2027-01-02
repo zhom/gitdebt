@@ -80,6 +80,8 @@ pub struct ChartConfig {
     /// Human-readable cumulative metric. Exact GitHub snapshots use
     /// "stars"; archived watch events use "public star actions".
     pub metric_label: String,
+    /// What the sheet says when there is nothing to draw.
+    pub nothing: &'static str,
 }
 
 impl Default for ChartConfig {
@@ -89,9 +91,15 @@ impl Default for ChartConfig {
             height: 440,
             repo: String::new(),
             metric_label: "stars".to_string(),
+            nothing: NO_STARS,
         }
     }
 }
+
+/// The notices of a sheet without a curve: why there is none.
+pub const NO_STARS: &str = "No star history yet";
+pub const READING: &str = "Reading the star history from GitHub. Reload in a moment.";
+pub const NOT_PUBLIC: &str = "GitHub has no public repository at this name";
 
 /// Build a cumulative total-stars series from per-stargazer arrival
 /// timestamps. `arrivals` must be ordered oldest-to-newest. One point per
@@ -351,7 +359,7 @@ fn empty_svg(cfg: &ChartConfig, theme: &Theme) -> String {
     } else {
         &cfg.repo
     };
-    sheet::empty(subject, "No star history yet", theme)
+    sheet::empty(subject, cfg.nothing, theme)
 }
 
 #[cfg(test)]

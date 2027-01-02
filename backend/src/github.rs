@@ -92,9 +92,9 @@ impl StarHistoryHead {
     }
 }
 
-fn star_history_page_url(owner: &str, repo: &str, page: u32) -> String {
+fn star_history_page_url(base: &str, owner: &str, repo: &str, page: u32) -> String {
     format!(
-        "{API_BASE}/repos/{owner}/{repo}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}"
+        "{base}/repos/{owner}/{repo}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}"
     )
 }
 
@@ -118,6 +118,8 @@ pub struct GithubClient {
     /// must each have a distinct source so we don't conflate quotas.
     source: String,
     pace: Pace,
+    /// GitHub's REST origin. Only a test points it anywhere else.
+    api_base: Arc<str>,
     /// Per-client gate holding this client's share of GitHub's
     /// under-100-concurrent-requests guidance; see [`MAX_IN_FLIGHT_REQUESTS`].
     request_permits: Arc<Semaphore>,
@@ -183,8 +185,18 @@ impl GithubClient {
             rate,
             source,
             pace: Pace::Immediate,
+            api_base: API_BASE.into(),
             request_permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         })
+    }
+
+    /// The same client against a stand-in for GitHub.
+    #[doc(hidden)]
+    pub fn with_api_base(self, api_base: &str) -> Self {
+        Self {
+            api_base: api_base.into(),
+            ..self
+        }
     }
 
     pub fn source(&self) -> &str {
@@ -228,6 +240,12 @@ impl GithubClient {
         self.rate.has_headroom(&self.source, self.pace, share).await
     }
 
+    /// Seconds until this client's part of the budget is open again, 0 when it
+    /// is open now.
+    pub(crate) async fn budget_wait(&self) -> u64 {
+        self.rate.wait_secs(&self.source, self.pace).await
+    }
+
     /// Send a GET with rate-limit acquire/record bookkeeping, scoped to
     /// this client's source bucket. All public methods route through this
     /// to keep the per-token budget tracker consistent.
@@ -269,23 +287,11 @@ impl GithubClient {
         {
             app.reject(refused).await;
         }
-        // Differentiate "rate-limited" from a plain "forbidden". GitHub uses
-        // 403 for both, so we only flip the budget when we have positive
-        // evidence: either x-ratelimit-remaining=0 (primary rate limit) or
-        // a Retry-After header (secondary/abuse rate limit). 429 is always
-        // a rate limit. A plain 403 with neither header is an access denied
-        // and shouldn't pause the worker pool.
-        if resp.status() == 403 || resp.status() == 429 {
-            let h = resp.headers();
-            let primary_hit = h
-                .get("x-ratelimit-remaining")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.parse::<i64>().ok())
-                .is_some_and(|n| n == 0);
-            let secondary_hit = h.contains_key("retry-after");
-            if resp.status() == 429 || primary_hit || secondary_hit {
-                self.rate.mark_exhausted(&self.source, Some(h)).await;
-            }
+        // A plain 403 is an access denied and must not pause the worker pool.
+        if matches!(resp.status().as_u16(), 403 | 429) && is_rate_limited(&resp) {
+            self.rate
+                .mark_exhausted(&self.source, Some(resp.headers()))
+                .await;
         }
         Ok(resp)
     }
@@ -322,7 +328,7 @@ impl GithubClient {
         repo: &str,
     ) -> Result<StarHistoryHead, GithubError> {
         let resp = self
-            .send(&star_history_page_url(owner, repo, 1), None)
+            .send(&star_history_page_url(&self.api_base, owner, repo, 1), None)
             .await?;
         let resp = check_status(resp, &format!("{owner}/{repo}")).await?;
         let last_page = parse_last_page(&resp)
@@ -347,7 +353,7 @@ impl GithubClient {
         let context = format!("{owner}/{repo}");
         let rest: Vec<Vec<StarHistoryWeek>> = stream::iter(2..=head.last_page)
             .map(|page| {
-                let url = star_history_page_url(owner, repo, page);
+                let url = star_history_page_url(&self.api_base, owner, repo, page);
                 let context = context.as_str();
                 async move {
                     let resp = self.send(&url, None).await?;
@@ -369,7 +375,7 @@ impl GithubClient {
     /// rather than assume an account kind from the URL they intend to use
     /// next. `Ok(None)` is a definitive 404.
     pub async fn user(&self, login: &str) -> Result<Option<User>, GithubError> {
-        let url = format!("{API_BASE}/users/{login}");
+        let url = format!("{}/users/{login}", self.api_base);
         let resp = self.send(&url, None).await?;
         match resp.status().as_u16() {
             200 => Ok(Some(resp.json().await?)),
@@ -393,7 +399,7 @@ impl GithubClient {
         repo: &str,
         sha: &str,
     ) -> Result<Option<CommitAuthorInfo>, GithubError> {
-        let url = format!("{API_BASE}/repos/{owner}/{repo}/commits/{sha}");
+        let url = format!("{}/repos/{owner}/{repo}/commits/{sha}", self.api_base);
         let resp = self.send(&url, None).await?;
         match resp.status().as_u16() {
             200 => {
@@ -446,7 +452,7 @@ impl GithubClient {
         owner: &str,
         repo: &str,
     ) -> Result<RepoVisibility, GithubError> {
-        let url = format!("{API_BASE}/repos/{owner}/{repo}");
+        let url = format!("{}/repos/{owner}/{repo}", self.api_base);
         let resp = self.send(&url, None).await?;
         match resp.status().as_u16() {
             200 => {
@@ -459,12 +465,18 @@ impl GithubClient {
                     RepoVisibility::Public(Box::new(metadata))
                 })
             }
-            404 => Ok(RepoVisibility::Absent),
-            403 | 429 => Err(GithubError::RateLimited(None)),
-            s => Err(GithubError::Api {
-                status: s,
-                body: resp.text().await.unwrap_or_default(),
-            }),
+            // 451 is a repository that GitHub blocked for a legal notice.
+            404 | 451 => Ok(RepoVisibility::Absent),
+            429 => Err(GithubError::RateLimited(None)),
+            403 if is_rate_limited(&resp) => Err(GithubError::RateLimited(None)),
+            s => {
+                let body = resp.text().await.unwrap_or_default();
+                match s {
+                    403 if body.contains(ACCESS_BLOCKED) => Ok(RepoVisibility::Absent),
+                    403 => Err(GithubError::Forbidden(format!("{owner}/{repo}"))),
+                    _ => Err(GithubError::Api { status: s, body }),
+                }
+            }
         }
     }
 
@@ -496,7 +508,7 @@ impl GithubClient {
         max_pages: usize,
     ) -> Result<Option<RepoList>, GithubError> {
         let page_cap = max_pages.clamp(1, REPO_LIST_MAX_PAGES);
-        let mut url = repo_list_url(login, kind);
+        let mut url = repo_list_url(&self.api_base, login, kind);
         let mut items: Vec<RepoListItem> = Vec::new();
         let mut pages = 0usize;
         let truncated = loop {
@@ -530,7 +542,8 @@ impl GithubClient {
     /// private slug into gitdebt's public analysis queues.
     pub async fn authenticated_public_repos(&self) -> Result<Vec<RepoListItem>, GithubError> {
         self.authenticated_repo_list(&format!(
-            "{API_BASE}/user/repos?per_page=100&visibility=public&affiliation=owner&sort=pushed"
+            "{}/user/repos?per_page=100&visibility=public&affiliation=owner&sort=pushed",
+            self.api_base
         ))
         .await
     }
@@ -539,7 +552,7 @@ impl GithubClient {
     /// used only as an ephemeral warm-up hint; the user↔repo relationship is
     /// never persisted.
     pub async fn authenticated_starred_repos(&self) -> Result<Vec<RepoListItem>, GithubError> {
-        self.authenticated_repo_list(&format!("{API_BASE}/user/starred?per_page=100"))
+        self.authenticated_repo_list(&format!("{}/user/starred?per_page=100", self.api_base))
             .await
     }
 
@@ -581,15 +594,33 @@ pub const REPO_LIST_MAX_PAGES: usize = 10;
 /// First-page URL for a login's owned repositories. Split out from the
 /// paginating walk so the endpoint/visibility choice per account kind is
 /// testable without a live GitHub.
-fn repo_list_url(login: &str, kind: AccountKind) -> String {
+fn repo_list_url(base: &str, login: &str, kind: AccountKind) -> String {
     match kind {
         AccountKind::Organization => {
-            format!("{API_BASE}/orgs/{login}/repos?per_page=100&type=public&sort=pushed")
+            format!("{base}/orgs/{login}/repos?per_page=100&type=public&sort=pushed")
         }
         AccountKind::User => {
-            format!("{API_BASE}/users/{login}/repos?per_page=100&type=owner&sort=pushed")
+            format!("{base}/users/{login}/repos?per_page=100&type=owner&sort=pushed")
         }
     }
+}
+
+/// The message of GitHub's 403 for a repository that it took down for its terms
+/// of service. Nobody can read such a repository, so it counts as absent.
+const ACCESS_BLOCKED: &str = "Repository access blocked";
+
+/// Whether a 403 or 429 is about the budget. GitHub uses 403 for both a spent
+/// budget and a denied access, so only positive evidence counts:
+/// `x-ratelimit-remaining: 0` (primary) or a `Retry-After` (secondary).
+fn is_rate_limited(resp: &Response) -> bool {
+    let headers = resp.headers();
+    resp.status() == 429
+        || headers.contains_key("retry-after")
+        || headers
+            .get("x-ratelimit-remaining")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<i64>().ok())
+            == Some(0)
 }
 
 async fn check_status(resp: Response, ctx: &str) -> Result<Response, GithubError> {
@@ -598,20 +629,9 @@ async fn check_status(resp: Response, ctx: &str) -> Result<Response, GithubError
         return Err(GithubError::StarHistoryUnavailable(ctx.to_string()));
     }
     if status == 403 || status == 429 {
-        // GitHub overloads 403 for both rate limiting and plain access
-        // denial. Only treat it as a rate limit when we have positive
-        // evidence: `x-ratelimit-remaining: 0` (primary) or a `Retry-After`
-        // (secondary/abuse), or a 429 (always a rate limit). A bare 403 is an
-        // access denial and is surfaced distinctly, so it neither pauses the
-        // worker pool nor tombstones the repository.
-        let h = resp.headers();
-        let primary_hit = h
-            .get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<i64>().ok())
-            .is_some_and(|n| n == 0);
-        let secondary_hit = h.contains_key("retry-after");
-        if status == 429 || primary_hit || secondary_hit {
+        // A bare 403 is an access denial and is surfaced distinctly, so it
+        // neither pauses the worker pool nor tombstones the repository.
+        if is_rate_limited(&resp) {
             return Err(GithubError::RateLimited(None));
         }
         return Err(GithubError::Forbidden(ctx.to_string()));
@@ -912,14 +932,14 @@ mod tests {
     /// never enter a public analytics pipeline.
     #[test]
     fn repo_list_endpoint_matches_the_account_kind() {
-        let org = repo_list_url("google", AccountKind::Organization);
+        let org = repo_list_url(API_BASE, "google", AccountKind::Organization);
         assert!(
             org.starts_with("https://api.github.com/orgs/google/repos?"),
             "{org}"
         );
         assert!(org.contains("type=public"), "{org}");
 
-        let user = repo_list_url("torvalds", AccountKind::User);
+        let user = repo_list_url(API_BASE, "torvalds", AccountKind::User);
         assert!(
             user.starts_with("https://api.github.com/users/torvalds/repos?"),
             "{user}"

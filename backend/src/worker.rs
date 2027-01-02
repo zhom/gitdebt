@@ -1,5 +1,9 @@
 //! Background star-history workers.
 //!
+//! They refresh what is published and read what nobody waits for. A request
+//! for a repository that has no history reads it at once, through the same
+//! [`read_claimed`] (see `first_read.rs`).
+//!
 //! Drains `star_fetch_queue` (see `queue.rs`): claims a repository, reads its
 //! whole star history from GitHub's own star-history endpoint
 //! (`GET /repos/{owner}/{repo}/stargazers/history`), and writes it through the
@@ -432,57 +436,72 @@ async fn run_worker(worker_id: String, ctx: WorkerCtx) {
                 continue;
             }
         };
-        match process(&ctx, &job.repo).await {
-            Ok(Outcome::Complete { total, read }) => {
-                consecutive_failures = 0;
-                tracing::info!(repo = %job.repo, total, ?read, "star history complete");
-                if let Err(e) = queue::complete(ctx.cache.db(), &job.repo).await {
-                    tracing::warn!(repo = %job.repo, error = %e, "queue complete failed");
-                }
+        match read_claimed(&ctx, &job.repo).await {
+            Settled::Published | Settled::NotPublic => consecutive_failures = 0,
+            Settled::Retrying => {
+                consecutive_failures = consecutive_failures.saturating_add(1);
+                sleep(Duration::from_secs(backoff_secs(consecutive_failures))).await;
             }
-            Ok(Outcome::Private) => {
-                // The repository exists but is private: gitdebt is a
-                // public-data product and never publishes it, whatever could
-                // read it. Park it `restricted` (NOT `missing`), so it stops
-                // costing a lookup on every view and is not buried for good —
-                // a tombstone would survive the repository later going public.
-                consecutive_failures = 0;
-                tracing::info!(repo = %job.repo, "repository is private; parking restricted");
-                if let Err(e) =
-                    queue::mark_restricted(ctx.cache.db(), &job.repo, "repository is private").await
-                {
-                    tracing::warn!(repo = %job.repo, error = %e, "queue mark_restricted failed");
-                }
+        }
+    }
+}
+
+/// How one claimed job ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Settled {
+    /// The history is published.
+    Published,
+    /// GitHub does not show this repository to the public.
+    NotPublic,
+    /// It failed for now, and the queue has the time of the next attempt.
+    Retrying,
+}
+
+/// Read the history of a job this process claimed, and record in the queue how
+/// it ended. The workers and a waiting first request (`first_read.rs`) both
+/// read through here, so the two cannot settle one outcome differently.
+pub(crate) async fn read_claimed(ctx: &WorkerCtx, repo: &str) -> Settled {
+    let db = ctx.cache.db();
+    match process(ctx, repo).await {
+        Ok(Outcome::Complete { total, read }) => {
+            tracing::info!(%repo, total, ?read, "star history complete");
+            if let Err(error) = queue::complete(db, repo).await {
+                tracing::warn!(%repo, %error, "queue complete failed");
             }
-            Err(e) => {
-                let msg = e.to_string();
-                // A `NotFound` is PERMANENT (deleted/typo'd repo): retrying
-                // can never succeed, and the extension re-enqueues these on
-                // every page view. Treat it as terminal — park the queue row
-                // `dead` (no requeue) AND tombstone the repo so the analyze /
-                // ext-ping enqueue paths short-circuit. Anything else is
-                // transient: `fail` re-queues it with a growing delay.
-                if is_not_found(&e) {
-                    tracing::info!(repo = %job.repo, "repo not found (404); tombstoning + parking dead");
-                    if let Err(e2) = ctx.cache.mark_repo_missing(&job.repo).await {
-                        tracing::warn!(repo = %job.repo, error = %e2, "mark_repo_missing failed");
-                    }
-                    if let Err(e2) = queue::mark_dead(ctx.cache.db(), &job.repo, &msg).await {
-                        tracing::warn!(repo = %job.repo, error = %e2, "queue mark_dead failed");
-                    }
-                    // A 404 isn't our fault — don't escalate the in-process
-                    // backoff that's meant for flaky-network blips.
-                    consecutive_failures = 0;
-                } else {
-                    tracing::warn!(repo = %job.repo, error = %msg, "star-history fetch failed");
-                    if let Err(e2) = queue::fail(ctx.cache.db(), &job.repo, &msg).await {
-                        tracing::warn!(repo = %job.repo, error = %e2, "queue fail failed")
-                    }
-                    consecutive_failures = consecutive_failures.saturating_add(1);
-                    let secs = backoff_secs(consecutive_failures);
-                    sleep(Duration::from_secs(secs)).await;
-                }
+            Settled::Published
+        }
+        Ok(Outcome::Private) => {
+            // The repository exists but is private: gitdebt is a public-data
+            // product and never publishes it, whatever could read it. Park it
+            // `restricted` (NOT `missing`): a tombstone would record "does not
+            // exist" about a repository that does.
+            tracing::info!(%repo, "repository is private; parking restricted");
+            if let Err(error) = queue::mark_restricted(db, repo, "repository is private").await {
+                tracing::warn!(%repo, %error, "queue mark_restricted failed");
             }
+            Settled::NotPublic
+        }
+        // A `NotFound` is PERMANENT (deleted, blocked or mistyped): park the
+        // queue row `dead` AND tombstone the repository, so the enqueue paths
+        // short-circuit instead of asking GitHub on every page view.
+        Err(error) if is_not_found(&error) => {
+            tracing::info!(%repo, "repo not found (404); tombstoning + parking dead");
+            if let Err(error) = ctx.cache.mark_repo_missing(repo).await {
+                tracing::warn!(%repo, %error, "mark_repo_missing failed");
+            }
+            if let Err(error) = queue::mark_dead(db, repo, &error.to_string()).await {
+                tracing::warn!(%repo, %error, "queue mark_dead failed");
+            }
+            Settled::NotPublic
+        }
+        // Anything else is transient: `fail` re-queues it with a growing delay.
+        Err(error) => {
+            let message = error.to_string();
+            tracing::warn!(%repo, error = %message, "star-history fetch failed");
+            if let Err(error) = queue::fail(db, repo, &message).await {
+                tracing::warn!(%repo, %error, "queue fail failed");
+            }
+            Settled::Retrying
         }
     }
 }

@@ -24,6 +24,7 @@ pub mod crypto;
 pub mod db;
 pub mod endpoints;
 pub mod export;
+pub mod first_read;
 pub mod github;
 pub mod github_app;
 pub mod github_rank;

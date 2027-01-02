@@ -352,6 +352,19 @@ impl RateLimitTracker {
         let s = state.lock().await;
         headroom_exceeds(source, &s, epoch_seconds(), pace, spare)
     }
+
+    /// Seconds until a caller of this `pace` can spend again, 0 for now.
+    pub async fn wait_secs(&self, source: &str, pace: Pace) -> u64 {
+        let state = self.get_or_load(source).await;
+        let s = state.lock().await;
+        let now = epoch_seconds();
+        if headroom_exceeds(source, &s, now, pace, 0.0) {
+            return 0;
+        }
+        u64::try_from(retry_at(source, &s, pace) - now)
+            .unwrap_or(0)
+            .max(1)
+    }
 }
 
 fn headroom_exceeds(source: &str, state: &State, now: i64, pace: Pace, spare: f64) -> bool {

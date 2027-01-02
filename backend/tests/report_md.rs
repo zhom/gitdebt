@@ -95,8 +95,13 @@ async fn api_state_at(db: Db, site_origin: &str) -> ApiState {
             .await
             .expect("load rate tracker"),
     );
-    let github =
-        std::sync::Arc::new(gitdebt::github::GithubClient::new(None, rate).expect("github client"));
+    let github = std::sync::Arc::new(
+        gitdebt::github::GithubClient::new(None, rate)
+            .expect("github client")
+            // Nothing listens there: these tests read what they seed. The
+            // first read of an unknown repository is in `first_read.rs`.
+            .with_api_base("http://127.0.0.1:1"),
+    );
     ApiState::with_settings(
         AnalyzerCtx {
             github,
@@ -264,11 +269,11 @@ async fn incomplete_history_answers_202_with_a_retry_and_no_star_figures() {
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     assert_report_headers(&response, &format!("/{repo}"));
     assert_eq!(header_value(&response, header::RETRY_AFTER), "30");
-    // Never `no-store`: a poll loop following `Retry-After` must not reach the
-    // origin, and so the enqueue paths, more than once per window per edge.
+    // Never `no-store`, and never longer than a `Retry-After`: several agents
+    // share one origin read, and the next try of each gets a new one.
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
-        "public, s-maxage=30"
+        "public, s-maxage=5"
     );
     let body = body_text(response).await;
     assert!(!body.contains("## Star snapshot"));
@@ -754,7 +759,7 @@ async fn a_comparison_withholds_every_figure_for_an_incomplete_leg() {
     assert_eq!(header_value(&response, header::RETRY_AFTER), "30");
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
-        "public, s-maxage=30"
+        "public, s-maxage=5"
     );
     let body = body_text(response).await;
     assert!(body.contains(&charted));
@@ -884,7 +889,12 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
     let (report, is_error) = call_tool(&state, "get_repository_report", repository.clone()).await;
     assert!(!is_error, "{report}");
     let page = body_text(get(state.clone(), &format!("/api/md/{ready}")).await).await;
-    assert_eq!(report, page);
+    // The tool adds only when to call again for what is not measured yet.
+    assert!(report.starts_with(&page), "{report}");
+    assert!(
+        report.contains("For them, call this tool again in"),
+        "{report}"
+    );
 
     // Five stars in five seconds of 2023-11-14.
     let (series, is_error) = call_tool(&state, "get_star_history", repository).await;

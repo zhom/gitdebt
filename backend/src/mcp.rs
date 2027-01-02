@@ -13,12 +13,12 @@
 //! trust their network position or a cookie, and this one has neither: a
 //! browser page reads here only what everyone can read.
 
-use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use axum::{Extension, Router};
 use base64::Engine;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -31,6 +31,7 @@ use crate::agent_embeds::{
 use crate::agent_markdown::{fence, table, thousands};
 use crate::api::{self, ApiError, ApiState};
 use crate::export::{DateRange, Interval, RangeSpec, by_interval};
+use crate::first_read::{Client, DATA_WAIT, FirstRead};
 use crate::leaderboard_api::{LeaderboardQuery, leaderboard_markdown};
 
 /// The version without a handshake, then the ones that open with `initialize`.
@@ -55,9 +56,10 @@ const MAX_BOARD_ROWS: i64 = 50;
 
 const INSTRUCTIONS: &str = "gitdebt reads public GitHub repositories: star history by day, and \
 health from the commit history (commit cadence, contributors, fix-labelled changes, TODO \
-movement). Use get_repository_report first; it answers most questions about one repository. A \
-repository nobody asked for before is analyzed on the first call: the answer then says to call \
-again. A missing figure is not a zero. Give the user the gitdebt.com link of what you used. \
+movement). Use get_repository_report first; it answers most questions about one repository. The \
+star history of every public repository is in the first answer, also when nobody asked for it \
+before. Its health figures can take longer: the answer then says when to call again. A missing \
+figure is not a zero. Give the user the gitdebt.com link of what you used. \
 Docs: https://gitdebt.com/docs.md";
 
 pub(crate) fn router() -> Router<ApiState> {
@@ -77,7 +79,12 @@ async fn post_only() -> impl IntoResponse {
     )
 }
 
-async fn serve(State(state): State<ApiState>, headers: HeaderMap, body: Bytes) -> Response {
+async fn serve(
+    State(state): State<ApiState>,
+    Extension(client): Extension<Client>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     match read(&headers, &body) {
         Handled::Done(status, message) => reply(status, &message),
         Handled::Accepted => StatusCode::ACCEPTED.into_response(),
@@ -86,7 +93,7 @@ async fn serve(State(state): State<ApiState>, headers: HeaderMap, body: Bytes) -
             tool,
             arguments,
         } => {
-            let (text, is_error) = match tool.run(&state, arguments).await {
+            let (text, is_error) = match tool.run(&state, &client, arguments).await {
                 Ok(text) => (text, false),
                 Err(text) => (text, true),
             };
@@ -492,25 +499,25 @@ impl Tool {
         })
     }
 
-    async fn run(self, state: &ApiState, arguments: Value) -> Answer {
+    async fn run(self, state: &ApiState, client: &Client, arguments: Value) -> Answer {
         match self {
             Self::RepositoryReport => {
                 let asked: OneRepository = self.parse(arguments)?;
                 let (owner, repo) = repository(&asked.repository)?;
-                live(state, &format!("{owner}/{repo}")).await
+                live(state, client, &format!("{owner}/{repo}")).await
             }
-            Self::StarHistory => star_history(state, self.parse(arguments)?).await,
-            Self::CompareRepositories => compare(state, self.parse(arguments)?).await,
+            Self::StarHistory => star_history(state, client, self.parse(arguments)?).await,
+            Self::CompareRepositories => compare(state, client, self.parse(arguments)?).await,
             Self::Profile => {
                 let asked: ProfileArguments = self.parse(arguments)?;
-                live(state, &login(&asked.login)?).await
+                live(state, client, &login(&asked.login)?).await
             }
             Self::Leaderboard => leaderboard(state, self.parse(arguments)?).await,
             Self::ReadmeImages => readme_images(state, &self.parse(arguments)?),
             Self::CheckReadme => {
                 let asked: OneRepository = self.parse(arguments)?;
                 let (owner, repo) = repository(&asked.repository)?;
-                live(state, &format!("fix/{owner}/{repo}")).await
+                live(state, client, &format!("fix/{owner}/{repo}")).await
             }
         }
     }
@@ -568,32 +575,42 @@ fn api_failure(error: &ApiError) -> String {
 }
 
 /// A document the site's Markdown route renders, by its path there.
-async fn live(state: &ApiState, path: &str) -> Answer {
-    let (status, text) = api::live_markdown(state, path)
+async fn live(state: &ApiState, client: &Client, path: &str) -> Answer {
+    let (status, text, retry_after) = api::live_markdown(state, client, path)
         .await
         .map_err(|error| api_failure(&error))?;
-    match status {
-        StatusCode::OK => Ok(text),
-        StatusCode::ACCEPTED => Ok(format!(
-            "{text}\nThe analysis is in the queue. Call this tool again in 30 seconds.\n"
+    match (status, retry_after) {
+        (StatusCode::OK, None) => Ok(text),
+        (StatusCode::OK, Some(seconds)) => Ok(format!(
+            "{text}\nThe health figures are still being measured. For them, call this tool again \
+             in {seconds} seconds.\n"
+        )),
+        (StatusCode::ACCEPTED, seconds) => Ok(format!(
+            "{text}\nThe read is in the queue. Call this tool again in {} seconds.\n",
+            seconds.unwrap_or(30)
         )),
         _ => Err(text),
     }
 }
 
-async fn star_history(state: &ApiState, asked: StarHistoryArguments) -> Answer {
+async fn star_history(state: &ApiState, client: &Client, asked: StarHistoryArguments) -> Answer {
     let (owner, repo) = repository(&asked.repository)?;
     let spec = RangeSpec {
         range: DateRange::parse(asked.from.as_deref(), asked.to.as_deref())?,
         rebase: false,
     };
+    let read = state
+        .first_reads
+        .ensure(&format!("{owner}/{repo}"), client, DATA_WAIT)
+        .await
+        .map_err(|error| api_failure(&error.into()))?;
+    if read != FirstRead::Ready {
+        // The report says what is known about the repository, and why.
+        return live(state, client, &format!("{owner}/{repo}")).await;
+    }
     let export = api::build_star_export(state, &owner, &repo, &spec)
         .await
         .map_err(|error| api_failure(&error))?;
-    if !export.complete {
-        // The report puts the repository in the queue and says where it stands.
-        return live(state, &format!("{owner}/{repo}")).await;
-    }
     let rows = by_interval(&export.series, asked.interval);
     if rows.len() > MAX_ROWS {
         return Err(format!(
@@ -633,7 +650,7 @@ async fn star_history(state: &ApiState, asked: StarHistoryArguments) -> Answer {
     Ok(text)
 }
 
-async fn compare(state: &ApiState, asked: CompareArguments) -> Answer {
+async fn compare(state: &ApiState, client: &Client, asked: CompareArguments) -> Answer {
     let mut slugs = Vec::new();
     for given in &asked.repositories {
         let slug = repository(given)?;
@@ -649,7 +666,7 @@ async fn compare(state: &ApiState, asked: CompareArguments) -> Answer {
     let legs = futures::future::try_join_all(
         slugs
             .iter()
-            .map(|(owner, repo)| api::comparison_leg(state, owner, repo, true)),
+            .map(|(owner, repo)| api::comparison_leg(state, client, owner, repo, true)),
     )
     .await
     .map_err(|error| api_failure(&error))?;
@@ -665,12 +682,15 @@ async fn compare(state: &ApiState, asked: CompareArguments) -> Answer {
         ));
     }
     let api = api::markdown_api_origin(state).map_err(|error| api_failure(&error))?;
+    let retry_after = legs.iter().filter_map(|leg| leg.retry_after).max();
     let legs: Vec<_> = legs.into_iter().map(|leg| leg.leg).collect();
-    Ok(crate::agent_pages::render_star_table(
-        &legs,
-        &state.frontend_origin,
-        api,
-    ))
+    let mut text = crate::agent_pages::render_star_table(&legs, &state.frontend_origin, api);
+    if let Some(seconds) = retry_after {
+        text.push_str(&format!(
+            "\nNot every repository is read yet. Call this tool again in {seconds} seconds.\n"
+        ));
+    }
+    Ok(text)
 }
 
 async fn leaderboard(state: &ApiState, asked: LeaderboardArguments) -> Answer {

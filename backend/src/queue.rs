@@ -1,12 +1,13 @@
 //! Persistent star-history fetch queue.
 //!
-//! The browser extension fires `/api/ext/ping` (and the website fires
-//! `/analyze`) on every `github.com/owner/repo` a user opens. Those read
-//! paths must be non-blocking and budget-safe, so the GitHub part — reading a
-//! repository's whole star history — is moved off the request and onto this
-//! queue. The background worker (`worker.rs`) drains it under the shared
-//! `RateLimitTracker`, so the queue *physically cannot* exceed the GitHub
-//! budget no matter how many repos are enqueued.
+//! Refreshes of published histories, and every read nobody waits for, go
+//! through this queue. The background worker (`worker.rs`) drains it under the
+//! shared `RateLimitTracker`, so the queue *physically cannot* exceed the
+//! GitHub budget no matter how many repos are enqueued.
+//!
+//! A repository with no history at all is read while its first request waits
+//! (`first_read.rs`). Its queue row is the lock: [`claim_first`] gives the read
+//! to one process, and every other one waits for that result.
 //!
 //! Backed by the `star_fetch_queue` table. Mirrors the proven shape of
 //! `repo_analysis` (Postgres-backed, `FOR UPDATE SKIP LOCKED` claim) but
@@ -185,7 +186,91 @@ fn claim_order() -> String {
 }
 
 const CLAIMABLE: &str = "((q.status = 'pending' AND q.next_attempt_at <= NOW()) \
-     OR (q.status = 'in_progress' AND q.claimed_at < NOW() - INTERVAL '15 minutes'))";
+     OR (q.status = 'in_progress' AND q.claimed_at < NOW() - \
+         CASE WHEN q.worker_id LIKE 'first-read:%' THEN INTERVAL '2 minutes' \
+              ELSE INTERVAL '15 minutes' END))";
+
+/// Marks a claim that a request holds. It is bounded to well under a minute
+/// (`first_read::READ_LIMIT`), so a claim that outlives two belongs to a
+/// process that died.
+const FIRST_READ_PREFIX: &str = "first-read:";
+
+/// How long a repository that GitHub does not show stays settled. A name can
+/// become a public repository at any time, so the next request after this asks
+/// GitHub once more.
+const SETTLED_FOR: &str = "INTERVAL '1 day'";
+
+/// What a request for a repository can count on, before it asks GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// A complete public history is published.
+    Ready,
+    /// GitHub did not show this repository, and was asked within a day.
+    NotPublic,
+    /// The last read failed. The next one may start after these seconds.
+    Parked { seconds: u64 },
+    /// No history, and nothing forbids a read now. `missing` is set when GitHub
+    /// did not show the repository the last time, a day or more ago.
+    Open { missing: bool },
+}
+
+/// Where a repository stands, in one round trip over primary keys.
+pub async fn standing(db: &Db, repo: &str) -> Result<Standing> {
+    let (ready, missing, status, seconds): (bool, bool, Option<String>, i64) = sqlx::query_as(
+        "SELECT COALESCE(r.history_complete AND r.metadata_fetched_at IS NOT NULL, FALSE), \
+                COALESCE(r.missing, FALSE), q.status, \
+                COALESCE(CEIL(EXTRACT(EPOCH FROM q.next_attempt_at - NOW())), 0)::BIGINT \
+         FROM (SELECT $1::TEXT AS repo) asked \
+         LEFT JOIN repos r ON r.repo = asked.repo \
+         LEFT JOIN star_fetch_queue q ON q.repo = asked.repo",
+    )
+    .bind(repo)
+    .fetch_one(&db.pool)
+    .await?;
+    let waits = seconds > 0;
+    Ok(match status.as_deref() {
+        _ if ready && !missing => Standing::Ready,
+        Some("dead") if waits => Standing::NotPublic,
+        // A failed look at a name that GitHub did not show changes nothing.
+        Some("pending") if waits && missing => Standing::NotPublic,
+        Some("pending") if waits => Standing::Parked {
+            seconds: seconds.unsigned_abs(),
+        },
+        _ => Standing::Open { missing },
+    })
+}
+
+/// Take the first read of `repo` for one waiting request, or `false` when a
+/// worker or another process has it. `claimant` names this process.
+pub async fn claim_first(db: &Db, repo: &str, claimant: &str) -> Result<bool> {
+    let sql = format!(
+        "INSERT INTO star_fetch_queue AS q \
+            (repo, status, priority, enqueued_at, wanted_at, claimed_at, worker_id) \
+         VALUES ($1, 'in_progress', 0, NOW(), NOW(), NOW(), $2) \
+         ON CONFLICT (repo) DO UPDATE SET \
+            status = 'in_progress', wanted_at = NOW(), claimed_at = NOW(), worker_id = $2 \
+         WHERE {CLAIMABLE} OR (q.status = 'dead' AND q.next_attempt_at <= NOW())"
+    );
+    let claimed = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(repo)
+        .bind(format!("{FIRST_READ_PREFIX}{claimant}"))
+        .execute(&db.pool)
+        .await?;
+    Ok(claimed.rows_affected() > 0)
+}
+
+/// Hand a first read that ran out of time to the workers.
+pub async fn release_first(db: &Db, repo: &str, claimant: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE star_fetch_queue SET status = 'pending', worker_id = NULL, claimed_at = NULL \
+         WHERE repo = $1 AND status = 'in_progress' AND worker_id = $2",
+    )
+    .bind(repo)
+    .bind(format!("{FIRST_READ_PREFIX}{claimant}"))
+    .execute(&db.pool)
+    .await?;
+    Ok(())
+}
 
 /// Rank of repository `$1`'s pending job among the jobs a worker can claim
 /// right now, in claim order, as a scalar subquery: 1 means next. NULL when
@@ -363,6 +448,21 @@ pub async fn pending_only_count(db: &Db) -> Result<i64> {
     Ok(n)
 }
 
+/// Count of `pending` jobs of the kind that a job for `repo` would be: a
+/// refresh of a published history, or a first read.
+pub async fn pending_like(db: &Db, repo: &str) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM star_fetch_queue q \
+         LEFT JOIN repos r ON r.repo = q.repo \
+         WHERE q.status = 'pending' \
+           AND COALESCE(r.history_complete, FALSE) = COALESCE( \
+               (SELECT history_complete FROM repos WHERE repo = $1), FALSE)",
+    )
+    .bind(repo)
+    .fetch_one(&db.pool)
+    .await?)
+}
+
 /// True iff the repo has an active job that's a `partial` continuation —
 /// i.e. it exceeded the per-attempt page cap and is being backfilled in
 /// chunks. Surfaced as the `backfilling` flag on the analyze response.
@@ -530,17 +630,19 @@ pub async fn fail(db: &Db, repo: &str, err: &str) -> Result<()> {
 /// recognize up front — chiefly GitHub `NotFound` (private/deleted/typo'd
 /// repo): retrying can never succeed, so we stop now rather than burning
 /// five attempts. The caller also tombstones the repo (`mark_repo_missing`)
-/// so the enqueue paths short-circuit.
+/// so the enqueue paths short-circuit. `next_attempt_at` then says from when
+/// a request may ask GitHub again ([`standing`]).
 pub async fn mark_dead(db: &Db, repo: &str, err: &str) -> Result<()> {
-    sqlx::query(
+    let sql = format!(
         "UPDATE star_fetch_queue SET status = 'dead', last_error = $1, \
-            worker_id = NULL, claimed_at = NULL \
-         WHERE repo = $2",
-    )
-    .bind(err)
-    .bind(repo)
-    .execute(&db.pool)
-    .await?;
+            worker_id = NULL, claimed_at = NULL, next_attempt_at = NOW() + {SETTLED_FOR} \
+         WHERE repo = $2"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(err)
+        .bind(repo)
+        .execute(&db.pool)
+        .await?;
     Ok(())
 }
 

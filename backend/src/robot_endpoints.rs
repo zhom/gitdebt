@@ -1,5 +1,6 @@
 //! `/api/repos/{owner}/{repo}/robot.{svg,gif,png,webp}`: the robot that shows a
-//! repository's star count. It reads the stored count and starts no work.
+//! repository's star count. The count is there when this runs
+//! (`first_read::before_image`), or the visor shows none.
 
 use std::sync::Arc;
 

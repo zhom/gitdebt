@@ -150,6 +150,9 @@ pub fn total_stars(days: &[StarDay]) -> i64 {
     days.iter().map(|day| day.stars).sum()
 }
 
+/// The most stars an empty history can leave out and still be believed.
+const HIDDEN_STARS: i64 = 4;
+
 /// Whether a read is too short to be the history of a repository GitHub says
 /// has `authoritative` stars.
 ///
@@ -160,9 +163,14 @@ pub fn total_stars(days: &[StarDay]) -> i64 {
 /// somewhere, and publishing it would collapse a real curve to nothing. Such a
 /// read is retried rather than stored. With no authoritative count to compare,
 /// nothing is rejected — a new repository with no stars has an empty history.
+///
+/// GitHub's count also holds the stars of accounts that it hides, and its
+/// history does not. So a repository whose few stars all come from such
+/// accounts ([`HIDDEN_STARS`]) has an empty history for good, and a retry
+/// would never end.
 pub fn implausibly_short(total: i64, authoritative: Option<i64>) -> bool {
     match authoritative {
-        Some(authoritative) if authoritative > 0 => {
+        Some(authoritative) if authoritative > HIDDEN_STARS => {
             total <= 0
                 || (total.saturating_mul(2) < authoritative
                     && authoritative.saturating_sub(total) >= 50)
@@ -378,6 +386,10 @@ mod tests {
         assert!(!implausibly_short(5_010, Some(5_000)));
         // Small repositories: a gap under the absolute floor is not flagged.
         assert!(!implausibly_short(30, Some(60)));
+        // A few stars of accounts that GitHub hides: the history is empty for
+        // good.
+        assert!(!implausibly_short(0, Some(1)));
+        assert!(implausibly_short(0, Some(5)));
         // No stars, or no count to compare: nothing to reject.
         assert!(!implausibly_short(0, Some(0)));
         assert!(!implausibly_short(0, None));

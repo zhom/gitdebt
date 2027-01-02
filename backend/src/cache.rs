@@ -458,6 +458,9 @@ impl Cache {
     ///
     /// A successful write is positive evidence the repository exists and is
     /// public, so it also clears a stale `missing` tombstone.
+    ///
+    /// An empty history keeps the star count that GitHub's metadata gave: the
+    /// stars of hidden accounts are in the count and not in the history.
     pub async fn put_repo_star_days(
         &self,
         repo: &str,
@@ -488,7 +491,8 @@ impl Cache {
             "UPDATE repos SET stargazers_fetched_at = $1, stargazers_full_read_at = $1, \
                 stargazers_complete = FALSE, \
                 history_complete = TRUE, history_source = 'github_history', \
-                star_count = $2, history_observed_count = $2, \
+                star_count = CASE WHEN $2 > 0 THEN $2 ELSE COALESCE(star_count, 0) END, \
+                history_observed_count = $2, \
                 history_coverage_start = $3, history_coverage_end = $1, \
                 history_splice_at = NULL, history_splice_position = NULL, \
                 archive_complete = FALSE, archive_cursor = NULL, archive_fetched_at = NULL, \

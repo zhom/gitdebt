@@ -199,6 +199,30 @@ pub async fn analysis_is_current(db: &Db, repo: &str) -> Result<bool> {
         .await?)
 }
 
+/// Whether some completed analysis backs `repo`, current or not.
+pub async fn has_figures(db: &Db, repo: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM repo_history \
+                       WHERE repo = $1 AND last_analyzed_at IS NOT NULL)",
+    )
+    .bind(repo)
+    .fetch_one(&db.pool)
+    .await?)
+}
+
+/// Whether the analysis of `repo` failed every allowed attempt and is parked
+/// for good. Queueing such a row again would revive it once per request.
+pub async fn is_terminal(db: &Db, repo: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM repo_analysis_queue \
+                       WHERE repo = $1 AND status = 'dead' AND last_error LIKE $2)",
+    )
+    .bind(repo)
+    .bind(format!("{TERMINAL_MARKER}%"))
+    .fetch_one(&db.pool)
+    .await?)
+}
+
 /// Queue repository health work with a durable priority. An authenticated
 /// report view uses [`INTERACTIVE_PRIORITY`] and carries only the requesting
 /// user's database id; OAuth plaintext is never written to a queue row.

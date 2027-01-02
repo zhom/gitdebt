@@ -45,6 +45,11 @@ fn metadata(id: u64, stars: u64, forks: u64) -> RepoMetadata {
     }
 }
 
+/// Nothing listens there: no test asks the real GitHub.
+fn offline(client: gitdebt::github::GithubClient) -> gitdebt::github::GithubClient {
+    client.with_api_base("http://127.0.0.1:1")
+}
+
 /// Returns a connected `Db` if a test database is configured, else `None`
 /// (the test then no-ops). Keeps the suite green where no DB exists.
 async fn test_db() -> Option<Db> {
@@ -321,7 +326,9 @@ async fn analyze_cold_repo_is_pending_and_enqueues_without_paginating() {
             .await
             .unwrap(),
     );
-    let github = std::sync::Arc::new(gitdebt::github::GithubClient::new(None, rate).unwrap());
+    let github = std::sync::Arc::new(offline(
+        gitdebt::github::GithubClient::new(None, rate).unwrap(),
+    ));
     let ctx = analyzer::AnalyzerCtx { github, cache };
 
     let owner = "gitdebt-test-cold";
@@ -365,7 +372,9 @@ async fn readonly_cold_repo_is_pending_without_enqueuing() {
             .await
             .unwrap(),
     );
-    let github = std::sync::Arc::new(gitdebt::github::GithubClient::new(None, rate).unwrap());
+    let github = std::sync::Arc::new(offline(
+        gitdebt::github::GithubClient::new(None, rate).unwrap(),
+    ));
     let ctx = analyzer::AnalyzerCtx { github, cache };
     let owner = "gitdebt-test-readonly";
     let repo = "x";
@@ -656,7 +665,9 @@ async fn author_enrichment_sweep_stamps_attempted_rows_and_terminates() {
     let ctx = repo_analysis::AnalysisCtx {
         db: db.clone(),
         storage: std::sync::Arc::new(RepoStorage::from_env()),
-        github: std::sync::Arc::new(gitdebt::github::GithubClient::new(None, rate).unwrap()),
+        github: std::sync::Arc::new(offline(
+            gitdebt::github::GithubClient::new(None, rate).unwrap(),
+        )),
         gh_app: None,
     };
 
@@ -974,7 +985,9 @@ async fn analyze_fresh_complete_repo_returns_history_not_pending() {
             .await
             .unwrap(),
     );
-    let github = std::sync::Arc::new(gitdebt::github::GithubClient::new(None, rate).unwrap());
+    let github = std::sync::Arc::new(offline(
+        gitdebt::github::GithubClient::new(None, rate).unwrap(),
+    ));
     let ctx = analyzer::AnalyzerCtx { github, cache };
 
     let res = tokio::time::timeout(
@@ -987,7 +1000,7 @@ async fn analyze_fresh_complete_repo_returns_history_not_pending() {
 
     assert!(res.history_complete);
     assert!(!res.pending, "fresh complete repo is not pending");
-    assert_eq!(res.total_stars, 5);
+    assert_eq!(res.total_stars, Some(5));
     assert_eq!(res.history.len(), 1, "same-day stars aggregate in SQL");
     assert_eq!(res.history[0].stars, 5);
     let insights = res

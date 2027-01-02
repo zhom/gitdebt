@@ -7,12 +7,10 @@
 //!
 //! **Non-blocking read path.** A browser extension fires on every
 //! `github.com/owner/repo` a user opens, so `analyze_repo` (and the
-//! chart/usage/og series readers) must never synchronously paginate
-//! GitHub. They read the cache and, on a cold / stale / in-flight repo,
-//! *enqueue* a background fetch (`queue` → `worker`) and return whatever
-//! is cached immediately (an empty history + `pending: true` when cold).
-//! The expensive pagination is amortized by the worker (once per repo,
-//! cached forever) and capped by the shared `RateLimitTracker`.
+//! chart/usage/og series readers) never call GitHub for a history. They read
+//! the cache, and a stale one *enqueues* a refresh (`queue` → `worker`) while
+//! the cached series is served. The read of a repository that has no history
+//! at all comes before them, in `first_read.rs`, and the request waits for it.
 //!
 //! Caching invariant honored throughout: stargazer data flows back from
 //! the cache only when `stargazers_complete` is set, and the worker only
@@ -207,7 +205,8 @@ fn largest_star_window(daily: &[(NaiveDate, u64)], window_days: u16) -> Option<S
 #[derive(Debug, Clone, Serialize)]
 pub struct AnalysisResult {
     pub repo: String,
-    pub total_stars: u32,
+    /// `None` until GitHub answered for this repository: a zero is a count.
+    pub total_stars: Option<u32>,
     /// Repo creation date from GitHub metadata, if known. May be null
     /// until the fire-and-forget metadata refresh lands.
     pub created_at: Option<DateTime<Utc>>,
@@ -323,7 +322,7 @@ async fn analyze_repo_with_enqueue(
         let queued = queue::pending_count(ctx.cache.db()).await.unwrap_or(0);
         return Ok(AnalysisResult {
             repo: repo_full,
-            total_stars: 0,
+            total_stars: None,
             created_at: None,
             description: None,
             queued: queued.clamp(0, u32::MAX as i64) as u32,
@@ -382,20 +381,19 @@ async fn analyze_repo_with_enqueue(
             (
                 chart::downsample_history(items, MAX_HISTORY_POINTS, EXACT_DAYS),
                 true,
-                total,
+                Some(total),
             )
         }
         None => {
             // Nothing trustworthy cached yet. Surface a best-effort total
-            // only after public metadata exists (0 if cold or unverified) so
-            // a legacy private row cannot leak through the analyze response.
+            // only after public metadata exists, so a legacy private row
+            // cannot leak through the analyze response.
             let total = summary
                 .as_ref()
                 .filter(|_| public)
                 .and_then(|s| s.star_count)
                 .filter(|n| *n >= 0)
-                .map(|n| n as u32)
-                .unwrap_or(0);
+                .map(|n| n as u32);
             (Vec::new(), false, total)
         }
     };
@@ -532,40 +530,13 @@ pub async fn star_series(owner: &str, repo: &str, ctx: &AnalyzerCtx) -> Result<V
 /// current popularity (`view_count`). Best-effort: a queue error is logged,
 /// never propagated to the request.
 ///
-/// Two guards before the enqueue:
-///   * **tombstone** — a repo marked `missing` (404) is never re-enqueued.
-///   * **global ceiling** — if the pending queue is already at
-///     [`max_pending_fetches`], skip (the repo stays un-queued and will be
-///     retried by a later request). This bounds queue growth under a
-///     ping-flood. An already-active repo is exempt from the ceiling so a
-///     hot repo mid-fetch still gets its priority bump.
+/// A repository marked `missing` (404) is never re-enqueued.
 pub async fn enqueue_fetch(ctx: &AnalyzerCtx, repo_full: &str) {
-    let db = ctx.cache.db();
-
-    // Tombstoned (404) repos are terminal — never requeue.
     if ctx.cache.repo_is_missing(repo_full).await.unwrap_or(false) {
         return;
     }
-
-    // Global ceiling: only enforce for repos not already active (an active
-    // repo's enqueue is an idempotent priority bump, not new growth).
-    let already_active = queue::is_active(db, repo_full).await.unwrap_or(false);
-    if !already_active {
-        let pending = queue::pending_only_count(db).await.unwrap_or(0);
-        if pending >= crate::worker::MAX_PENDING_FETCHES {
-            tracing::warn!(
-                repo = %repo_full,
-                pending,
-                "star-fetch queue at ceiling; skipping enqueue"
-            );
-            return;
-        }
-    }
-
     let priority = ctx.cache.get_repo_view_count(repo_full).await.unwrap_or(0);
-    if let Err(e) = queue::enqueue(db, repo_full, priority, queue::Demand::Live).await {
-        tracing::warn!(repo = %repo_full, error = %e, "star-fetch enqueue failed");
-    }
+    enqueue_fetch_known(ctx, repo_full, priority).await;
 }
 
 /// Semantics of the plotted series, as reported to every read surface.
@@ -598,15 +569,19 @@ fn history_kind(
 /// Like [`enqueue_fetch`] but for callers (the `/analyze` hot path) that
 /// already know the repo is NOT tombstoned and already have its
 /// `view_count` (priority) in hand — skips the redundant `repo_is_missing`
-/// + `get_repo_view_count` single-row reads. The global pending-queue
+/// + `get_repo_view_count` single-row reads.
 ///
-/// ceiling is still enforced (active repos exempt, as before).
+/// At [`crate::worker::MAX_PENDING_FETCHES`] waiting jobs of the same kind it
+/// skips, which bounds queue growth under a ping-flood. Refreshes and
+/// repositories with no history count apart: a long line of refreshes must
+/// never be the reason that a new repository gets no history. An already-active
+/// repo is exempt, so a hot repo mid-fetch still gets its priority bump.
 pub async fn enqueue_fetch_known(ctx: &AnalyzerCtx, repo_full: &str, priority: i64) {
     let db = ctx.cache.db();
 
     let already_active = queue::is_active(db, repo_full).await.unwrap_or(false);
     if !already_active {
-        let pending = queue::pending_only_count(db).await.unwrap_or(0);
+        let pending = queue::pending_like(db, repo_full).await.unwrap_or(0);
         if pending >= crate::worker::MAX_PENDING_FETCHES {
             tracing::warn!(
                 repo = %repo_full,
@@ -767,7 +742,7 @@ mod tests {
     fn analysis_result_json_shape() {
         let result = AnalysisResult {
             repo: "owner/repo".into(),
-            total_stars: 12345,
+            total_stars: Some(12345),
             created_at: Some(Utc.timestamp_opt(1_546_300_800, 0).unwrap()),
             description: None,
             queued: 0,
@@ -845,7 +820,7 @@ mod tests {
     fn cold_repo_json_is_pending_and_empty() {
         let result = AnalysisResult {
             repo: "o/r".into(),
-            total_stars: 0,
+            total_stars: None,
             created_at: None,
             description: None,
             queued: 3,
@@ -878,7 +853,7 @@ mod tests {
     fn backfilling_repo_shape() {
         let result = AnalysisResult {
             repo: "o/r".into(),
-            total_stars: 40_000,
+            total_stars: Some(40_000),
             created_at: None,
             description: None,
             queued: 1,
@@ -907,7 +882,7 @@ mod tests {
     fn not_found_repo_shape() {
         let result = AnalysisResult {
             repo: "ghost/repo".into(),
-            total_stars: 0,
+            total_stars: None,
             created_at: None,
             description: None,
             queued: 0,
@@ -951,7 +926,7 @@ mod tests {
     fn created_at_serializes_null_when_absent() {
         let result = AnalysisResult {
             repo: "o/r".into(),
-            total_stars: 0,
+            total_stars: None,
             created_at: None,
             description: None,
             queued: 0,

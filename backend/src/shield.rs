@@ -111,8 +111,8 @@ fn grouped(value: i64) -> String {
 }
 
 /// `GET /api/repos/{owner}/{repo}/shield.json?show=gained|rank&days=1..365`.
-/// A repository that gitdebt does not know goes into the queue, as with
-/// `/analyze`, and its badge is not cached.
+/// Shields.io draws an error for any status but 200, so a history whose read is
+/// not done says `reading` under that status.
 async fn shield_json(
     State(state): State<ApiState>,
     Path((owner, repo)): Path<(String, String)>,
@@ -132,7 +132,6 @@ async fn shield_json(
         .as_ref()
         .filter(|value| value.stargazers_complete && value.metadata_fetched_at.is_some());
     let Some(known) = known else {
-        crate::analyzer::enqueue_fetch(&state.analyzer, &slug).await;
         return Ok((
             [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
             Json(shield("stars", "reading")),

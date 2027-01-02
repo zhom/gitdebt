@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Redirect},
@@ -40,9 +40,10 @@ use crate::chart::{
     render_svg,
 };
 use crate::export::{self, RangeSpec};
+use crate::first_read::{self, Client, FirstRead, FirstReads};
 use crate::og::{self, CompareEntry, RepoCard};
 use crate::redis::{Decision, HttpLimiter, RedisHandle, WindowLimit};
-use crate::repo_endpoints::is_valid_slug;
+use crate::repo_endpoints::{ANALYSIS_WAIT, FirstAnalysis, first_analysis, is_valid_slug};
 use crate::streak::{CommitStreak, summarize_commit_streak};
 use crate::theme::theme_for;
 use crate::usage::{self, Resolved, UsageDownloads, UsageOverrides};
@@ -50,6 +51,8 @@ use crate::usage::{self, Resolved, UsageDownloads, UsageOverrides};
 #[derive(Clone)]
 pub struct ApiState {
     pub analyzer: AnalyzerCtx,
+    /// Reads a repository while its first request waits.
+    pub(crate) first_reads: std::sync::Arc<FirstReads>,
     /// Reports requests from crawlers and AI agents to Micaforge; `None`
     /// when no ingest key is configured.
     pub agent_log: Option<crate::agent_log::AgentLog>,
@@ -302,6 +305,7 @@ impl ApiState {
             .time_to_live(Duration::from_secs(5 * 60))
             .build();
         Ok(Self {
+            first_reads: FirstReads::new(analyzer.clone(), redis.clone()),
             analyzer,
             agent_log: crate::agent_log::AgentLog::from_env(),
             svg_cache,
@@ -364,6 +368,13 @@ pub fn router(state: ApiState) -> Router {
         .allow_origin(Any)
         .max_age(Duration::from_secs(60 * 60));
 
+    // A surface that shows the stars of one repository reads it first when
+    // nobody did. Register each new one under one of these two layers.
+    let before_data =
+        || axum::middleware::from_fn_with_state(state.clone(), first_read::before_data);
+    let before_image =
+        || axum::middleware::from_fn_with_state(state.clone(), first_read::before_image);
+
     // Cold analyze requests can enqueue GitHub work; isolate them from image
     // traffic so scrapers cannot consume the shared API budget.
     let analyze_limiter = HttpLimiter::shared(
@@ -371,6 +382,15 @@ pub fn router(state: ApiState) -> Router {
         state.redis.clone(),
     );
     let analyze = Router::new()
+        .route("/api/repos/{owner}/{repo}/stars.csv", get(stars_csv))
+        .route("/api/repos/{owner}/{repo}/stars.json", get(stars_json))
+        .route(
+            "/api/repos/{owner}/{repo}/earned-badges.json",
+            get(earned_badges_json),
+        )
+        .route_layer(before_data())
+        // These answer with a page of their own while a read runs, so they
+        // ask for it themselves.
         .route("/api/repos/{owner}/{repo}/analyze", get(analyze))
         // The universal agent surface. It sits on the analyze budget because,
         // like `/analyze`, a cold request enqueues durable work.
@@ -382,12 +402,6 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/md", get(agent_md_home))
         .route("/api/md/", get(agent_md_home))
         .route("/api/md/{*path}", get(agent_md))
-        .route("/api/repos/{owner}/{repo}/stars.csv", get(stars_csv))
-        .route("/api/repos/{owner}/{repo}/stars.json", get(stars_json))
-        .route(
-            "/api/repos/{owner}/{repo}/earned-badges.json",
-            get(earned_badges_json),
-        )
         .route("/api/users/{login}/analyze", get(user_analyze))
         .route(
             "/api/leaderboard.json",
@@ -430,7 +444,15 @@ pub fn router(state: ApiState) -> Router {
         WindowLimit::per_second("images", 10, 60),
         state.redis.clone(),
     );
-    let images = Router::new()
+    let repo_data = Router::new()
+        .route("/api/repos/{owner}/{repo}/usage", get(usage_json))
+        .route(
+            "/api/repos/{owner}/{repo}/rank.json",
+            get(crate::leaderboard_api::rank_json),
+        )
+        .merge(crate::repo_endpoints::data_router())
+        .route_layer(before_data());
+    let repo_images = Router::new()
         .route("/api/repos/{owner}/{repo}/chart.svg", get(chart))
         .route("/api/repos/{owner}/{repo}/chart.png", get(chart_png))
         .route("/api/repos/{owner}/{repo}/chart.webp", get(chart_webp))
@@ -439,24 +461,32 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/chart.png", get(multi_chart_png))
         .route("/api/chart.webp", get(multi_chart_webp))
         .route("/api/chart.gif", get(multi_chart_gif))
+        .route("/api/repos/{owner}/{repo}/usage.svg", get(usage_svg))
+        .route("/api/repos/{owner}/{repo}/usage.png", get(usage_png))
+        .route("/api/repos/{owner}/{repo}/usage.webp", get(usage_webp))
+        .route("/api/repos/{owner}/{repo}/badge.svg", get(badge_svg))
+        .route("/api/repos/{owner}/{repo}/badge.png", get(badge_png))
+        .route("/api/repos/{owner}/{repo}/badge.webp", get(badge_webp))
+        .route("/api/repos/{owner}/{repo}/card.svg", get(repo_card_svg))
+        .route("/api/repos/{owner}/{repo}/card.png", get(repo_card_png))
+        .route("/api/repos/{owner}/{repo}/card.webp", get(repo_card_webp))
+        .route("/api/repos/{owner}/{repo}/card.gif", get(repo_card_gif))
+        .route("/api/repos/{owner}/{repo}/og.png", get(repo_og_png))
+        .route("/api/repos/{owner}/{repo}/og.webp", get(repo_og_webp))
+        .route("/api/og.png", get(site_og_png))
+        .route("/api/og.webp", get(site_og_webp))
+        .merge(crate::shield::router())
+        .merge(crate::robot_endpoints::router())
+        .route_layer(before_image());
+    let images = Router::new()
+        .merge(repo_data)
+        .merge(repo_images)
         .route("/api/users/{login}/chart.svg", get(user_chart))
         .route("/api/users/{login}/chart.png", get(user_chart_png))
         .route("/api/users/{login}/chart.webp", get(user_chart_webp))
         .route("/api/users/{login}/chart.gif", get(user_chart_gif))
-        .route("/api/repos/{owner}/{repo}/usage", get(usage_json))
-        .route("/api/repos/{owner}/{repo}/usage.svg", get(usage_svg))
-        .route("/api/repos/{owner}/{repo}/usage.png", get(usage_png))
-        .route("/api/repos/{owner}/{repo}/usage.webp", get(usage_webp))
-        .route(
-            "/api/repos/{owner}/{repo}/rank.json",
-            get(crate::leaderboard_api::rank_json),
-        )
-        .route("/api/repos/{owner}/{repo}/badge.svg", get(badge_svg))
-        .route("/api/repos/{owner}/{repo}/badge.png", get(badge_png))
-        .route("/api/repos/{owner}/{repo}/badge.webp", get(badge_webp))
         // Profile signals sit with the media budget, not the analyze
-        // budget: they read Postgres and enqueue nothing, exactly like the
-        // per-repo `stats.json` in `repo_endpoints::public_router`.
+        // budget: they read Postgres and enqueue nothing.
         .route("/api/users/{login}/stats.json", get(user_stats_json))
         .route(
             "/api/users/{login}/stats/{filename}",
@@ -466,21 +496,11 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/users/{login}/card.png", get(user_card_png))
         .route("/api/users/{login}/card.webp", get(user_card_webp))
         .route("/api/users/{login}/card.gif", get(user_card_gif))
-        .route("/api/repos/{owner}/{repo}/card.svg", get(repo_card_svg))
-        .route("/api/repos/{owner}/{repo}/card.png", get(repo_card_png))
-        .route("/api/repos/{owner}/{repo}/card.webp", get(repo_card_webp))
-        .route("/api/repos/{owner}/{repo}/card.gif", get(repo_card_gif))
-        .route("/api/repos/{owner}/{repo}/og.png", get(repo_og_png))
-        .route("/api/repos/{owner}/{repo}/og.webp", get(repo_og_webp))
         .route("/api/users/{login}/og.png", get(user_og_png))
         .route("/api/users/{login}/og.webp", get(user_og_webp))
-        .route("/api/og.png", get(site_og_png))
-        .route("/api/og.webp", get(site_og_webp))
         .merge(crate::repo_endpoints::public_router())
         .merge(crate::people::router())
-        .merge(crate::shield::router())
         .merge(crate::readme_check::router())
-        .merge(crate::robot_endpoints::router())
         .layer(axum::middleware::from_fn_with_state(
             images_limiter,
             admission,
@@ -646,9 +666,12 @@ const MAX_INFLIGHT_REQUESTS: usize = 256;
 /// headers honored only from trusted proxies); the budget check runs
 /// against the shared limiter backend (Redis, or in-process in debug
 /// builds without `REDIS_URL`). Limiter unavailability admits the request.
+///
+/// The same identity then goes with the request as [`Client`], for the limit
+/// on first reads.
 async fn admission(
     State(limiter): State<std::sync::Arc<HttpLimiter>>,
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: Next,
 ) -> axum::response::Response {
     let key = CloudflareIpKeyExtractor
@@ -656,7 +679,10 @@ async fn admission(
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| "unknown".to_string());
     match limiter.check(&key).await {
-        Decision::Allow => next.run(request).await,
+        Decision::Allow => {
+            request.extensions_mut().insert(Client(key));
+            next.run(request).await
+        }
         Decision::Deny { retry_after_secs } => too_many_requests(retry_after_secs),
     }
 }
@@ -1036,8 +1062,12 @@ async fn queue_depth_by_status(
     }))
 }
 
+/// `GET /api/repos/{owner}/{repo}/analyze`: the site's own read of one
+/// repository. 200 with the whole history, or 202 with what is known while the
+/// read is queued. A repository that GitHub does not show says `not_found`.
 async fn analyze(
     State(state): State<ApiState>,
+    Extension(client): Extension<Client>,
     Path((owner, repo)): Path<(String, String)>,
     Query(query): Query<AnalyzeQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
@@ -1052,19 +1082,19 @@ async fn analyze(
     let key = format!("{owner}/{repo}");
     let enqueue = query.enqueue != Some(0);
     let flight_key = if enqueue {
-        key
+        key.clone()
     } else {
         format!("readonly:{key}")
     };
-    let (json, live) = single_flight_analyze(&state.analyze_cache, flight_key, async {
+    let (json, retry_after) = single_flight_analyze(&state.analyze_cache, flight_key, async {
+        let read = first_read_of(&state, &key, &client, enqueue).await?;
         let result = if enqueue {
             analyze_repo(&owner, &repo, &state.analyzer).await?
         } else {
             crate::analyzer::analyze_repo_readonly(&owner, &repo, &state.analyzer).await?
         };
-        let live = result.pending || result.backfilling;
         let json = serde_json::to_string(&result)?;
-        Ok((json, live))
+        Ok((json, read.retry_after().filter(|_| result.pending)))
     })
     .await?;
     let mut headers = HeaderMap::new();
@@ -1072,8 +1102,36 @@ async fn analyze(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    headers.insert(header::CACHE_CONTROL, analyze_cache_control(live));
-    Ok((headers, json))
+    headers.insert(
+        header::CACHE_CONTROL,
+        analyze_cache_control(retry_after.is_some()),
+    );
+    let status = match retry_after {
+        Some(seconds) => {
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+            StatusCode::ACCEPTED
+        }
+        None => StatusCode::OK,
+    };
+    Ok((status, headers, json))
+}
+
+/// Read `repo` from GitHub when nobody did, or only look when the caller said
+/// `enqueue=0`.
+async fn first_read_of(
+    state: &ApiState,
+    repo: &str,
+    client: &Client,
+    may_read: bool,
+) -> Result<FirstRead, ApiError> {
+    Ok(if may_read {
+        state
+            .first_reads
+            .ensure(repo, client, first_read::DATA_WAIT)
+            .await?
+    } else {
+        state.first_reads.peek(repo).await?
+    })
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1105,13 +1163,18 @@ struct MarkdownPage {
     canonical_path: String,
     body: String,
     freshness: MdFreshness,
+    /// Set while a part of the page is still measured: the seconds after which
+    /// to ask for it again. The whole page is a 202 only when it has no star
+    /// figures. Repository health can follow in a page that has them.
+    retry_after: Option<u64>,
 }
 
 /// How long a shared cache may hold one Markdown answer.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 enum MdFreshness {
     /// The body is a view of Postgres, so it follows the analyze matrix:
-    /// 200 five minutes, 202 thirty seconds, 404 a day, 400 never.
+    /// 200 five minutes, 202 and a page that still waits for a part five
+    /// seconds, 404 a day, 400 never.
     Live,
     /// The body is built entirely from compiled-in text and the configured
     /// origins, so it can only change when a new binary is deployed. A day of
@@ -1141,7 +1204,14 @@ impl MarkdownPage {
             canonical_path: canonical_path.to_string(),
             body,
             freshness: MdFreshness::Live,
+            retry_after: None,
         }
+    }
+
+    /// The same page while a part of it is still measured.
+    fn until(mut self, retry_after: Option<u64>) -> Self {
+        self.retry_after = retry_after;
+        self
     }
 
     fn compiled(canonical_path: &str, body: String) -> Self {
@@ -1150,19 +1220,32 @@ impl MarkdownPage {
             canonical_path: canonical_path.to_string(),
             body,
             freshness: MdFreshness::Compiled,
+            retry_after: None,
         }
     }
 
     fn respond(self, site_origin: &str) -> axum::response::Response {
-        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::OK);
+        let status = self.status();
+        let cache_control = match self.retry_after {
+            Some(_) => report_cache_control(StatusCode::ACCEPTED),
+            None => self.freshness.cache_control(status),
+        };
         markdown_response(
             status,
-            self.freshness.cache_control(status),
+            cache_control,
+            self.retry_after.filter(|_| status == StatusCode::ACCEPTED),
             &format!("{site_origin}{}", self.canonical_path),
             self.body,
         )
     }
+
+    fn status(&self) -> StatusCode {
+        StatusCode::from_u16(self.status).unwrap_or(StatusCode::OK)
+    }
 }
+
+/// `Retry-After` of a page that waits for work nothing here can estimate.
+const PAGE_RETRY_SECS: u64 = 30;
 
 /// `GET /api/repos/{owner}/{repo}/report.md` — the Markdown report, for ANY
 /// public repository.
@@ -1170,11 +1253,9 @@ impl MarkdownPage {
 /// The repository-scoped alias of `/api/md/{owner}/{repo}`, kept because it is
 /// the URL an agent can guess from the other per-repository data surfaces. The
 /// site itself emits no Markdown at all, so both spellings answer here — from
-/// the same function, so they cannot become two documents. Like `/analyze` it
-/// never
-/// paginates GitHub on the request path: a cold request enqueues durable work,
-/// answers 202 with what is running, and says where to poll. `?enqueue=0`
-/// reads without queueing, exactly as it does on `/analyze`.
+/// the same function, so they cannot become two documents. The first request
+/// reads the star history (`first_read.rs`) and queues the health analysis.
+/// `?enqueue=0` does neither, exactly as on `/analyze`.
 ///
 /// A complete star history alone is a 200. Gating that on repository health
 /// too left every repository whose clone can never be analyzed answering 202
@@ -1182,10 +1263,11 @@ impl MarkdownPage {
 /// surface built for uncatalogued repositories withholding data it holds.
 async fn repo_report_md(
     State(state): State<ApiState>,
+    Extension(client): Extension<Client>,
     Path((owner, repo)): Path<(String, String)>,
     Query(query): Query<AnalyzeQuery>,
 ) -> Result<axum::response::Response, ApiError> {
-    let page = repo_markdown_page(&state, &owner, &repo, query.enqueue != Some(0)).await?;
+    let page = repo_markdown_page(&state, &client, &owner, &repo, query.enqueue != Some(0)).await?;
     Ok(page.respond(&state.frontend_origin))
 }
 
@@ -1194,6 +1276,7 @@ async fn repo_report_md(
 /// cannot drift into two documents for the same repository.
 async fn repo_markdown_page(
     state: &ApiState,
+    client: &Client,
     owner: &str,
     repo: &str,
     enqueue: bool,
@@ -1213,26 +1296,39 @@ async fn repo_markdown_page(
     } else {
         format!("report.md:readonly:{slug}")
     };
-    let (payload, _live) = single_flight_analyze(&state.analyze_cache, flight_key, async {
-        let report = build_report(state, &owner, &repo, &slug, enqueue).await?;
-        // Only a settled report is memoized. A 202 goes through the live arm
-        // so concurrent pollers still coalesce onto one origin read while its
-        // queue figures stay current.
-        let live = report.status == StatusCode::ACCEPTED.as_u16();
-        Ok((serde_json::to_string(&report)?, live))
+    memoized_page(state, flight_key, async {
+        build_report(state, client, &owner, &repo, &slug, enqueue).await
+    })
+    .await
+}
+
+/// Only a settled page is memoized. One that still waits for a part goes
+/// through the live arm, so concurrent pollers coalesce onto one origin read
+/// while its figures stay current.
+async fn memoized_page(
+    state: &ApiState,
+    key: String,
+    build: impl std::future::Future<Output = Result<MarkdownPage, ApiError>>,
+) -> Result<MarkdownPage, ApiError> {
+    let (payload, _) = single_flight_analyze(&state.analyze_cache, key, async {
+        let page = build.await?;
+        Ok((serde_json::to_string(&page)?, page.retry_after))
     })
     .await?;
     Ok(serde_json::from_str(&payload)?)
 }
 
-/// Resolve one report from Postgres, queueing the work it needs.
+/// Resolve one report from Postgres, after the first read and with the health
+/// analysis it needs in the queue.
 async fn build_report(
     state: &ApiState,
+    client: &Client,
     owner: &str,
     repo: &str,
     slug: &str,
     enqueue: bool,
 ) -> Result<MarkdownPage, ApiError> {
+    let read = first_read_of(state, slug, client, enqueue).await?;
     let result = if enqueue {
         analyze_repo(owner, repo, &state.analyzer).await?
     } else {
@@ -1248,7 +1344,7 @@ async fn build_report(
     };
     let canonical = format!("/{slug}");
     let db = state.analyzer.cache.db();
-    if result.not_found {
+    if result.not_found || read == FirstRead::NotPublic {
         view.state = crate::agent_report::ReportState::NotPublic {
             similar: similar_repos(db, owner, repo).await?,
         };
@@ -1259,33 +1355,33 @@ async fn build_report(
         ));
     }
 
-    let analysis = analysis_state(db, slug).await?;
+    let mut analysis = analysis_state(db, slug).await?;
 
     // A repository nobody has opened on the site is only ever going to get its
-    // analysis from a request like this one — the same reasoning as the
-    // repo-health embed path. Offer the durable job (bounded, deduplicated and
-    // capacity-gated inside `enqueue`) and report what it answered, so a 202
-    // never promises work that a ceiling refused.
-    //
-    // Deliberately not gated on `analysis.complete`: that only records whether
-    // figures exist, not whether they are still current. Gating on it would
-    // leave a once-analyzed repository serving the same stale health forever,
-    // because this surface would never re-queue it. `enqueue_prioritized` owns
-    // the freshness decision through `ANALYSIS_IS_CURRENT_SQL` and answers
-    // `Fresh` when there is nothing to do, so asking every time cannot spam the
-    // queue and cannot drift from the canonical predicate.
+    // analysis from a request like this one. The first one waits a moment for
+    // it, because most of them are done in seconds. Every other request offers
+    // the durable job and goes on: `enqueue_prioritized` owns the freshness
+    // decision through `ANALYSIS_IS_CURRENT_SQL`, so asking every time cannot
+    // spam the queue, and a once-analyzed repository does not keep the same
+    // stale health forever.
     let mut analysis_working = false;
+    let mut health_retry = None;
     if enqueue && !analysis.terminal {
-        match crate::repo_analysis::enqueue(db, slug).await {
-            Ok(outcome) => {
-                analysis_working = matches!(
-                    outcome,
-                    crate::repo_analysis::EnqueueOutcome::Enqueued
-                        | crate::repo_analysis::EnqueueOutcome::AlreadyActive
-                );
+        if result.history_complete && !analysis.complete {
+            match first_analysis(state, slug, ANALYSIS_WAIT).await? {
+                FirstAnalysis::Done => analysis.complete = true,
+                FirstAnalysis::Later { retry_after } => health_retry = Some(retry_after),
+                FirstAnalysis::Unavailable => analysis.terminal = true,
             }
-            Err(error) => {
-                tracing::warn!(repo = %slug, %error, "agent report analysis enqueue failed");
+        } else {
+            let priority = crate::repo_analysis::VISITOR_PRIORITY_FLOOR;
+            match crate::repo_analysis::enqueue_prioritized(db, slug, priority, None).await {
+                Ok(outcome) => {
+                    analysis_working = outcome != crate::repo_analysis::EnqueueOutcome::Fresh;
+                }
+                Err(error) => {
+                    tracing::warn!(repo = %slug, %error, "agent report analysis enqueue failed");
+                }
             }
         }
     }
@@ -1305,7 +1401,6 @@ async fn build_report(
         None if analysis.terminal => crate::agent_report::ReportHealthSection::Unavailable,
         None => crate::agent_report::ReportHealthSection::Running,
     };
-
     // Star history is the product: it is reported the moment Postgres holds a
     // complete series, whether or not the repository-health differentiator on
     // top of it has landed (or can ever land).
@@ -1313,7 +1408,7 @@ async fn build_report(
         view.state =
             crate::agent_report::ReportState::Ready(Box::new(crate::agent_report::ReadyReport {
                 stars: crate::agent_report::ReportStars {
-                    total_stars: result.total_stars,
+                    total_stars: result.total_stars.unwrap_or(0),
                     kind: result.history_kind,
                     approximate: result.history_approximate,
                     event_count: result.history_event_count,
@@ -1328,7 +1423,8 @@ async fn build_report(
             StatusCode::OK,
             &canonical,
             crate::agent_report::render(&view),
-        ));
+        )
+        .until(health_retry));
     }
 
     let stars = star_queue_state(db, slug).await;
@@ -1350,7 +1446,8 @@ async fn build_report(
         StatusCode::ACCEPTED,
         &canonical,
         crate::agent_report::render(&view),
-    ))
+    )
+    .until(Some(read.retry_after().unwrap_or(PAGE_RETRY_SECS))))
 }
 
 /// Known repositories that a wrong slug probably meant: the same name under
@@ -1376,10 +1473,10 @@ fn report_cache_control(status: StatusCode) -> HeaderValue {
         // A tombstone is a settled answer; a resolved report follows the
         // analyze policy.
         StatusCode::NOT_FOUND => HeaderValue::from_static("public, s-maxage=86400"),
-        // Short, but never `no-store`: an agent obeying `Retry-After: 30` must
-        // not reach the origin — and so the enqueue paths — more than once per
-        // window per edge.
-        StatusCode::ACCEPTED => HeaderValue::from_static("public, s-maxage=30"),
+        // Short, but never `no-store`: several agents that ask for one page
+        // must not each reach the origin. Never longer than the shortest
+        // `Retry-After`, or the next try reads the same copy.
+        StatusCode::ACCEPTED => HeaderValue::from_static("public, s-maxage=5"),
         // A rejected request is never cached: the answer is about this
         // caller's input, and the next caller's is a different one.
         StatusCode::BAD_REQUEST => HeaderValue::from_static("no-store"),
@@ -1393,6 +1490,7 @@ fn report_cache_control(status: StatusCode) -> HeaderValue {
 fn markdown_response(
     status: StatusCode,
     cache_control: HeaderValue,
+    retry_after: Option<u64>,
     canonical: &str,
     body: String,
 ) -> axum::response::Response {
@@ -1409,8 +1507,8 @@ fn markdown_response(
     if let Ok(link) = HeaderValue::from_str(&format!("<{canonical}>; rel=\"canonical\"")) {
         headers.insert(header::LINK, link);
     }
-    if status == StatusCode::ACCEPTED {
-        headers.insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+    if let Some(seconds) = retry_after {
+        headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
     }
     (status, headers, body).into_response()
 }
@@ -1467,17 +1565,8 @@ struct AnalysisState {
 }
 
 async fn analysis_state(db: &crate::db::Db, repo: &str) -> Result<AnalysisState, ApiError> {
-    let (complete, terminal): (bool, bool) = sqlx::query_as(
-        "SELECT (history.last_analyzed_at IS NOT NULL) AS complete, \
-                COALESCE(queued.status = 'dead' AND queued.last_error LIKE $2, FALSE) AS terminal \
-         FROM (SELECT $1::TEXT AS repo) requested \
-         LEFT JOIN repo_history history ON history.repo = requested.repo \
-         LEFT JOIN repo_analysis_queue queued ON queued.repo = requested.repo",
-    )
-    .bind(repo)
-    .bind(format!("{}%", crate::repo_analysis::TERMINAL_MARKER))
-    .fetch_one(&db.pool)
-    .await?;
+    let complete = crate::repo_analysis::has_figures(db, repo).await?;
+    let terminal = crate::repo_analysis::is_terminal(db, repo).await?;
     Ok(AnalysisState { complete, terminal })
 }
 
@@ -1642,8 +1731,9 @@ fn md_repo(owner: &str, repo: &str) -> Option<MdRepo> {
 /// never matches an empty remainder, so these cannot ride the same route.
 async fn agent_md_home(
     State(state): State<ApiState>,
+    Extension(client): Extension<Client>,
 ) -> Result<axum::response::Response, ApiError> {
-    agent_md_response(&state, "", false).await
+    agent_md_response(&state, &client, "", false).await
 }
 
 /// `GET /api/md/{*path}` — the Markdown representation of any site page.
@@ -1655,14 +1745,16 @@ async fn agent_md_home(
 /// spelling as everywhere else.
 async fn agent_md(
     State(state): State<ApiState>,
+    Extension(client): Extension<Client>,
     Path(path): Path<String>,
     Query(query): Query<AnalyzeQuery>,
 ) -> Result<axum::response::Response, ApiError> {
-    agent_md_response(&state, &path, query.enqueue != Some(0)).await
+    agent_md_response(&state, &client, &path, query.enqueue != Some(0)).await
 }
 
 async fn agent_md_response(
     state: &ApiState,
+    client: &Client,
     path: &str,
     enqueue: bool,
 ) -> Result<axum::response::Response, ApiError> {
@@ -1682,19 +1774,20 @@ async fn agent_md_response(
             return Ok(response);
         }
     }
-    let page = render_agent_md(state, path, enqueue).await?;
+    let page = render_agent_md(state, client, path, enqueue).await?;
     Ok(page.respond(&state.frontend_origin))
 }
 
 /// The Markdown of a repository, a login or another subject the API renders
-/// itself, with its status, for a caller inside the process.
+/// itself, for a caller inside the process: its status, its text, and the
+/// seconds after which to ask again when a part of it is still measured.
 pub(crate) async fn live_markdown(
     state: &ApiState,
+    client: &Client,
     path: &str,
-) -> Result<(StatusCode, String), ApiError> {
-    let page = render_agent_md(state, path, true).await?;
-    let status = StatusCode::from_u16(page.status).unwrap_or(StatusCode::OK);
-    Ok((status, page.body))
+) -> Result<(StatusCode, String, Option<u64>), ApiError> {
+    let page = render_agent_md(state, client, path, true).await?;
+    Ok((page.status(), page.body, page.retry_after))
 }
 
 /// The one thing every Markdown body needs and cannot invent: this API's own
@@ -1709,6 +1802,7 @@ pub(crate) fn markdown_api_origin(state: &ApiState) -> Result<&str, ApiError> {
 
 async fn render_agent_md(
     state: &ApiState,
+    client: &Client,
     path: &str,
     enqueue: bool,
 ) -> Result<MarkdownPage, ApiError> {
@@ -1733,7 +1827,7 @@ async fn render_agent_md(
             crate::agent_pages::render_category(&category, site, api),
         )),
         MdRoute::Comparison(first, second) => {
-            comparison_markdown_page(state, api, &first, &second, enqueue).await
+            comparison_markdown_page(state, client, api, &first, &second, enqueue).await
         }
         MdRoute::Profile(login) => profile_markdown_page(state, api, &login, enqueue).await,
         MdRoute::Fix(repo) => Ok(MarkdownPage::live(
@@ -1741,7 +1835,9 @@ async fn render_agent_md(
             "/fix",
             crate::readme_check::markdown(state, &repo.owner, &repo.repo, api).await?,
         )),
-        MdRoute::Repo(repo) => repo_markdown_page(state, &repo.owner, &repo.repo, enqueue).await,
+        MdRoute::Repo(repo) => {
+            repo_markdown_page(state, client, &repo.owner, &repo.repo, enqueue).await
+        }
         MdRoute::SitePage(_) | MdRoute::NotFound => Ok(md_no_page(state, api, path).await),
         MdRoute::Invalid => Ok(md_rejected(state, api)),
     }
@@ -1839,13 +1935,10 @@ async fn profile_markdown_page(
     } else {
         format!("md:profile:readonly:{login}")
     };
-    let (payload, _live) = single_flight_analyze(&state.analyze_cache, flight_key, async {
-        let page = build_profile_markdown(state, api, &login, enqueue).await?;
-        let live = page.status == StatusCode::ACCEPTED.as_u16();
-        Ok((serde_json::to_string(&page)?, live))
+    memoized_page(state, flight_key, async {
+        build_profile_markdown(state, api, &login, enqueue).await
     })
-    .await?;
-    Ok(serde_json::from_str(&payload)?)
+    .await
 }
 
 async fn build_profile_markdown(
@@ -1934,13 +2027,15 @@ async fn build_profile_markdown(
         status,
         &canonical,
         crate::agent_pages::render_profile(&view, &state.frontend_origin, api),
-    ))
+    )
+    .until((!measured).then_some(PAGE_RETRY_SECS)))
 }
 
 /// One head-to-head comparison. Each leg carries its own readiness: a curated
 /// pair routinely has one analyzed repository and one that nobody has opened.
 async fn comparison_markdown_page(
     state: &ApiState,
+    client: &Client,
     api: &str,
     first: &MdRepo,
     second: &MdRepo,
@@ -1952,17 +2047,15 @@ async fn comparison_markdown_page(
     } else {
         format!("md:vs:readonly:{first_slug}:{second_slug}")
     };
-    let (payload, _live) = single_flight_analyze(&state.analyze_cache, flight_key, async {
-        let page = build_comparison_markdown(state, api, first, second, enqueue).await?;
-        let live = page.status == StatusCode::ACCEPTED.as_u16();
-        Ok((serde_json::to_string(&page)?, live))
+    memoized_page(state, flight_key, async {
+        build_comparison_markdown(state, client, api, first, second, enqueue).await
     })
-    .await?;
-    Ok(serde_json::from_str(&payload)?)
+    .await
 }
 
 async fn build_comparison_markdown(
     state: &ApiState,
+    client: &Client,
     api: &str,
     first: &MdRepo,
     second: &MdRepo,
@@ -1970,8 +2063,8 @@ async fn build_comparison_markdown(
 ) -> Result<MarkdownPage, ApiError> {
     let canonical = format!("/vs/{}/{}", first.slug(), second.slug());
     let (first_leg, second_leg) = tokio::try_join!(
-        comparison_leg(state, &first.owner, &first.repo, enqueue),
-        comparison_leg(state, &second.owner, &second.repo, enqueue),
+        comparison_leg(state, client, &first.owner, &first.repo, enqueue),
+        comparison_leg(state, client, &second.owner, &second.repo, enqueue),
     )?;
 
     if let Some(missing) = [&first_leg, &second_leg]
@@ -1996,7 +2089,8 @@ async fn build_comparison_markdown(
     // 200 only when BOTH curves are complete. A comparison whose legs are not
     // both measured is a partial answer by construction, and the 202 tells an
     // agent the missing side is worth coming back for.
-    let status = if first_leg.leg.stars.is_some() && second_leg.leg.stars.is_some() {
+    let retry_after = first_leg.retry_after.max(second_leg.retry_after);
+    let status = if retry_after.is_none() {
         StatusCode::OK
     } else {
         StatusCode::ACCEPTED
@@ -2010,21 +2104,27 @@ async fn build_comparison_markdown(
             &state.frontend_origin,
             api,
         ),
-    ))
+    )
+    .until(retry_after))
 }
 
 /// One side of a comparison, plus whether GitHub exposes it at all.
 pub(crate) struct ComparisonLegState {
     pub(crate) leg: crate::agent_pages::ComparisonLeg,
     pub(crate) not_public: bool,
+    /// Set when this side has no figures yet.
+    pub(crate) retry_after: Option<u64>,
 }
 
 pub(crate) async fn comparison_leg(
     state: &ApiState,
+    client: &Client,
     owner: &str,
     repo: &str,
     enqueue: bool,
 ) -> Result<ComparisonLegState, ApiError> {
+    let slug = crate::analyzer::repo_key(owner, repo);
+    let read = first_read_of(state, &slug, client, enqueue).await?;
     let result = if enqueue {
         analyze_repo(owner, repo, &state.analyzer).await?
     } else {
@@ -2047,16 +2147,17 @@ pub(crate) async fn comparison_leg(
             result.history_approximate || result.history_kind == "public_star_actions";
         crate::agent_prompt::StarSummary::from_history(
             &history,
-            Some(i64::from(result.total_stars)),
+            result.total_stars.map(i64::from),
             approximate,
         )
     });
+    let retry_after = stars
+        .is_none()
+        .then(|| read.retry_after().unwrap_or(PAGE_RETRY_SECS));
     Ok(ComparisonLegState {
-        leg: crate::agent_pages::ComparisonLeg {
-            slug: crate::analyzer::repo_key(owner, repo),
-            stars,
-        },
-        not_public: result.not_found,
+        leg: crate::agent_pages::ComparisonLeg { slug, stars },
+        not_public: result.not_found || read == FirstRead::NotPublic,
+        retry_after,
     })
 }
 
@@ -2101,9 +2202,9 @@ fn parse_range_spec(
 
 /// Build the export payload for a repo: per-day (date, total, delta)
 /// rows aggregated **in SQL** — never one row per stargazer in memory —
-/// then window-filtered. Honors the cache invariants: the series is
-/// only populated when `stargazers_complete` is set (readers never
-/// trust partial data), and a tombstoned (404) repo is a plain 404.
+/// then window-filtered. Every caller makes the first read before this
+/// (`first_read.rs`), so a history that is not complete here is an error and
+/// never an empty series: a reader could not tell that from no stars.
 /// Reads Postgres only — never touches GitHub.
 pub(crate) async fn build_star_export(
     state: &ApiState,
@@ -2111,39 +2212,18 @@ pub(crate) async fn build_star_export(
     repo: &str,
     spec: &RangeSpec,
 ) -> Result<export::StarExport, ApiError> {
-    let repo_full = format!(
-        "{}/{}",
-        owner.to_ascii_lowercase(),
-        repo.to_ascii_lowercase()
-    );
+    let repo_full = crate::analyzer::repo_key(owner, repo);
     let cache = &state.analyzer.cache;
     let summary = cache.get_repo_summary(&repo_full).await?;
 
     if summary.as_ref().is_some_and(|s| s.missing) {
         return Err(ApiError::not_found("repo not found"));
     }
-    let public = summary
+    let complete = summary
         .as_ref()
-        .is_some_and(|s| !s.missing && s.metadata_fetched_at.is_some());
-    let complete = public && summary.as_ref().is_some_and(|s| s.stargazers_complete);
+        .is_some_and(|s| s.metadata_fetched_at.is_some() && s.stargazers_complete);
     if !complete {
-        // No trustworthy history yet: empty series, best-effort headline
-        // total from the denormalized metadata count (0 when truly cold).
-        let total_stars = summary
-            .as_ref()
-            .filter(|_| public)
-            .and_then(|s| s.star_count)
-            .filter(|n| *n >= 0)
-            .map(|n| n as u64)
-            .unwrap_or(0);
-        return Ok(export::StarExport {
-            repo: repo_full,
-            total_stars,
-            complete: false,
-            history_kind: "unavailable".to_string(),
-            approximate: false,
-            series: Vec::new(),
-        });
+        return Err(ApiError::unavailable("star history is not complete"));
     }
 
     let deltas = export::load_day_deltas(cache.db(), &repo_full).await?;
@@ -2183,20 +2263,11 @@ pub(crate) async fn build_star_export(
 
 /// Cache headers shared by the export endpoints — same policy as
 /// `/analyze` (5 min edge, 1 min browser) so freshly-fetched history
-/// shows up promptly while SSR/scrape storms stay flat. The empty export of
-/// a repository that is not read yet is never stored: a client polls it, and
-/// an edge copy would hide the series after it is complete.
+/// shows up promptly while SSR/scrape storms stay flat.
 fn export_response_headers(content_type: &'static str, export: &export::StarExport) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(if export.complete {
-            "public, s-maxage=300, max-age=60"
-        } else {
-            "no-store"
-        }),
-    );
+    headers.insert(header::CACHE_CONTROL, analyze_cache_control(false));
     if let Ok(value) = HeaderValue::from_str(&export.history_kind) {
         headers.insert("x-gitdebt-history-kind", value);
     }
@@ -2268,33 +2339,33 @@ async fn user_analyze(
     if !aggregate::is_valid_login(&login) {
         return Err(ApiError::bad_request("invalid login"));
     }
-    let json = if query.enqueue == Some(0) {
-        // Memoized like the enqueueing branch, under a distinct key. The
-        // aggregate build is the heaviest read in the codebase (a bucketed
-        // GROUP BY across a login's repositories), and this variant is what
-        // the static build and any crawler walking `?enqueue=0` links hits.
-        let key = format!("user-readonly:{}", login.to_ascii_lowercase());
-        if let Some(json) = state.analyze_cache.get(&key).await {
-            json
-        } else {
-            let agg = aggregate::build_readonly(&state.analyzer, &login)
-                .await
-                .map_err(map_aggregate_err)?;
-            let json = serde_json::to_string(&agg.to_json())?;
-            state.analyze_cache.insert(key, json.clone()).await;
-            json
-        }
+    // `?enqueue=0` is memoized too, under a distinct key. The aggregate build is
+    // the heaviest read in the codebase (a bucketed GROUP BY across a login's
+    // repositories), and that variant is what the static build and any crawler
+    // walking such links hits.
+    let readonly = query.enqueue == Some(0);
+    let login = login.to_ascii_lowercase();
+    let key = if readonly {
+        format!("user-readonly:{login}")
     } else {
-        let key = format!("user:{}", login.to_ascii_lowercase());
-        if let Some(json) = state.analyze_cache.get(&key).await {
-            json
-        } else {
-            let agg = build_user_aggregate(&state, &login).await?;
+        format!("user:{login}")
+    };
+    let (json, unmeasured) = match state.analyze_cache.get(&key).await {
+        Some(json) => (json, false),
+        None => {
+            let agg = if readonly {
+                aggregate::build_readonly(&state.analyzer, &login)
+                    .await
+                    .map(std::sync::Arc::new)
+                    .map_err(map_aggregate_err)?
+            } else {
+                build_user_aggregate(&state, &login).await?
+            };
             let json = serde_json::to_string(&agg.to_json())?;
-            if agg.repos_pending == 0 && agg.repos_analyzing == 0 {
+            if readonly || (agg.repos_pending == 0 && agg.repos_analyzing == 0) {
                 state.analyze_cache.insert(key, json.clone()).await;
             }
-            json
+            (json, agg.repos_included == 0 && agg.repos_pending > 0)
         }
     };
     let mut headers = HeaderMap::new();
@@ -2302,11 +2373,15 @@ async fn user_analyze(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, s-maxage=300, max-age=60"),
-    );
-    Ok((headers, json))
+    headers.insert(header::CACHE_CONTROL, analyze_cache_control(unmeasured));
+    // No repository of this login is read yet, so its zero is not a count.
+    let status = if unmeasured {
+        headers.insert(header::RETRY_AFTER, HeaderValue::from(PAGE_RETRY_SECS));
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, headers, json))
 }
 
 /// Build-or-fetch the login's aggregate through `user_agg_cache` (5 min).
@@ -3110,10 +3185,10 @@ async fn user_stats_json(
     }
     let login = login.to_ascii_lowercase();
     let key = format!("user-stats:{login}");
-    let (json, live) = single_flight_analyze(&state.analyze_cache, key, async {
+    let (json, retry_after) = single_flight_analyze(&state.analyze_cache, key, async {
         let stats = load_user_stats(state.analyzer.cache.db(), &login).await?;
         let json = serde_json::to_string(&stats)?;
-        Ok((json, !stats.ready))
+        Ok((json, (!stats.ready).then_some(PAGE_RETRY_SECS)))
     })
     .await?;
     let mut headers = HeaderMap::new();
@@ -3121,7 +3196,10 @@ async fn user_stats_json(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    headers.insert(header::CACHE_CONTROL, analyze_cache_control(live));
+    headers.insert(
+        header::CACHE_CONTROL,
+        analyze_cache_control(retry_after.is_some()),
+    );
     Ok((headers, json))
 }
 
@@ -4229,6 +4307,15 @@ fn history_source_key(summary: Option<&crate::cache::RepoSummary>) -> &'static s
     }
 }
 
+/// What an image says when it has no curve to draw: why there is none.
+fn nothing_to_draw(summary: Option<&crate::cache::RepoSummary>) -> &'static str {
+    match summary {
+        Some(summary) if summary.missing => crate::chart::NOT_PUBLIC,
+        Some(summary) if summary.stargazers_complete => crate::chart::NO_STARS,
+        _ => crate::chart::READING,
+    }
+}
+
 /// Render-or-fetch the single-repo star-history SVG. Memoized in
 /// `svg_cache` keyed by repo + theme + axis/log + date-range + the star data
 /// revision so the raster handlers don't have to re-walk the analyze
@@ -4281,6 +4368,7 @@ async fn ensure_chart_svg(
                     "stars"
                 }
                 .to_string(),
+                nothing: nothing_to_draw(summary.as_ref()),
                 ..ChartConfig::default()
             },
             theme,
@@ -4425,7 +4513,7 @@ async fn multi_chart_gif(
 /// normalized `(owner, repo)` pairs in input order plus the canonical
 /// `owner/repo` slugs (lowercased). Rejects the request if any slug is
 /// malformed or the list is empty.
-fn parse_overlay_repos(repos: Option<&str>) -> Result<Vec<(String, String)>, ApiError> {
+pub(crate) fn parse_overlay_repos(repos: Option<&str>) -> Result<Vec<(String, String)>, ApiError> {
     let raw = repos
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -4522,7 +4610,15 @@ async fn ensure_multi_svg(
     let key = overlay_key(&pairs, theme, q, &spec, &revision);
     single_flight_card(&state.svg_cache, key, async {
         let (series_per_repo, pending) = overlay_series(state, &pairs, &spec).await?;
-        let svg = render_multi_svg(&series_per_repo, &ChartConfig::default(), theme, &q.opts());
+        let cfg = ChartConfig {
+            nothing: if pending {
+                crate::chart::READING
+            } else {
+                crate::chart::NO_STARS
+            },
+            ..ChartConfig::default()
+        };
+        let svg = render_multi_svg(&series_per_repo, &cfg, theme, &q.opts());
         if pending {
             return Err(RenderMiss::Pending(svg));
         }
@@ -4560,7 +4656,7 @@ async fn overlay_series(
                 .get_repo_summary(&format!("{owner}/{repo}"))
                 .await
                 .map_err(ApiError::from)?;
-            pending |= !summary.is_some_and(|s| s.stargazers_complete);
+            pending |= !summary.is_some_and(|s| s.stargazers_complete || s.missing);
         }
         series_per_repo.push((format!("{owner}/{repo}"), series));
     }
@@ -4954,7 +5050,10 @@ async fn ensure_usage_svg(
         let svg = render_overlay_svg(
             &stars,
             &cum,
-            &ChartConfig::default(),
+            &ChartConfig {
+                nothing: nothing_to_draw(summary.as_ref()),
+                ..ChartConfig::default()
+            },
             &OverlayConfig {
                 repo: bundle.repo_full,
                 downloads_label: label,
@@ -5406,7 +5505,8 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// Render-revision constant baked into every media cache key (badges,
 /// cards, OG images, GIFs, charts). Bump it whenever renderer output
 /// changes for identical data so stale in-process/CDN entries can never
-/// serve the previous look under the same key. `r24` = a race frame letters
+/// serve the previous look under the same key. `r29` = the milestone dates of a
+/// star history stand clear of a flat curve. `r24` = a race frame letters
 /// its station in the title row, off the date graduations. `r22` = the comparison
 /// overlay letters each series' count beside its name, marks its 100 to 1M
 /// crossings, and moves its title block off the data. `r21` was: the
@@ -5418,7 +5518,7 @@ fn needs_downloads(metrics: &[Metric]) -> bool {
 /// was: shareable assets (charts, stat charts, cards, badges, notice frames)
 /// paint no canvas and blend into the embedder's background; GIF frames
 /// composite onto the theme tone and OG images stay opaque.
-pub(crate) const RENDER_REVISION: &str = "r28";
+pub(crate) const RENDER_REVISION: &str = "r29";
 
 struct RepoRenderReadiness {
     stars: bool,
@@ -5494,12 +5594,30 @@ async fn build_badge_svg(
         owner.to_ascii_lowercase(),
         repo.to_ascii_lowercase()
     );
+    let summary = state.analyzer.cache.get_repo_summary(&repo_full).await?;
+    let notice = match &summary {
+        Some(summary) if summary.missing => Some("REPOSITORY NOT FOUND"),
+        Some(summary) if summary.metadata_fetched_at.is_some() => None,
+        _ => Some("READING STARS"),
+    };
+    if let Some(notice) = notice {
+        return Ok(RenderedCard {
+            svg: crate::badge::notice_badge(notice, theme),
+            short_ttl: true,
+        });
+    }
     match q.type_.as_deref().map(str::trim) {
         None | Some("") | Some("metrics") => {}
         Some("rank") => {
             let rank = crate::github_rank::repo_rank(state.analyzer.cache.db(), &repo_full).await?;
+            let stars = summary
+                .as_ref()
+                .and_then(|value| value.star_count)
+                .unwrap_or(0)
+                .max(0)
+                .unsigned_abs();
             return Ok(RenderedCard {
-                svg: crate::badge::render_rank_badge(rank.as_ref(), theme, q.animate()),
+                svg: crate::badge::render_rank_badge(rank.as_ref(), stars, theme, q.animate()),
                 // Ranks are re-measured daily; a pending badge heals sooner.
                 short_ttl: rank.is_none(),
             });
@@ -5835,12 +5953,10 @@ fn best_download_total(dl: &UsageDownloads) -> Option<(u64, String)> {
         })
 }
 
-fn best_og_star_total(series: &[Point], metadata_stars: Option<i64>) -> u64 {
-    let history_total = series.last().map(|point| point.stars as u64).unwrap_or(0);
-    let metadata_total = metadata_stars
-        .filter(|total| *total >= 0)
-        .map(|total| total as u64)
-        .unwrap_or(0);
+/// `None` until either source has a figure: an unread repository has no zero.
+fn best_og_star_total(series: &[Point], metadata_stars: Option<i64>) -> Option<u64> {
+    let history_total = series.last().map(|point| u64::from(point.stars));
+    let metadata_total = metadata_stars.and_then(|total| u64::try_from(total).ok());
     history_total.max(metadata_total)
 }
 
@@ -6035,12 +6151,17 @@ async fn build_site_og_svg(
             .await
             .ok()
             .flatten();
-        let stars = best_og_star_total(&series, metadata_stars);
-        entries.push(CompareEntry {
-            slug,
-            stars,
-            series,
-        });
+        // A repository without a figure is left out, not drawn at zero.
+        if let Some(stars) = best_og_star_total(&series, metadata_stars) {
+            entries.push(CompareEntry {
+                slug,
+                stars,
+                series,
+            });
+        }
+    }
+    if entries.is_empty() {
+        return Ok(og::render_default_card(theme));
     }
     Ok(og::render_compare_card(&entries, theme))
 }
@@ -6287,34 +6408,33 @@ struct RenderedCard {
 }
 
 enum AnalyzeMiss {
-    Live(String),
+    Live(String, u64),
     Failed(ApiError),
 }
 
-/// `/analyze` single-flight with a conditional cache policy. Complete
-/// snapshots are memoized for five minutes; pending/backfilling snapshots use
-/// moka's error arm so concurrent requests still coalesce but the live body
-/// is never cached. This prevents a same-repo burst from repeating the daily
-/// aggregate query or metadata enqueue work 100 times.
+/// `/analyze` single-flight with a conditional cache policy. A body that is
+/// complete is memoized for five minutes. One that is not comes with the
+/// seconds after which to ask again: it uses moka's error arm, so concurrent
+/// requests still coalesce but the live body is never cached. This prevents a
+/// same-repo burst from repeating the daily aggregate query or metadata
+/// enqueue work 100 times.
 async fn single_flight_analyze(
     cache: &MokaCache<String, String>,
     key: String,
-    init: impl std::future::Future<Output = Result<(String, bool), ApiError>>,
-) -> Result<(String, bool), ApiError> {
+    init: impl std::future::Future<Output = Result<(String, Option<u64>), ApiError>>,
+) -> Result<(String, Option<u64>), ApiError> {
     match cache
         .try_get_with(key, async {
-            let (json, live) = init.await.map_err(AnalyzeMiss::Failed)?;
-            if live {
-                Err(AnalyzeMiss::Live(json))
-            } else {
-                Ok(json)
+            match init.await.map_err(AnalyzeMiss::Failed)? {
+                (json, Some(retry_after)) => Err(AnalyzeMiss::Live(json, retry_after)),
+                (json, None) => Ok(json),
             }
         })
         .await
     {
-        Ok(json) => Ok((json, false)),
+        Ok(json) => Ok((json, None)),
         Err(error) => match &*error {
-            AnalyzeMiss::Live(json) => Ok((json.clone(), true)),
+            AnalyzeMiss::Live(json, retry_after) => Ok((json.clone(), Some(*retry_after))),
             AnalyzeMiss::Failed(error) => Err(error.clone_shared()),
         },
     }
@@ -6995,6 +7115,20 @@ async fn ensure_repo_card_svg(
     }
     let data = load_repo_card_data(state, &repo_full, &summary).await?;
     let analyzed = data.commits.is_some() || data.lines_total.is_some();
+    if !analyzed {
+        // A card in a README is often the only thing that ever asks for this
+        // repository, so it queues the analysis that its other cells need.
+        if let Err(error) = crate::repo_analysis::enqueue_prioritized(
+            state.analyzer.cache.db(),
+            &repo_full,
+            crate::repo_analysis::VISITOR_PRIORITY_FLOOR,
+            None,
+        )
+        .await
+        {
+            tracing::warn!(repo = %repo_full, %error, "card analysis enqueue failed");
+        }
+    }
     if !summary.stargazers_complete && !analyzed {
         return Ok(RenderedCard {
             svg: cards::render_repo_pending_card(&repo_full, data.stars, theme),
@@ -7003,10 +7137,12 @@ async fn ensure_repo_card_svg(
     }
     let svg =
         cards::render_repo_card(&data, &q.repo_options(), theme).map_err(ApiError::bad_request)?;
-    state.stat_svg_cache.insert(key, svg.clone()).await;
+    if analyzed {
+        state.stat_svg_cache.insert(key, svg.clone()).await;
+    }
     Ok(RenderedCard {
         svg,
-        short_ttl: false,
+        short_ttl: !analyzed,
     })
 }
 
@@ -7020,18 +7156,18 @@ async fn ensure_user_card_raster(
     if !cards::is_valid_login(login) {
         return Err(ApiError::bad_request("invalid login"));
     }
-    let fmt_key = raster_fmt_key(format);
-    let key = format!(
-        "card:user:{}|{}|{fmt_key}",
-        login.to_ascii_lowercase(),
-        q.key_fragment(theme)
-    );
-    if let Some(cached) = state.raster_cache.get(&key).await {
-        return Ok((cached, false));
-    }
     let card = ensure_user_card_svg(state, login, theme, q).await?;
     if card.short_ttl {
         return Ok((rasterize_uncached(card.svg, format).await?, true));
+    }
+    let key = format!(
+        "card:user:{}|{}|svg:{}",
+        login.to_ascii_lowercase(),
+        raster_fmt_key(format),
+        svg_digest(&card.svg),
+    );
+    if let Some(cached) = state.raster_cache.get(&key).await {
+        return Ok((cached, false));
     }
     Ok((
         rasterize_cached(state, &key, card.svg, format).await?,
@@ -7086,19 +7222,18 @@ async fn ensure_repo_card_raster(
     if !is_valid_slug(owner) || !is_valid_slug(repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
-    let fmt_key = raster_fmt_key(format);
-    let key = format!(
-        "card:repo:{}/{}|{}|{fmt_key}",
-        owner.to_ascii_lowercase(),
-        repo.to_ascii_lowercase(),
-        q.key_fragment(theme)
-    );
-    if let Some(cached) = state.raster_cache.get(&key).await {
-        return Ok((cached, false));
-    }
     let card = ensure_repo_card_svg(state, owner, repo, theme, q).await?;
     if card.short_ttl {
         return Ok((rasterize_uncached(card.svg, format).await?, true));
+    }
+    let key = format!(
+        "card:repo:{}|{}|svg:{}",
+        crate::analyzer::repo_key(owner, repo),
+        raster_fmt_key(format),
+        svg_digest(&card.svg),
+    );
+    if let Some(cached) = state.raster_cache.get(&key).await {
+        return Ok((cached, false));
     }
     Ok((
         rasterize_cached(state, &key, card.svg, format).await?,
@@ -8058,7 +8193,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             MdFreshness::Live.cache_control(StatusCode::ACCEPTED),
-            HeaderValue::from_static("public, s-maxage=30")
+            HeaderValue::from_static("public, s-maxage=5")
         );
         assert_eq!(
             MdFreshness::Live.cache_control(StatusCode::NOT_FOUND),
@@ -8530,14 +8665,14 @@ pub(crate) mod tests {
             single_flight_analyze(&cache, "repo".into(), async move {
                 runs.fetch_add(1, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(20)).await;
-                Ok(("pending".to_string(), true))
+                Ok(("pending".to_string(), Some(7)))
             })
         });
         let responses = futures::future::join_all(requests).await;
         assert!(
-            responses
-                .into_iter()
-                .all(|response| { matches!(response, Ok((ref body, true)) if body == "pending") })
+            responses.into_iter().all(|response| {
+                matches!(response, Ok((ref body, Some(7))) if body == "pending")
+            })
         );
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert!(
@@ -8557,7 +8692,10 @@ pub(crate) mod tests {
                 .expect("load rate tracker"),
         );
         let github = std::sync::Arc::new(
-            crate::github::GithubClient::new(None, rate).expect("github client"),
+            crate::github::GithubClient::new(None, rate)
+                .expect("github client")
+                // Nothing listens there: a test never asks the real GitHub.
+                .with_api_base("http://127.0.0.1:1"),
         );
         let analyzer = AnalyzerCtx {
             github,
@@ -9509,15 +9647,16 @@ pub(crate) mod tests {
 
     #[test]
     fn og_star_total_uses_metadata_when_timeline_is_unavailable() {
-        assert_eq!(best_og_star_total(&[], Some(246_580)), 246_580);
-        assert_eq!(best_og_star_total(&[], Some(-1)), 0);
+        assert_eq!(best_og_star_total(&[], Some(246_580)), Some(246_580));
+        assert_eq!(best_og_star_total(&[], Some(-1)), None);
+        assert_eq!(best_og_star_total(&[], None), None);
 
         let series = vec![Point {
             at: chrono::DateTime::UNIX_EPOCH,
             stars: 120,
         }];
-        assert_eq!(best_og_star_total(&series, Some(125)), 125);
-        assert_eq!(best_og_star_total(&series, Some(100)), 120);
+        assert_eq!(best_og_star_total(&series, Some(125)), Some(125));
+        assert_eq!(best_og_star_total(&series, Some(100)), Some(120));
     }
 
     #[test]

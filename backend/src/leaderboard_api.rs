@@ -511,6 +511,8 @@ pub(crate) async fn rank_json(
         repo.to_ascii_lowercase()
     );
     let rank = github_rank::repo_rank(state.analyzer.cache.db(), &repo_full).await?;
+    // The rank of a new repository takes up to a day, its star count does not.
+    let counted = state.analyzer.cache.get_repo_star_count(&repo_full).await?;
     let cache = if rank.is_some() {
         "public, s-maxage=3600, max-age=600"
     } else {
@@ -519,7 +521,7 @@ pub(crate) async fn rank_json(
     let body = RankBody {
         repo: repo_full,
         rank: rank.as_ref().map(|value| value.rank),
-        stars: rank.as_ref().map(|value| value.stars),
+        stars: rank.as_ref().map(|value| value.stars).or(counted),
         checked_at: rank.map(|value| value.checked_at),
     };
     Ok((json_headers(cache), Json(body)))

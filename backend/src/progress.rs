@@ -477,7 +477,7 @@ const STAR_RATE_TTL: Duration = Duration::from_secs(30);
 /// Star-history reads finished per minute over the last ten minutes, cached
 /// per process like [`fleet_analysis_median_ms`], so a poll stays a handful
 /// of primary-key lookups.
-async fn star_reads_per_minute(state: &ApiState) -> Option<f64> {
+async fn star_reads_per_minute(db: &crate::db::Db) -> Option<f64> {
     /// When the rate was measured, and the rate.
     type Measured = Option<(Instant, Option<f64>)>;
     static CACHED: OnceLock<Mutex<Measured>> = OnceLock::new();
@@ -493,7 +493,7 @@ async fn star_reads_per_minute(state: &ApiState) -> Option<f64> {
         "SELECT COUNT(*)::BIGINT FROM repos \
          WHERE stargazers_fetched_at > NOW() - INTERVAL '10 minutes'",
     )
-    .fetch_one(&state.analyzer.cache.db().pool)
+    .fetch_one(&db.pool)
     .await
     .ok();
     let value = finished
@@ -501,6 +501,36 @@ async fn star_reads_per_minute(state: &ApiState) -> Option<f64> {
         .map(|count| count as f64 / 10.0);
     *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((now, value));
     value
+}
+
+/// Seconds until the queued star-history read of `repo` is likely done, for a
+/// `Retry-After`. `None` when nothing measures it.
+pub(crate) async fn queued_star_read_secs(db: &crate::db::Db, repo: &str) -> Option<u64> {
+    let sql = format!("SELECT {}", queue::position_sql());
+    let position: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(repo)
+        .fetch_one(&db.pool)
+        .await
+        .ok()?;
+    star_wait_seconds(position, star_reads_per_minute(db).await, None)
+}
+
+/// Shortest and longest `Retry-After` of a health answer.
+const ANALYSIS_RETRY_SECS: std::ops::RangeInclusive<u64> = 5..=3_600;
+
+/// Seconds until the commit analysis of `repo` is likely done, for a
+/// `Retry-After`. The estimate is the one `progress.json` gives. Where that has
+/// none, because nobody measured this repository before, it is the median run
+/// less the time this one already had.
+pub(crate) async fn analysis_retry_secs(state: &ApiState, repo: &str) -> u64 {
+    let median = (fleet_analysis_median_ms(state).await.max(1) as u64).div_ceil(1_000);
+    let secs = match load_snapshot_bounded(state, repo).await {
+        Ok(snapshot) => snapshot.analysis.eta_seconds.unwrap_or_else(|| {
+            median.saturating_sub(snapshot.analysis.elapsed_seconds.unwrap_or(0))
+        }),
+        Err(_) => median,
+    };
+    secs.clamp(*ANALYSIS_RETRY_SECS.start(), *ANALYSIS_RETRY_SECS.end())
 }
 
 /// Rank among the analysis jobs a claimer could take right now.
@@ -580,7 +610,7 @@ async fn load_snapshot(state: &ApiState, repo: &str) -> Result<ProgressSnapshot,
         .fetch_one(&state.analyzer.cache.db().pool)
         .await?;
     let analysis_median_ms = fleet_analysis_median_ms(state).await;
-    let star_reads_per_minute = star_reads_per_minute(state).await;
+    let star_reads_per_minute = star_reads_per_minute(state.analyzer.cache.db()).await;
     Ok(ProgressSnapshot::from_raw(
         repo.to_string(),
         RawProgress {

@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{
     Json, Router,
@@ -295,11 +296,6 @@ pub fn public_router() -> Router<ApiState> {
             "/api/repos/{owner}/{repo}/stats/{filename}",
             get(stat_dispatcher),
         )
-        .route("/api/repos/{owner}/{repo}/stats.json", get(repo_stats_json))
-        .route(
-            "/api/repos/{owner}/{repo}/health.json",
-            get(repo_health_json),
-        )
         // One contributor per request, addressed by rank. See
         // `contributor_avatar` for why a linked grid cannot be one image.
         .route(
@@ -312,6 +308,115 @@ pub fn public_router() -> Router<ApiState> {
         )
 }
 
+/// The health figures of one repository. Mounted behind
+/// `first_read::before_data`, so a name that GitHub does not show is a 404 and
+/// not a job that never ends.
+pub(crate) fn data_router() -> Router<ApiState> {
+    Router::new()
+        .route("/api/repos/{owner}/{repo}/stats.json", get(repo_stats_json))
+        .route(
+            "/api/repos/{owner}/{repo}/health.json",
+            get(repo_health_json),
+        )
+}
+
+/// How long a first health answer waits for the analysis. Half of them take
+/// two seconds. The clients of this API give up after fifteen. The tests run
+/// no worker, so a debug build does not wait long for one.
+pub(crate) const ANALYSIS_WAIT: Duration =
+    Duration::from_secs(if cfg!(debug_assertions) { 1 } else { 8 });
+/// The same for an image, which GitHub's image proxy waits four seconds for.
+const IMAGE_ANALYSIS_WAIT: Duration =
+    Duration::from_secs(if cfg!(debug_assertions) { 1 } else { 3 });
+/// Requests that may wait at the same time. Each one looks at Postgres twice a
+/// second and holds its place among the requests this process serves.
+static ANALYSIS_WAITERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
+
+/// What came of asking for the first analysis of a repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstAnalysis {
+    /// Its figures are in Postgres.
+    Done,
+    /// It is in the queue and not done.
+    Later { retry_after: u64 },
+    /// It failed every attempt, so there will be no figures.
+    Unavailable,
+}
+
+/// Queue the first analysis of `repo` and wait a moment for it. The worker
+/// does the work, so a request that gives up cancels nothing.
+pub(crate) async fn first_analysis(
+    state: &ApiState,
+    repo: &str,
+    wait: Duration,
+) -> Result<FirstAnalysis, ApiError> {
+    let db = state.analyzer.cache.db();
+    if repo_analysis::is_terminal(db, repo).await? {
+        return Ok(FirstAnalysis::Unavailable);
+    }
+    // One request is one person or agent that waits, so it goes ahead of the
+    // catalog backfill, with no popularity bonus.
+    repo_analysis::enqueue_prioritized(db, repo, repo_analysis::VISITOR_PRIORITY_FLOOR, None)
+        .await?;
+    if let Ok(_permit) = ANALYSIS_WAITERS.try_acquire() {
+        let deadline = tokio::time::Instant::now() + wait;
+        while tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if repo_analysis::has_figures(db, repo).await? {
+                return Ok(FirstAnalysis::Done);
+            }
+        }
+    }
+    Ok(FirstAnalysis::Later {
+        retry_after: crate::progress::analysis_retry_secs(state, repo).await,
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct HealthQuery {
+    enqueue: Option<u8>,
+}
+
+/// Answer with `load`, after the first analysis when there is none. Until it
+/// is done: 202 with the time it likely takes. A repository that cannot be
+/// analyzed has no health data, and the answer says so.
+async fn with_analysis<F>(
+    state: &ApiState,
+    repo: &str,
+    query: &HealthQuery,
+    load: impl Fn() -> F,
+) -> Result<Response, ApiError>
+where
+    F: Future<Output = Result<Option<Response>, ApiError>>,
+{
+    if let Some(answer) = load().await? {
+        return Ok(answer);
+    }
+    let later = if query.enqueue == Some(0) {
+        crate::progress::analysis_retry_secs(state, repo).await
+    } else {
+        match first_analysis(state, repo, ANALYSIS_WAIT).await? {
+            FirstAnalysis::Done => {
+                if let Some(answer) = load().await? {
+                    return Ok(answer);
+                }
+                crate::progress::analysis_retry_secs(state, repo).await
+            }
+            FirstAnalysis::Later { retry_after } => retry_after,
+            FirstAnalysis::Unavailable => {
+                return Err(ApiError::not_found(
+                    "this repository has no health data: its history could not be analyzed",
+                ));
+            }
+        }
+    };
+    Ok(crate::first_read::not_yet(
+        repo,
+        later,
+        "gitdebt is analyzing the commit history of this repository.",
+    ))
+}
+
 /// Postgres-only data contract for the interactive in-app charts. Embedded
 /// assets continue through the deterministic SVG/raster renderers; the site
 /// consumes these complete aggregate rows directly so hover, focus and scrub
@@ -319,11 +424,18 @@ pub fn public_router() -> Router<ApiState> {
 async fn repo_stats_json(
     State(state): State<ApiState>,
     Path((owner, repo)): Path<(String, String)>,
+    Query(query): Query<HealthQuery>,
 ) -> Result<Response, ApiError> {
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
     let full = crate::analyzer::repo_key(&owner, &repo);
+    with_analysis(&state, &full, &query, || load_repo_stats(&state, &full)).await
+}
+
+/// The `stats.json` of one analyzed repository, or `None` before its first
+/// analysis.
+async fn load_repo_stats(state: &ApiState, full: &str) -> Result<Option<Response>, ApiError> {
     let pool = &state.analyzer.cache.db().pool;
     let overview: Option<(i64, Option<i64>, bool, Option<String>)> = sqlx::query_as(
         "SELECT history.total_commits, history.analysis_scope_commits, \
@@ -334,16 +446,11 @@ async fn repo_stats_json(
            AND public_repo.missing = FALSE \
            AND public_repo.metadata_fetched_at IS NOT NULL",
     )
-    .bind(&full)
+    .bind(full)
     .fetch_optional(pool)
     .await?;
     let Some((total_commits, scope_commits, truncated, revision)) = overview else {
-        return Ok((
-            StatusCode::ACCEPTED,
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(serde_json::json!({"ready": false, "repo": full})),
-        )
-            .into_response());
+        return Ok(None);
     };
 
     let files = sqlx::query(
@@ -353,7 +460,7 @@ async fn repo_stats_json(
          WHERE repo = $1 AND path !~ $2 \
          ORDER BY commits DESC, path ASC LIMIT 20",
     )
-    .bind(&full)
+    .bind(full)
     .bind(DEPENDENCY_FILE_REGEX)
     .fetch_all(pool)
     .await?;
@@ -381,7 +488,7 @@ async fn repo_stats_json(
         author_identities_sql("")
     );
     let author_rows = sqlx::query(sqlx::AssertSqlSafe(author_sql))
-        .bind(&full)
+        .bind(full)
         .bind(BOT_LOGINS)
         .fetch_all(pool)
         .await?;
@@ -424,14 +531,14 @@ async fn repo_stats_json(
                 binary_files, large_changes \
          FROM repo_commit_days WHERE repo = $1 ORDER BY day",
     )
-    .bind(&full)
+    .bind(full)
     .fetch_all(pool)
     .await?;
     let todo_days: Vec<(NaiveDate, i64)> = sqlx::query_as(
         "SELECT day, SUM(todo_added - todo_removed) OVER (ORDER BY day)::BIGINT \
          FROM repo_todo_deltas WHERE repo = $1 ORDER BY day",
     )
-    .bind(&full)
+    .bind(full)
     .fetch_all(pool)
     .await?;
 
@@ -451,7 +558,7 @@ async fn repo_stats_json(
             COALESCE(SUM(commits) FILTER (WHERE last_modified_at < NOW() - INTERVAL '3 years'), 0)::BIGINT \
          FROM repo_file_stats WHERE repo = $1",
     )
-    .bind(&full)
+    .bind(full)
     .fetch_one(pool)
     .await?;
     let file_age_bands = if age_counts.0 + age_counts.2 + age_counts.4 + age_counts.6 > 0 {
@@ -480,7 +587,7 @@ async fn repo_stats_json(
          WHERE repo = $1 AND path_a !~ $2 AND path_b !~ $2 \
          ORDER BY (cochanges + fix_commits) DESC, path_a, path_b LIMIT 40",
     )
-    .bind(&full)
+    .bind(full)
     .bind(DEPENDENCY_FILE_REGEX)
     .fetch_all(pool)
     .await?;
@@ -491,7 +598,7 @@ async fn repo_stats_json(
          ORDER BY CASE WHEN (lines_code + lines_blank + lines_comment) > 0 \
                   THEN (lines_code + lines_blank + lines_comment) ELSE files END DESC LIMIT 12",
     )
-    .bind(&full)
+    .bind(full)
     .fetch_all(pool)
     .await?;
 
@@ -531,11 +638,13 @@ async fn repo_stats_json(
             "language": language, "files": files, "code": code, "blank": blank, "comment": comment,
         })).collect::<Vec<_>>(),
     });
-    Ok((
-        [(header::CACHE_CONTROL, "public, s-maxage=300, max-age=60")],
-        Json(body),
-    )
-        .into_response())
+    Ok(Some(
+        (
+            [(header::CACHE_CONTROL, "public, s-maxage=300, max-age=60")],
+            Json(body),
+        )
+            .into_response(),
+    ))
 }
 
 /// Trailing window behind every "recent" reading in the health summary. A
@@ -569,27 +678,23 @@ type HealthFileRow = (i64, i64, i64, i64, Option<String>, Option<i64>, Option<i6
 async fn repo_health_json(
     State(state): State<ApiState>,
     Path((owner, repo)): Path<(String, String)>,
+    Query(query): Query<HealthQuery>,
 ) -> Result<Response, ApiError> {
     if !is_valid_slug(&owner) || !is_valid_slug(&repo) {
         return Err(ApiError::bad_request("invalid owner/repo"));
     }
     let full = crate::analyzer::repo_key(&owner, &repo);
-    let pool = &state.analyzer.cache.db().pool;
-    match load_repo_health(pool, &full).await? {
-        Some(body) => Ok((
-            [(header::CACHE_CONTROL, "public, s-maxage=300, max-age=60")],
-            Json(body),
-        )
-            .into_response()),
-        // Same contract as `stats.json`: an unanalyzed repository is a
-        // not-yet, not a 404, and must never be cached as an answer.
-        None => Ok((
-            StatusCode::ACCEPTED,
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(serde_json::json!({"ready": false, "repo": full})),
-        )
-            .into_response()),
-    }
+    with_analysis(&state, &full, &query, || async {
+        let body = load_repo_health(&state.analyzer.cache.db().pool, &full).await?;
+        Ok(body.map(|body| {
+            (
+                [(header::CACHE_CONTROL, "public, s-maxage=300, max-age=60")],
+                Json(body),
+            )
+                .into_response()
+        }))
+    })
+    .await
 }
 
 /// The health summary for one already-analyzed public repository, or
@@ -1020,30 +1125,29 @@ async fn stat_dispatcher(
         repo.to_ascii_lowercase()
     );
     let theme = theme_for(q.theme.as_deref());
-    let Some(revision) = stat_revision(&state, &full, kind).await? else {
+    let mut revision = stat_revision(&state, &full, kind).await?;
+    let mut nothing = ANALYSIS_RUNNING;
+    if revision.is_none() {
         // A repo-health embed for a repository nobody has opened on the site
-        // is the only thing that will ever ask for its analysis. Offer the
-        // durable job (bounded, deduplicated, and capacity-gated inside
-        // `enqueue_prioritized`) and return immediately — without this the
-        // frame told embedders that "analysis is still running" when nothing
-        // was queued and nothing ever would be.
-        //
-        // An impression in somebody's README is organic demand, so it starts
-        // at the band floor rather than at the catalog band. It gets no
-        // popularity bonus: embeds are the highest-volume miss path here and
-        // must not add a `view_count` read to a render that already missed
-        // every cache.
-        if let Err(error) = crate::repo_analysis::enqueue_prioritized(
-            state.analyzer.cache.db(),
-            &full,
-            repo_analysis::VISITOR_PRIORITY_FLOOR,
-            None,
-        )
-        .await
-        {
-            tracing::warn!(repo = %full, %error, "stat embed analysis enqueue failed");
+        // is the only thing that will ever ask for its analysis, so it queues
+        // the durable job and waits a moment for it. Otherwise the frame tells
+        // embedders that "analysis is still running" when nothing was queued
+        // and nothing ever would be.
+        if state.analyzer.cache.repo_is_missing(&full).await? {
+            nothing = crate::chart::NOT_PUBLIC;
+        } else {
+            match first_analysis(&state, &full, IMAGE_ANALYSIS_WAIT).await {
+                Ok(FirstAnalysis::Done) => revision = stat_revision(&state, &full, kind).await?,
+                Ok(FirstAnalysis::Later { .. }) => {}
+                Ok(FirstAnalysis::Unavailable) => nothing = ANALYSIS_UNAVAILABLE,
+                Err(error) => {
+                    tracing::warn!(repo = %full, %error, "stat embed analysis enqueue failed");
+                }
+            }
         }
-        let mut svg = render_analysis_pending(&full, theme);
+    }
+    let Some(revision) = revision else {
+        let mut svg = render_no_analysis(&full, nothing, theme);
         if q.in_app() {
             svg = brand::without_embed_footer(svg);
         }
@@ -1531,21 +1635,24 @@ async fn stat_revision_in(
 /// This frame is returned before the decorated path, so it never reaches
 /// `texture::decorate` and has to state its own transparency: a half-pixel
 /// inset outlined frame, the same idiom as `cards::chrome`.
-fn render_analysis_pending(repo: &str, theme: &crate::theme::Theme) -> String {
+const ANALYSIS_RUNNING: &str = "Repository analysis is still running. Refresh shortly.";
+const ANALYSIS_UNAVAILABLE: &str = "No code-health data: its history could not be analyzed";
+
+/// The frame of a health chart without an analysis, and why there is none.
+fn render_no_analysis(repo: &str, reason: &str, theme: &crate::theme::Theme) -> String {
     let repo = repo
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;");
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 180" role="img" aria-label="Repository analysis pending for {repo}">
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 180" role="img" aria-label="{repo}: {reason}">
   <style><![CDATA[
     .footer-link {{ fill: {muted}; font: 600 11px ui-sans-serif, system-ui, sans-serif; text-decoration: none; letter-spacing: 0.02em; }}
   ]]></style>
   <rect x="0.5" y="0.5" width="759" height="179" rx="12" fill="none" stroke="{border}" stroke-width="1"/>
   <text x="28" y="62" fill="{fg}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="19" font-weight="600">{repo}</text>
-  <text x="28" y="105" fill="{muted}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="14">Repository analysis is still running</text>
-  <text x="28" y="132" fill="{muted}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Refresh shortly for code-health data.</text>
+  <text x="28" y="105" fill="{muted}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="14">{reason}</text>
 {footer}
 </svg>"#,
         border = theme.border,
@@ -2666,7 +2773,9 @@ mod tests {
                 .expect("load rate tracker"),
         );
         let github = std::sync::Arc::new(
-            crate::github::GithubClient::new(None, rate).expect("github client"),
+            crate::github::GithubClient::new(None, rate)
+                .expect("github client")
+                .with_api_base("http://127.0.0.1:1"),
         );
         let analyzer = crate::analyzer::AnalyzerCtx {
             github,
@@ -2782,7 +2891,7 @@ mod tests {
             stat_cache_control(true).to_str().unwrap(),
             "public, s-maxage=300, max-age=60"
         );
-        let svg = render_analysis_pending("o/r", &crate::theme::LIGHT);
+        let svg = render_no_analysis("o/r", ANALYSIS_RUNNING, &crate::theme::LIGHT);
         assert!(svg.contains("data-gitdebt-logo=\"true\""));
         assert!(svg.contains(">gitdebt</text>"));
     }

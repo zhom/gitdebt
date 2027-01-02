@@ -171,7 +171,7 @@ fn main() -> anyhow::Result<()> {
     };
     let social = og::RepoCard {
         slug: repo.clone(),
-        stars: u64::from(series.last().expect("series").stars),
+        stars: series.last().map(|point| u64::from(point.stars)),
         forks: Some(564),
         downloads: None,
         series: series.clone(),

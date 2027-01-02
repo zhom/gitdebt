@@ -100,6 +100,7 @@ Read the relevant module before changing it. Important backend modules:
 - `db.rs`, `cache.rs`: schema and completeness contracts
 - `queue.rs`, `worker.rs`, `analyzer.rs`: non-blocking ingestion
 - `star_history.rs`, `worker.rs`: GitHub star-history reads, the refresh sweep
+- `first_read.rs`: the read that the first request for a repository waits for
 - Archive and spliced series (`history_source` `gh_archive` or `spliced`)
   have no writer. `active_repo_star_history` still reads them, they are always
   stale, and the sweep moves them onto GitHub's star history.
@@ -176,10 +177,22 @@ npm --prefix extension run package
 - The worker spreads its GitHub calls over the hour (`Pace::Spread`) and leaves a
   tenth of the budget to the api. A personal token is also its owner's, so
   gitdebt takes at most two fifths of it (`rate_limit::allowance`).
-- GitHub 404/deleted entities are tombstoned. Private ones are parked
-  `restricted`, never tombstoned.
-- Cold analysis requests enqueue durable work and return promptly; never
-  paginate GitHub synchronously on a request path.
+- GitHub 404/deleted/blocked entities are tombstoned. Private ones are parked
+  `restricted`, never tombstoned. A request asks GitHub again about either after
+  a day.
+- The first request for a repository returns its real star history.
+  `first_read.rs` reads it from GitHub while the request waits, once for all
+  requests and api replicas: the queue row is the lock. Register every route
+  that shows the stars of a repository under `first_read::before_data` or
+  `before_image`, and add it to `backend/tests/first_read.rs`.
+- No answer states a zero or an empty series for a repository that was not
+  read. Data that is not ready is a 202 with a `Retry-After` that somebody
+  measured, and its job is in the queue. An image keeps the status 200 and says
+  it in words, within 3 seconds: GitHub's image proxy gives up after 4 and
+  breaks an image with any other status.
+- Everything but that first read stays off the request path: refreshes and
+  commit analyses are durable queue work. A first health answer waits a few
+  seconds for the worker and never does the analysis itself.
 - Queue jobs, GitHub budgets, and worker state remain durable in Postgres.
 - Validate every repo slug and external registry override.
 - Forwarded client-IP headers are trusted only from configured proxies.
@@ -201,6 +214,9 @@ or startup invariant.
   the README's `<a>`, and a moving snippet opens with a still source for
   `prefers-reduced-motion`. That source must not name a color scheme: GitHub's
   script pins every source that names the dark one.
+- On the site, a line is cut under its lettering by geometry (`label-cut.ts`),
+  never by an outline in the paper color: a tool that darkens the page recolors
+  the two differently.
 - Lettering never lands on lettering. Fit a name with `texture::fit`, which
   measures it, and never by a number of characters. Series names stand in the
   numbered header of `overlay_sheet.rs`, not inside the plot.
@@ -231,10 +247,11 @@ frontend grid.
 - Astro output stays fully static; do not add a server adapter or
   `prerender = false`. The Worker in `frontend/worker/` serves the built files
   and reports the page reads of crawlers and AI agents to Micaforge. For a
-  reader without a browser it does two things more: it answers
-  `Accept: text/markdown` with the page's copy, and it writes the closest pages
-  into `404.html`. Rendering and routes stay in the build, `_redirects` and
-  `_headers`.
+  reader without a browser it does more: it answers `Accept: text/markdown`
+  with the page's copy, writes the closest pages into `404.html`, and writes the
+  title and figures of a repository or a login that has no built page into the
+  same file, with status 200 (`subject.ts`). Rendering and routes stay in the
+  build, `_redirects` and `_headers`.
 - `.github/workflows/deploy-site.yml` deploys the site on each push and every two
   hours, then sends new and edited pages to IndexNow.
 - Every page has a Markdown copy at its address plus `.md`. The API renders the

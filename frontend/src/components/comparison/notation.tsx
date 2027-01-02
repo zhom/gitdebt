@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { CountingFigure } from "@/components/CountingFigure";
+import { letteringBox } from "@/lib/label-cut";
 import { formatCompact } from "@/lib/star-insights";
 
 import type { AxisNotation, Crossing, Milestone, SheetBox, Trace } from "./geometry";
@@ -74,6 +75,19 @@ export function ScaleLabel({
   );
 }
 
+/** From the baseline down to the dimension line under it. */
+export const AXIS_DROP = 30;
+
+/** The value on that line: the whole span, or the station being read. */
+export function axisLettering(notation: AxisNotation, box: SheetBox, station: string | null) {
+  return {
+    text: station ?? notation.extent,
+    x: (box.plotL + box.plotR) / 2,
+    y: box.baselineY + AXIS_DROP,
+    size: 13,
+  };
+}
+
 /**
  * The baseline's stations and the dimension under them. The dimension states
  * the whole span at rest and the station being read while the pointer is on
@@ -88,7 +102,7 @@ export function AxisMarks({
   box: SheetBox;
   station: string | null;
 }) {
-  const label = station ?? notation.extent;
+  const label = axisLettering(notation, box, station);
   return (
     <>
       {notation.ticks.map((tick) => (
@@ -113,24 +127,52 @@ export function AxisMarks({
           </text>
         </g>
       ))}
-      {label && (
+      {label.text && (
         <text
-          x={(box.plotL + box.plotR) / 2}
-          y={box.baselineY + 30}
+          x={label.x}
+          y={label.y}
           dy="0.34em"
           textAnchor="middle"
           className="font-draft tnum"
-          fontSize="13"
+          fontSize={label.size}
           letterSpacing="0.1em"
           fill={station ? "var(--signal)" : "var(--ink-3)"}
         >
-          <tspan stroke="var(--paper)" strokeWidth="7" paintOrder="stroke" strokeLinejoin="round">
-            {label}
-          </tspan>
+          {label.text}
         </text>
       )}
     </>
   );
+}
+
+const MARK_SIZE = 10;
+/** From a crossing up to the baseline of its month. */
+const MONTH_RISE = 20;
+/** Geist Mono, which letters the month of a crossing. */
+const MONO_ADVANCE = 0.6;
+
+/**
+ * Where the traces are cut for the labels of `RaceMarks`. The overtaking line
+ * climbs steeply through exactly the spot that its month is lettered in.
+ */
+export function markCuts({ crossings, milestones }: Pick<Notation, "crossings" | "milestones">) {
+  return [
+    ...crossings.map(({ x, y, month }) => ({
+      text: month,
+      x,
+      y: y - MONTH_RISE,
+      size: MARK_SIZE,
+      anchor: "middle" as const,
+      advance: MONO_ADVANCE,
+    })),
+    ...milestones.map(({ label, labelX, labelY }) => ({
+      text: label,
+      x: labelX,
+      y: labelY,
+      size: MARK_SIZE,
+      anchor: "end" as const,
+    })),
+  ].map(letteringBox);
 }
 
 /**
@@ -191,17 +233,13 @@ export function RaceMarks({
           />
           <text
             x={crossing.x}
-            y={crossing.y - 20}
+            y={crossing.y - MONTH_RISE}
             textAnchor="middle"
             className="font-mono tnum"
-            fontSize="10"
+            fontSize={MARK_SIZE}
             fill="var(--ink-3)"
           >
-            {/* A wide paper halo: the overtaking line climbs steeply through
-                exactly this spot. */}
-            <tspan stroke="var(--paper)" strokeWidth="6" paintOrder="stroke" strokeLinejoin="round">
-              {crossing.month}
-            </tspan>
+            {crossing.month}
           </text>
         </g>
       ))}
@@ -228,13 +266,11 @@ export function RaceMarks({
             y={mark.labelY}
             textAnchor="end"
             className="font-draft tnum"
-            fontSize="10"
+            fontSize={MARK_SIZE}
             letterSpacing="0.08em"
             fill="var(--ink-2)"
           >
-            <tspan stroke="var(--paper)" strokeWidth="4" paintOrder="stroke" strokeLinejoin="round">
-              {mark.label}
-            </tspan>
+            {mark.label}
           </text>
         </g>
       ))}

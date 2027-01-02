@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 
 import { CAPTION, DATUM, FIELD } from "@/components/style-tokens";
+import { LabelCut, cutBy } from "@/components/LabelCut";
 import { FIELD_CELL, FIELD_ROWS } from "@/components/StatStrip";
 import {
   layoutFileCouplings,
@@ -275,6 +276,16 @@ export function FileCouplingNetwork({
     return out;
   })();
 
+  /** The lines and the squares are cut where the value and the two names stand. */
+  const cut = `${uid}-cut`;
+  const cuts = [
+    ...(valueBox ? [valueBox] : []),
+    ...namePlacements.map(({ label, x, y }) => {
+      const w = label.length * 11.5 * MONO_ADVANCE;
+      return { x: x - w / 2, y: y - 12, w, h: 16 };
+    }),
+  ].map(({ x, y, w, h }) => ({ x0: x - 2, y0: y, x1: x + w + 2, y1: y + h }));
+
   return (
     <figure className={cn("min-w-0", className)} data-draw>
       <div className="overflow-x-auto p-4">
@@ -291,6 +302,8 @@ export function FileCouplingNetwork({
             {`${layout.nodes.length} files joined by ${layout.edges.length} repeated co-change relationships.`}
           </title>
 
+          <LabelCut id={cut} width={VIEW_W} height={VIEW_H} boxes={cuts} />
+          <g clipPath={cutBy(cut)}>
           {/* The relationship being read is drawn last, so no quiet edge is
               ever laid across it. */}
           {layout.edges
@@ -382,6 +395,7 @@ export function FileCouplingNetwork({
               />
             );
           })}
+          </g>
 
           {/* The measured value is lettered after the files are placed, so a
               file square can never be painted over its own count. */}
@@ -396,14 +410,7 @@ export function FileCouplingNetwork({
                 fill="var(--signal)"
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
-                <tspan
-                  stroke="var(--paper)"
-                  strokeWidth="6"
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {`${compact(active.cochanges)} CO-CHANGES`}
-                </tspan>
+                {`${compact(active.cochanges)} CO-CHANGES`}
               </text>
               <text
                 x={dimension.label.x}
@@ -415,14 +422,7 @@ export function FileCouplingNetwork({
                 fill="var(--ink-3)"
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
-                <tspan
-                  stroke="var(--paper)"
-                  strokeWidth="5"
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {`${compact(active.fixCommits)} FIX-LABELLED`}
-                </tspan>
+                {`${compact(active.fixCommits)} FIX-LABELLED`}
               </text>
             </g>
           )}
@@ -440,14 +440,7 @@ export function FileCouplingNetwork({
               fontSize="11.5"
               fill="var(--ink)"
             >
-              <tspan
-                stroke="var(--paper)"
-                strokeWidth="5"
-                paintOrder="stroke"
-                strokeLinejoin="round"
-              >
-                {label}
-              </tspan>
+              {label}
             </text>
           ))}
 

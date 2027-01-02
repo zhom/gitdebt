@@ -10,6 +10,7 @@ import { robotOutlines, pathData, type Outline, type Pose } from "@/lib/robot";
 import { lettering } from "@/lib/robot-letters";
 import { HEAD_MM } from "@/lib/robot-stl";
 import { FIELD } from "@/components/style-tokens";
+import { splitAround } from "@/lib/label-cut";
 
 const straight = (yaw: number): Pose => ({ yaw, pitch: 0, roll: 0 });
 const note = lettering("TODO", 170, 56);
@@ -48,6 +49,13 @@ const HALF = 5;
 const TIP = 15;
 const BELOW = 452;
 const BESIDE = 530;
+const LETTER = 30;
+
+/** A dimension line from `from` to `to`, open in the middle for its value. */
+const open = (from: number, to: number, value: string, draw: (a: number, b: number) => string) =>
+  splitAround(from, to, { text: value, x: 0, y: 0, size: LETTER })
+    .map(([a, b]) => draw(a, b))
+    .join("");
 ---
 
 <div class="grid gap-x-8 gap-y-10 sm:grid-cols-3">
@@ -75,7 +83,10 @@ const BESIDE = 530;
                 stroke-width="1.5"
                 d={`M${head.left} ${head.bottom + 12}V${BELOW + 10}M${head.right} ${head.bottom + 12}V${BELOW + 10}`}
               />
-              <path stroke-width="1.5" d={`M${head.left} ${BELOW}H${head.right}`} />
+              <path
+                stroke-width="1.5"
+                d={open(head.left, head.right, mm(across), (a, b) => `M${a} ${BELOW}H${b}`)}
+              />
               <path
                 stroke="none"
                 d={`M${head.left} ${BELOW}l${TIP} ${-HALF}v${HALF * 2}zM${head.right} ${BELOW}l${-TIP} ${-HALF}v${HALF * 2}z`}
@@ -86,10 +97,8 @@ const BESIDE = 530;
                 dy="0.35em"
                 text-anchor="middle"
                 class="font-draft"
-                font-size="30"
-                stroke="var(--paper)"
-                stroke-width="16"
-                paint-order="stroke"
+                font-size={LETTER}
+                stroke="none"
               >
                 {mm(across)}
               </text>
@@ -103,7 +112,10 @@ const BESIDE = 530;
                 stroke-width="1.5"
                 d={`M${head.right + 12} ${head.top}H${BESIDE + 10}M${head.right + 12} ${head.bottom}H${BESIDE + 10}`}
               />
-              <path stroke-width="1.5" d={`M${BESIDE} ${head.top}V${head.bottom}`} />
+              <path
+                stroke-width="1.5"
+                d={open(head.top, head.bottom, mm(up), (a, b) => `M${BESIDE} ${a}V${b}`)}
+              />
               <path
                 stroke="none"
                 d={`M${BESIDE} ${head.top}l${-HALF} ${TIP}h${HALF * 2}zM${BESIDE} ${head.bottom}l${-HALF} ${-TIP}h${HALF * 2}z`}
@@ -115,10 +127,8 @@ const BESIDE = 530;
                 text-anchor="middle"
                 transform={`rotate(-90 ${BESIDE} ${(head.top + head.bottom) / 2})`}
                 class="font-draft"
-                font-size="30"
-                stroke="var(--paper)"
-                stroke-width="16"
-                paint-order="stroke"
+                font-size={LETTER}
+                stroke="none"
               >
                 {mm(up)}
               </text>

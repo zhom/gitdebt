@@ -17,9 +17,11 @@ import {
   valueFraction,
   type ChartAxis,
 } from "@/components/ChartFrame";
+import { LabelCut, cutBy } from "@/components/LabelCut";
 import { ReplayControls } from "@/components/replay/ReplayControls";
 import { useReplay } from "@/components/replay/useReplay";
 import { CAPTION } from "@/components/style-tokens";
+import { splitAround } from "@/lib/label-cut";
 import { formatCompact } from "@/lib/star-insights";
 
 import {
@@ -48,12 +50,15 @@ import {
   type Trace,
 } from "./geometry";
 import {
+  AXIS_DROP,
   AxisMarks,
   PenMark,
   RaceMarks,
   ScaleLabel,
   SectionLine,
+  axisLettering,
   cssVars,
+  markCuts,
   type Notation,
 } from "./notation";
 import { createRaceFrame, type RaceFrame, type RaceGeometry } from "./race-frame";
@@ -277,17 +282,22 @@ export function ComparisonPlot({
           <line x1={plotL - 4} y1={plotT} x2={plotL + 6} y2={plotT} />
         </g>
 
-        {/* The span is measured as the race finishes, not before it. */}
+        {/* The span is measured as the race finishes, not before it. The line
+            is open in the middle for the value that `AxisMarks` letters. */}
         <g className="extends" style={cssVars({ "--draw-delay": `${RACE_MS - 280}ms` })}>
-          <line
-            x1={plotL}
-            y1={baselineY + 30}
-            x2={plotR}
-            y2={baselineY + 30}
-            stroke="var(--rule-strong)"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
+          {splitAround(plotL, plotR, axisLettering(axisNotes, box, stationText)).map(
+            ([x1, x2], half) => (
+              <line
+                key={half === 0 ? "from" : "to"}
+                x1={x1}
+                y1={baselineY + AXIS_DROP}
+                x2={x2}
+                y2={baselineY + AXIS_DROP}
+                stroke="var(--rule-strong)"
+                strokeWidth="1"
+              />
+            ),
+          )}
         </g>
 
         <g data-layer="scale">
@@ -346,21 +356,29 @@ export function ComparisonPlot({
           </defs>
         )}
 
-        {traces.map((trace, index) => (
-          <path
-            key={trace.slug}
-            data-trace={trace.slug}
-            d={trace.path.d}
-            fill="none"
-            stroke={trace.pen.stroke}
-            strokeWidth="1.5"
-            strokeDasharray={trace.pen.dash}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-            mask={engaged ? undefined : `url(#${uid}-ink-${index})`}
-          />
-        ))}
+        <LabelCut
+          id={`${uid}-cut`}
+          width={width}
+          height={height}
+          boxes={markCuts({ crossings, milestones })}
+        />
+        <g clipPath={cutBy(`${uid}-cut`)}>
+          {traces.map((trace, index) => (
+            <path
+              key={trace.slug}
+              data-trace={trace.slug}
+              d={trace.path.d}
+              fill="none"
+              stroke={trace.pen.stroke}
+              strokeWidth="1.5"
+              strokeDasharray={trace.pen.dash}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              mask={engaged ? undefined : `url(#${uid}-ink-${index})`}
+            />
+          ))}
+        </g>
 
         <g data-layer="marks">
           <RaceMarks

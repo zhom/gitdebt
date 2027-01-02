@@ -26,6 +26,8 @@ import {
   valueFraction,
   type ChartAxis,
 } from "@/components/ChartFrame";
+import { LabelCut, cutBy } from "@/components/LabelCut";
+import { letteringBox, splitAround, stampDrop } from "@/lib/label-cut";
 import { formatCompact } from "@/lib/star-insights";
 import {
   calendarEasing,
@@ -99,6 +101,8 @@ type Props = {
 
 /** Notes closer together than this share one place, so the later is dropped. */
 const NOTE_CLEARANCE = 28;
+/** From a reading up to the foot of its note. */
+const NOTE_RISE = 18;
 
 export type TraceReading = {
   point: TracePoint;
@@ -113,6 +117,11 @@ const PAD_L = 14;
 const PAD_T = 30;
 /** Clears the baseline, its extension ticks, and the span dimension below. */
 const PAD_B = 46;
+
+/** Lettering of a stamp, a milestone and a note. */
+const MARK_SIZE = 10.5;
+const VALUE_SIZE = 19;
+const STAMP_DROP = stampDrop(VALUE_SIZE, MARK_SIZE);
 
 /** Cap the readable table. Every reading is still a real one. */
 const MAX_ROWS = 240;
@@ -325,21 +334,32 @@ export function TraceChart({
     [drag, fractionOf, nearestIndex, parsed.length, probe],
   );
 
-  const marks = useMemo(() => {
-    if (!geometry || !milestones) return [];
+  /** The date at the origin, offset clear of the value extension it sits on.
+   *  A cumulative trace only climbs, so the sheet under its start is free.
+   *  Above the start, a flat trace runs through the date. */
+  const origin = useMemo(() => {
+    if (!geometry) return null;
     const { first } = geometry;
-    const stampWidth = shortDate(first.at).length * 10.5 * 0.56;
+    const under = first.y + 16;
+    return {
+      text: shortDate(first.at).toUpperCase(),
+      x: first.x + 6,
+      y: under <= baselineY - 6 ? under : Math.max(PAD_T + 12, first.y - 11),
+      size: MARK_SIZE,
+    };
+  }, [geometry, baselineY]);
+
+  const scaleLabel = geometry
+    ? `${formatCompact(geometry.max)} ${valueLabel.toUpperCase()}${logScale ? " · LOG" : ""}`
+    : "";
+
+  const marks = useMemo(() => {
+    if (!geometry || !origin || !milestones) return [];
     return traceMilestones(geometry.vertices, {
       baselineY,
-      fontSize: 10.5,
+      fontSize: MARK_SIZE,
       avoid: [
-        // The origin stamp, offset clear of the value extension.
-        {
-          x0: first.x,
-          y0: Math.max(PAD_T + 12, first.y - 11) - 10.5,
-          x1: first.x + 6 + stampWidth + 4,
-          y1: Math.max(PAD_T + 12, first.y - 11) + 3,
-        },
+        letteringBox(origin),
         // The scale label over the value extension.
         { x0: 0, y0: 0, x1: PAD_L + 140, y1: PAD_T },
         // The value column at the right margin.
@@ -348,7 +368,7 @@ export function TraceChart({
       duration: STAR_DRAW_MS,
       calendar: true,
     });
-  }, [geometry, milestones, baselineY, plotR, width, height]);
+  }, [geometry, origin, milestones, baselineY, plotR, width, height]);
 
   // Notes are placed on the reading of their day and arrive as the pen does:
   // the trace draws in calendar time, so that is its share of the sheet's x.
@@ -356,6 +376,7 @@ export function TraceChart({
     if (!geometry || !notes?.length) return [];
     const { vertices, first, last } = geometry;
     const placed: { x: number; y: number; label: string; delay: number; key: string }[] = [];
+    const scale = letteringBox({ text: scaleLabel, x: PAD_L + 10, y: PAD_T - 9, size: 12 });
     for (const note of notes) {
       const at = Date.parse(note.date.length === 10 ? `${note.date}T00:00:00Z` : note.date);
       if (!Number.isFinite(at) || at < first.at || at > last.at) continue;
@@ -368,16 +389,44 @@ export function TraceChart({
       const { index, fraction: along } = segmentAtX(vertices, x);
       const a = vertices[index];
       const b = vertices[Math.min(vertices.length - 1, index + 1)];
+      const y = a.y + (b.y - a.y) * along;
+      // No room under the scale label: the caller's text still has the note.
+      if (x < scale.x1 + NOTE_CLEARANCE / 2 && y - NOTE_RISE < PAD_T + MARK_SIZE) continue;
       placed.push({
         x,
-        y: a.y + (b.y - a.y) * along,
+        y,
         label: note.label,
         delay: Math.round(((x - first.x) / Math.max(1, last.x - first.x)) * STAR_DRAW_MS),
         key: `${note.date}:${note.label}`,
       });
     }
     return placed;
-  }, [axis, fractionOf, geometry, nearestIndex, notes, plotW]);
+  }, [axis, fractionOf, geometry, nearestIndex, notes, plotW, scaleLabel]);
+
+  /** Every label that stands where a line can run. The lines are cut there. */
+  const cuts = useMemo(
+    () =>
+      origin
+        ? [
+            origin,
+            ...marks.map((mark) => ({
+              text: mark.label,
+              x: mark.labelX,
+              y: mark.labelY,
+              size: MARK_SIZE,
+              anchor: "end" as const,
+            })),
+            ...placedNotes.map((note) => ({
+              text: note.label,
+              x: note.x,
+              y: Math.max(PAD_T, note.y - NOTE_RISE) - 4,
+              size: MARK_SIZE,
+              anchor: "middle" as const,
+            })),
+          ].map(letteringBox)
+        : [],
+    [origin, marks, placedNotes],
+  );
 
   // The reading the sheet is currently stating. Untouched, it states its own
   // latest value; under the pointer it states the reading there, and says so
@@ -442,7 +491,7 @@ export function TraceChart({
       leaderRef.current?.setAttribute("y2", String(y));
       headRef.current?.setAttribute("transform", `translate(${x} ${y})`);
       valueRef.current?.setAttribute("y", String(y));
-      stampRef.current?.setAttribute("y", String(Math.min(height - 8, y + 15)));
+      stampRef.current?.setAttribute("y", String(Math.min(height - 8, y + STAMP_DROP)));
       setTextNode(valueRef.current, value);
       setTextNode(stampRef.current, stamp);
     },
@@ -452,7 +501,7 @@ export function TraceChart({
   // The wrapper is rendered either way, so the width measurement is attached
   // before the series has any readings and is already correct on the render
   // where the first two arrive.
-  if (!geometry || !reading) {
+  if (!geometry || !reading || !origin) {
     return (
       <div ref={rootRef} className={className}>
         <p className="py-6 text-[0.8125rem] text-ink-3">
@@ -478,10 +527,9 @@ export function TraceChart({
   /** A new scale, axis or range is a new drawing, so the pen draws it. */
   const drawing = `${axis}:${logScale}:${first.at}:${last.at}`;
 
-  const scaleLabel = `${formatCompact(max)} ${valueLabel.toUpperCase()}${
-    logScale ? " · LOG" : ""
-  }`;
   const rows = stride(parsed, MAX_ROWS);
+  const cut = `${uid}-cut`;
+  const spanLetters = { text: span, x: (PAD_L + plotR) / 2, y: baselineY + 22, size: 13 };
 
   return (
     <div
@@ -528,6 +576,8 @@ export function TraceChart({
           {`${valueLabel} from ${fullDate(first.at)} to ${fullDate(last.at)}, peaking at ${valueFormatter(max)}.`}
         </title>
 
+        <LabelCut id={cut} width={width} height={height} boxes={cuts} />
+
         {/* ── The baseline. It encloses the plot and carries the time span, so
             it measures the drawing's whole x extent. ─────────────────────── */}
         <g stroke="var(--rule-strong)" strokeWidth="1" strokeLinecap="round">
@@ -553,7 +603,7 @@ export function TraceChart({
         </text>
 
         {/* The span dimension, drawn below the baseline between the two
-            extension ticks, with the measured value lettered on it. */}
+            extension ticks, and cut where its value is lettered. */}
         {span && (
           <>
             <g
@@ -561,37 +611,29 @@ export function TraceChart({
               // Measured as the trace finishes, whatever its draw length.
               style={{ ["--draw-delay" as string]: "calc(var(--duration-draw) - 280ms)" }}
             >
-              <line
-                x1={PAD_L}
-                y1={baselineY + 22}
-                x2={plotR}
-                y2={baselineY + 22}
-                stroke="var(--rule-strong)"
-                strokeWidth="1"
-                strokeLinecap="round"
-              />
+              {splitAround(PAD_L, plotR, spanLetters).map(([x1, x2]) => (
+                <line
+                  key={x1}
+                  x1={x1}
+                  y1={spanLetters.y}
+                  x2={x2}
+                  y2={spanLetters.y}
+                  stroke="var(--rule-strong)"
+                  strokeWidth="1"
+                />
+              ))}
             </g>
             <text
-              x={(PAD_L + plotR) / 2}
-              y={baselineY + 22}
+              x={spanLetters.x}
+              y={spanLetters.y}
               dy="0.34em"
               textAnchor="middle"
               className="font-draft tnum"
-              fontSize="13"
+              fontSize={spanLetters.size}
               letterSpacing="0.1em"
               fill="var(--ink-3)"
             >
-              {/* The value sits ON the dimension line, so the line is cut for
-                  it. A paint-order stroke in the paper colour is how a drawing
-                  opens a gap in a rule for its own lettering. */}
-              <tspan
-                stroke="var(--paper)"
-                strokeWidth="7"
-                paintOrder="stroke"
-                strokeLinejoin="round"
-              >
-                {span}
-              </tspan>
+              {span}
             </text>
           </>
         )}
@@ -599,20 +641,22 @@ export function TraceChart({
         {/* ── The object: the trace. Emitted complete; the dash offset is the
             only thing that moves. ───────────────────────────────────────── */}
         <g key={drawing}>
-          <path
-            d={d}
-            fill="none"
-            stroke="var(--ink)"
-            strokeWidth="1.75"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            className="inks-in"
-            style={{
-              ["--draw-length" as string]: String(length),
-              ["--ease-draw" as string]: easing,
-            }}
-            vectorEffect="non-scaling-stroke"
-          />
+          <g clipPath={cutBy(cut)}>
+            <path
+              d={d}
+              fill="none"
+              stroke="var(--ink)"
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              className="inks-in"
+              style={{
+                ["--draw-length" as string]: String(length),
+                ["--ease-draw" as string]: easing,
+              }}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
 
           {/* Round-number crossings, projected onto the baseline as the pen
               reaches each one. The figure is lettered at first paint. */}
@@ -645,18 +689,11 @@ export function TraceChart({
                 y={mark.labelY}
                 textAnchor="end"
                 className="font-draft tnum"
-                fontSize="10.5"
+                fontSize={MARK_SIZE}
                 letterSpacing="0.08em"
                 fill="var(--ink-2)"
               >
-                <tspan
-                  stroke="var(--paper)"
-                  strokeWidth="4"
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {mark.label}
-                </tspan>
+                {mark.label}
               </text>
             </g>
           ))}
@@ -672,7 +709,7 @@ export function TraceChart({
             >
               <line
                 x1={note.x}
-                y1={Math.max(PAD_T, note.y - 18)}
+                y1={Math.max(PAD_T, note.y - NOTE_RISE)}
                 x2={note.x}
                 y2={note.y - 4}
                 stroke="var(--ink-2)"
@@ -681,21 +718,14 @@ export function TraceChart({
               />
               <text
                 x={note.x}
-                y={Math.max(PAD_T, note.y - 18) - 4}
+                y={Math.max(PAD_T, note.y - NOTE_RISE) - 4}
                 textAnchor="middle"
                 className="font-draft tnum"
-                fontSize="10.5"
+                fontSize={MARK_SIZE}
                 letterSpacing="0.08em"
                 fill="var(--ink-2)"
               >
-                <tspan
-                  stroke="var(--paper)"
-                  strokeWidth="4"
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {note.label}
-                </tspan>
+                {note.label}
               </text>
             </g>
           ))}
@@ -760,6 +790,7 @@ export function TraceChart({
           <g
             key={drawing}
             className="measures"
+            clipPath={cutBy(cut)}
             style={{ ["--draw-delay" as string]: "var(--duration-draw)" }}
           >
             <line
@@ -798,7 +829,7 @@ export function TraceChart({
             y={activeY}
             dy="0.32em"
             className="font-draft tnum"
-            fontSize="19"
+            fontSize={VALUE_SIZE}
             fill="var(--signal)"
           >
             {`${reading.approximate ? "≈" : ""}${formatCompact(reading.value)}`}
@@ -806,9 +837,9 @@ export function TraceChart({
           <text
             ref={stampRef}
             x={plotR + 12}
-            y={Math.min(height - 8, activeY + 15)}
+            y={Math.min(height - 8, activeY + STAMP_DROP)}
             className="font-draft tnum"
-            fontSize="10.5"
+            fontSize={MARK_SIZE}
             letterSpacing="0.08em"
             fill="var(--ink-3)"
           >
@@ -819,27 +850,15 @@ export function TraceChart({
         {/* The origin datum. The drawing states where the object begins. */}
         <g>
           <circle cx={first.x} cy={first.y} r="2" fill="var(--ink-3)" />
-          {/* Offset clear of the value extension the origin sits on, so the
-              first glyph is not struck through by it. */}
           <text
-            x={first.x + 6}
-            y={Math.max(PAD_T + 12, first.y - 11)}
+            x={origin.x}
+            y={origin.y}
             className="font-draft tnum"
-            fontSize="10.5"
+            fontSize={MARK_SIZE}
             letterSpacing="0.08em"
             fill="var(--ink-3)"
           >
-            {/* A series that climbs at once runs straight through its own
-                origin stamp, so the stamp opens a paper gap in the trace, the
-                same cut the span dimension makes in its rule. */}
-            <tspan
-              stroke="var(--paper)"
-              strokeWidth="5"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              {shortDate(first.at).toUpperCase()}
-            </tspan>
+            {origin.text}
           </text>
         </g>
       </svg>

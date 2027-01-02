@@ -12,12 +12,9 @@ import {
   useLeaderFollow,
   usePlotWidth,
 } from "@/components/ChartFrame";
-import {
-  calendarEasing,
-  segmentAtX,
-  traceMilestones,
-  type Box,
-} from "@/lib/trace-marks";
+import { LabelCut, cutBy } from "@/components/LabelCut";
+import { letteringBox, splitAround, stampDrop } from "@/lib/label-cut";
+import { calendarEasing, segmentAtX, traceMilestones } from "@/lib/trace-marks";
 
 /**
  * The signature artifact: a repository's star history drawn as a dimensioned
@@ -240,18 +237,18 @@ export function StarSheet({
     [geometry, viewW],
   );
 
+  /** The date at the origin, over the start of the trace. */
+  const origin = useMemo(() => {
+    if (!geometry) return null;
+    const { first } = geometry;
+    return { text: stampDate(first.date), x: first.x, y: first.y - 12, size: dateSize };
+  }, [geometry, dateSize]);
+
   const marks = useMemo(() => {
-    if (!geometry) return [];
-    const { points, baselineY, first } = geometry;
-    const stampWidth = stampDate(first.date).length * dateSize * 0.56;
-    const reserved: Box[] = [
-      // The origin stamp and its dot.
-      {
-        x0: first.x - 4,
-        y0: first.y - 12 - dateSize,
-        x1: first.x + stampWidth + 4,
-        y1: first.y + 4,
-      },
+    if (!geometry || !origin) return [];
+    const { points, baselineY } = geometry;
+    const reserved = [
+      letteringBox(origin),
       // The value column at the right margin.
       { x0: viewW - padR - 6, y0: 0, x1: viewW, y1: height },
     ];
@@ -265,7 +262,26 @@ export function StarSheet({
         calendar: true,
       },
     );
-  }, [geometry, dateSize, viewW, padR, height]);
+  }, [geometry, origin, dateSize, viewW, padR, height]);
+
+  /** Every label that stands where a line can run. The lines are cut there. */
+  const cuts = useMemo(
+    () =>
+      origin
+        ? [
+            origin,
+            ...marks.map((mark) => ({
+              text: mark.label,
+              x: mark.labelX,
+              y: mark.labelY,
+              size: dateSize,
+              anchor: "end" as const,
+            })),
+          ].map(letteringBox)
+        : [],
+    [origin, marks, dateSize],
+  );
+  const drop = stampDrop(valueSize, dateSize);
 
   const active = geometry
     ? probe === null
@@ -277,7 +293,7 @@ export function StarSheet({
     active?.x ?? 0,
     (x, settled) => {
       if (!geometry || !active) return;
-      const { points, baselineY } = geometry;
+      const { points } = geometry;
       // Settled, the leader states the sampled datum React rendered. In
       // transit it states the trace where it actually stands, so the value
       // always matches the height it is lettered at.
@@ -301,14 +317,14 @@ export function StarSheet({
       leaderRef.current?.setAttribute("y2", String(y));
       headRef.current?.setAttribute("transform", `translate(${x} ${y})`);
       valueRef.current?.setAttribute("y", String(y));
-      stampRef.current?.setAttribute("y", String(Math.min(baselineY + 6, y + 15)));
+      stampRef.current?.setAttribute("y", String(Math.min(height - 6, y + drop)));
       setTextNode(valueRef.current, value);
       setTextNode(stampRef.current, stamp);
     },
     `${viewW}:${height}`,
   );
 
-  if (!geometry || !active) {
+  if (!geometry || !active || !origin) {
     return (
       <p className="text-[0.8125rem] text-ink-3">
         Not enough history to draw {repo}.
@@ -319,6 +335,9 @@ export function StarSheet({
   const { points, d, length, easing, baselineY, first, last } = geometry;
   const isProbing = probe !== null;
   const span = spanLabel(first.date, last.date);
+  const cut = `${uid}-cut`;
+  const plotR = viewW - padR;
+  const spanLetters = { text: span, x: (PAD_L + plotR) / 2, y: baselineY + 22, size: 13 };
 
   return (
     <figure
@@ -343,6 +362,8 @@ export function StarSheet({
           {`Star history for ${repo}: ${formatCompact(last.stars)} stars, ${formatFullDate(first.date)} to ${formatFullDate(last.date)}.`}
         </title>
 
+        <LabelCut id={cut} width={viewW} height={height} boxes={cuts} />
+
         {/* ── The baseline. It encloses the plot and carries the time span, so
             it measures the drawing's whole x extent. ─────────────────────── */}
         <g stroke="var(--rule-strong)" strokeWidth="1" strokeLinecap="round">
@@ -358,61 +379,55 @@ export function StarSheet({
         </g>
 
         {/* The span dimension, drawn below the baseline between the two
-            extension ticks, with the measured value lettered on it. */}
+            extension ticks, and cut where its value is lettered. */}
         <g
           className="extends"
           // Measured as the trace finishes, whatever its draw length.
           style={{ ["--draw-delay" as string]: "calc(var(--duration-draw) - 280ms)" }}
         >
-          <line
-            x1={PAD_L}
-            y1={baselineY + 22}
-            x2={viewW - padR}
-            y2={baselineY + 22}
-            stroke="var(--rule-strong)"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
+          {splitAround(PAD_L, plotR, spanLetters).map(([x1, x2]) => (
+            <line
+              key={x1}
+              x1={x1}
+              y1={spanLetters.y}
+              x2={x2}
+              y2={spanLetters.y}
+              stroke="var(--rule-strong)"
+              strokeWidth="1"
+            />
+          ))}
         </g>
         <text
-          x={(PAD_L + (viewW - padR)) / 2}
-          y={baselineY + 22}
+          x={spanLetters.x}
+          y={spanLetters.y}
           dy="0.34em"
           textAnchor="middle"
           className="font-draft"
-          fontSize="13"
+          fontSize={spanLetters.size}
           letterSpacing="0.1em"
           fill="var(--ink-3)"
         >
-          {/* The value sits ON the dimension line, so the line is cut for it.
-              A paint-order stroke in the paper colour is how a drawing opens a
-              gap in a rule for its own lettering. */}
-          <tspan
-            stroke="var(--paper)"
-            strokeWidth="7"
-            paintOrder="stroke"
-            strokeLinejoin="round"
-          >
-            {span}
-          </tspan>
+          {span}
         </text>
 
         {/* ── The object: the trace. Emitted complete; the dash offset is the
             only thing that moves. ───────────────────────────────────────── */}
-        <path
-          d={d}
-          fill="none"
-          stroke="var(--ink)"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          className="inks-in"
-          style={{
-            ["--draw-length" as string]: String(length),
-            ["--ease-draw" as string]: easing,
-          }}
-          vectorEffect="non-scaling-stroke"
-        />
+        <g clipPath={cutBy(cut)}>
+          <path
+            d={d}
+            fill="none"
+            stroke="var(--ink)"
+            strokeWidth="1.75"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className="inks-in"
+            style={{
+              ["--draw-length" as string]: String(length),
+              ["--ease-draw" as string]: easing,
+            }}
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
 
         {/* ── Milestones. Each round number the trace crosses is projected
             onto the baseline the moment the pen reaches it: the drop line
@@ -451,14 +466,7 @@ export function StarSheet({
               letterSpacing="0.08em"
               fill="var(--ink-2)"
             >
-              <tspan
-                stroke="var(--paper)"
-                strokeWidth="4"
-                paintOrder="stroke"
-                strokeLinejoin="round"
-              >
-                {mark.label}
-              </tspan>
+              {mark.label}
             </text>
           </g>
         ))}
@@ -493,6 +501,7 @@ export function StarSheet({
               cannot drift apart. */}
           <g
             className="measures"
+            clipPath={cutBy(cut)}
             style={{ ["--draw-delay" as string]: "var(--duration-draw)" }}
           >
             <line
@@ -542,7 +551,7 @@ export function StarSheet({
           <text
             ref={stampRef}
             x={viewW - padR + 14}
-            y={Math.min(baselineY + 6, active.y + 15)}
+            y={Math.min(height - 6, active.y + drop)}
             className="font-draft"
             fontSize={dateSize}
             letterSpacing="0.08em"
@@ -553,28 +562,20 @@ export function StarSheet({
         </g>
 
         {/* The origin datum. The drawing states where the object begins.
-            Its stamp sits over the start of the trace, so it is lettered with
-            a paper halo — the same paint-order cut the span dimension uses to
-            open a gap in its own rule. Without it the curve runs through the
-            date and both become unreadable. */}
+            Its stamp sits over the start of the trace, which is cut there:
+            without the gap the curve runs through the date and both become
+            unreadable. */}
         <g>
           <circle cx={first.x} cy={first.y} r="2" fill="var(--ink-3)" />
           <text
-            x={first.x}
-            y={first.y - 12}
+            x={origin.x}
+            y={origin.y}
             className="font-draft"
             fontSize={dateSize}
             letterSpacing="0.08em"
             fill="var(--ink-3)"
           >
-            <tspan
-              stroke="var(--paper)"
-              strokeWidth="5"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              {stampDate(first.date)}
-            </tspan>
+            {origin.text}
           </text>
         </g>
       </svg>

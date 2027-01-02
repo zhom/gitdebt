@@ -88,7 +88,9 @@
 }
 
 :root {
-  color-scheme: light;
+  /* "only": a browser's automatic dark mode recolors the page and not the
+     lines of a drawing, which leaves a dark line on a dark sheet. */
+  color-scheme: only light;
 
   /* The sheet, and the table it lies on. Depth comes from the two grounds,
      never from a shadow bloomed on every side. */
@@ -149,6 +151,14 @@
     @media (prefers-reduced-motion: no-preference) {
       scroll-behavior: smooth;
     }
+  }
+
+  /* Draws nothing. An extension that darkens the page (Dark Reader) makes a
+     dark copy of a color for each kind of property that uses it, and gives a
+     stroke the copy for borders. No border uses this color, so without the rule
+     its lines vanish there. */
+  svg [stroke="var(--ink-2)"] {
+    border-color: var(--ink-2);
   }
 
   body {

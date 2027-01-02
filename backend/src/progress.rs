@@ -548,8 +548,10 @@ pub(crate) async fn analysis_retry_secs(state: &ApiState, repo: &str) -> u64 {
     let median = (fleet_analysis_median_ms(state).await.max(1) as u64).div_ceil(1_000);
     let secs = match load_snapshot_bounded(state, repo).await {
         Ok(snapshot) => {
-            let rate = analyses_per_minute(state.analyzer.cache.db(), repo).await;
-            analysis_wait_secs(&snapshot.analysis, rate, median)
+            let db = state.analyzer.cache.db();
+            let rate = analyses_per_minute(db, repo).await;
+            let waited = waited_for_analysis_secs(db, repo).await;
+            analysis_wait_secs(&snapshot.analysis, rate, median, waited)
         }
         Err(_) => median,
     };
@@ -559,11 +561,13 @@ pub(crate) async fn analysis_retry_secs(state: &ApiState, repo: &str) -> u64 {
 /// The wait behind [`analysis_retry_secs`], which always has an answer, where
 /// the progress page can say that it is still measuring.
 ///
-/// `median` is how long a usual run takes, in seconds.
+/// `median` is how long a usual run takes and `waited` how long somebody has
+/// waited in the queue for this one, in seconds.
 fn analysis_wait_secs(
     analysis: &WorkProgress,
     finished_per_minute: Option<f64>,
     median: u64,
+    waited: u64,
 ) -> u64 {
     let Some(position) = analysis.queue_position else {
         // A run past the usual time is a large one, and likely needs as long
@@ -581,6 +585,23 @@ fn analysis_wait_secs(
     queue_wait_seconds(Some(i64::from(position)), finished_per_minute, backoff)
         .unwrap_or_else(|| RATE_WINDOW_SECS.saturating_add(backoff.unwrap_or(0)))
         .max(analysis.eta_seconds.unwrap_or(0))
+        // The rate is that of the whole queue. A job that it already failed is
+        // likely to need as long again.
+        .max(waited)
+}
+
+/// Seconds since somebody began to wait for the queued analysis of `repo`, 0
+/// for one that nobody waits for.
+async fn waited_for_analysis_secs(db: &crate::db::Db, repo: &str) -> u64 {
+    let waited: Result<Option<i64>, sqlx::Error> = sqlx::query_scalar(
+        "SELECT EXTRACT(EPOCH FROM NOW() - enqueued_at)::BIGINT FROM repo_analysis_queue \
+         WHERE repo = $1 AND status = 'pending' AND priority >= $2",
+    )
+    .bind(repo)
+    .bind(crate::repo_analysis::WAITING_PRIORITY)
+    .fetch_optional(&db.pool)
+    .await;
+    waited.ok().flatten().unwrap_or(0).max(0) as u64
 }
 
 /// Rank among the analysis jobs a claimer could take right now.
@@ -1295,7 +1316,7 @@ mod tests {
 
     #[test]
     fn the_retry_after_of_an_analysis_says_how_long_it_likely_takes() {
-        let wait = |raw: RawProgress, rate| analysis_wait_secs(&snapshot(raw).analysis, rate, 3);
+        let wait = |raw: RawProgress, rate| analysis_wait_secs(&snapshot(raw).analysis, rate, 3, 0);
         let pending = || RawProgress {
             analysis_status: Some("pending".into()),
             analysis_position: Some(5),
@@ -1304,6 +1325,9 @@ mod tests {
         // Every worker is busy, or the job would not be in the queue still.
         assert_eq!(wait(pending(), Some(6.0)), 50);
         assert_eq!(wait(pending(), None), 600);
+        // A promise of fifty seconds that did not hold is not made again.
+        let analysis = snapshot(pending()).analysis;
+        assert_eq!(analysis_wait_secs(&analysis, Some(6.0), 3, 90), 90);
         // The stamp of a run that failed is not the time of this one.
         let retrying = RawProgress {
             analysis_attempts: 1,

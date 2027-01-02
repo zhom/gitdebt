@@ -4,7 +4,7 @@
 //! `repo_history`, walks new commits, applies aggregates via
 //! `repo_stats::apply_commits`, runs eviction.
 //!
-//! Three scheduling rules shape the pool, all of them consequences of the same
+//! Four scheduling rules shape the pool, all of them consequences of the same
 //! fact: an analysis covers a repository's complete history, so a single job
 //! can legitimately run for a very long time.
 //!
@@ -17,6 +17,8 @@
 //!     worker only while fewer than [`long_run_cap`] others do. Otherwise a
 //!     handful of giant repositories holds every slot for hours, and the small
 //!     one that needs seconds waits behind them.
+//!   * **A reserved worker gives a bulk job up for a request that waits.** See
+//!     [`somebody_waits`].
 //!   * **Silence is what is bounded.** A run is killed when it stops making
 //!     progress, not for taking long: killing a working job on a flat wall
 //!     clock guarantees a large repository never finishes, because each
@@ -180,6 +182,9 @@ pub async fn enqueue(db: &Db, repo: &str) -> Result<EnqueueOutcome> {
 /// a claimed job's lease, a pending job's place in line, or the back-off of a
 /// failed one: a caller that polls would otherwise spend every attempt of the
 /// job within minutes and retire the repository.
+///
+/// A bulk job that somebody now waits for joins the end of the line of those:
+/// its old stamp would put it ahead of everyone who waited before.
 async fn bump_active_job(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     repo: &str,
@@ -188,6 +193,8 @@ async fn bump_active_job(
 ) -> Result<()> {
     sqlx::query(
         "UPDATE repo_analysis_queue SET \
+            enqueued_at = CASE WHEN priority < $4 AND $2 >= $4 THEN NOW() \
+                               ELSE enqueued_at END, \
             priority = GREATEST(priority, $2), \
             requested_by_user_id = COALESCE($3, requested_by_user_id), \
             updated_at = NOW() \
@@ -196,6 +203,7 @@ async fn bump_active_job(
     .bind(repo)
     .bind(priority.max(0))
     .bind(requested_by_user_id)
+    .bind(WAITING_PRIORITY)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -742,7 +750,7 @@ pub fn spawn_pool(ctx: AnalysisCtx, count: usize) {
         // predecessor's (see [`reset_inflight_on_startup`]).
         let id = format!("{}{i}", pool_worker_prefix());
         let lane = if i < reserved {
-            Lane::Visitor
+            Lane::Visitor { rank: i }
         } else {
             Lane::General
         };
@@ -765,7 +773,10 @@ enum Lane {
     General,
     /// Claims only at or above [`VISITOR_PRIORITY_FLOOR`], until
     /// [`RESERVED_FALLBACK_POLLS`] consecutive polls find nothing there.
-    Visitor,
+    Visitor {
+        /// Its place among the reserved workers.
+        rank: usize,
+    },
 }
 
 /// The floor a worker's next claim uses.
@@ -777,7 +788,7 @@ enum Lane {
 /// soon as that job ends.
 fn claim_min_priority(lane: Lane, empty_polls: u32) -> i64 {
     match lane {
-        Lane::Visitor if empty_polls < RESERVED_FALLBACK_POLLS => VISITOR_PRIORITY_FLOOR,
+        Lane::Visitor { .. } if empty_polls < RESERVED_FALLBACK_POLLS => VISITOR_PRIORITY_FLOOR,
         _ => 0,
     }
 }
@@ -825,11 +836,11 @@ async fn run_worker(worker_id: String, ctx: AnalysisCtx, lane: Lane) {
         );
         let heartbeat_stop =
             spawn_lease_heartbeat(ctx.db.clone(), job.repo.clone(), worker_id.clone());
-        let outcome = run_job(&job, &ctx).await;
+        let outcome = run_job(&job, &ctx, lane).await;
         let _ = heartbeat_stop.send(true);
         match outcome {
             RunEnd::SetAside => {
-                tracing::info!(repo = %job.repo, "analysis run set aside for shorter ones");
+                tracing::info!(repo = %job.repo, "analysis run set aside");
                 if let Err(e) = set_aside(&ctx.db, &job.repo, &worker_id).await {
                     tracing::warn!(repo = %job.repo, error = %e, "queue set-aside failed");
                 }
@@ -1044,12 +1055,12 @@ enum RunEnd {
     /// Finished, with the number of commits it applied.
     Done(usize),
     Failed(Failure),
-    /// Stopped after [`LONG_RUN`], because [`long_run_cap`] others were long
-    /// already. The job goes back into the queue and has lost no attempt.
+    /// Stopped by [`too_many_long_runs`] or [`somebody_waits`]. The job goes
+    /// back into the queue and has lost no attempt.
     SetAside,
 }
 
-async fn run_job(job: &AnalysisJob, ctx: &AnalysisCtx) -> RunEnd {
+async fn run_job(job: &AnalysisJob, ctx: &AnalysisCtx, lane: Lane) -> RunEnd {
     let beat = Heartbeat::default();
     tokio::select! {
         done = run_until_stalled(job, ctx, &beat) => match done {
@@ -1057,6 +1068,45 @@ async fn run_job(job: &AnalysisJob, ctx: &AnalysisCtx) -> RunEnd {
             Err(failure) => RunEnd::Failed(failure),
         },
         () = too_many_long_runs(job, &ctx.db, &beat, LONG_RUN, long_run_cap()) => RunEnd::SetAside,
+        () = somebody_waits(job, &ctx.db, &beat, lane) => RunEnd::SetAside,
+    }
+}
+
+/// Resolves when the reserved worker that runs the bulk job `job` is needed for
+/// a repository that a request waits for. Never resolves on a general worker,
+/// or for a job that somebody waits for itself.
+///
+/// The bulk band is never empty while crawlers open profiles, so a reserved
+/// worker that kept each job to its end would reserve nothing.
+async fn somebody_waits(job: &AnalysisJob, db: &Db, beat: &Heartbeat, lane: Lane) {
+    let Lane::Visitor { rank } = lane else {
+        return std::future::pending().await;
+    };
+    // An idle worker claims within a second. After that the reserved workers
+    // give up one after the other, or one request would stop all their jobs.
+    let waited_secs = 1.5 + 2.0 * rank as f64;
+    loop {
+        sleep(Duration::from_secs(1)).await;
+        let needed: Result<bool, sqlx::Error> = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM repo_analysis_queue waiting \
+                           WHERE waiting.status = 'pending' AND waiting.priority >= $2 \
+                             AND waiting.next_attempt_at <= NOW() AND NOT waiting.long_run \
+                             AND waiting.enqueued_at < NOW() - make_interval(secs => $3)) \
+                AND EXISTS(SELECT 1 FROM repo_analysis_queue own \
+                           WHERE own.repo = $1 AND own.priority < $2)",
+        )
+        .bind(&job.repo)
+        .bind(WAITING_PRIORITY)
+        .bind(waited_secs)
+        .fetch_one(&db.pool)
+        .await;
+        match needed {
+            Ok(true) if !beat.is_wrapping_up() => return,
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(repo = %job.repo, %error, "look for waiting requests failed");
+            }
+        }
     }
 }
 
@@ -2420,13 +2470,13 @@ mod tests {
         assert_eq!(claim_min_priority(Lane::General, 99), 0);
         for polls in 0..RESERVED_FALLBACK_POLLS {
             assert_eq!(
-                claim_min_priority(Lane::Visitor, polls),
+                claim_min_priority(Lane::Visitor { rank: 0 }, polls),
                 VISITOR_PRIORITY_FLOOR,
                 "a reserved worker must hold its lane while visitors may arrive"
             );
         }
         assert_eq!(
-            claim_min_priority(Lane::Visitor, RESERVED_FALLBACK_POLLS),
+            claim_min_priority(Lane::Visitor { rank: 0 }, RESERVED_FALLBACK_POLLS),
             0,
             "and must never idle beside general work that is waiting"
         );
@@ -2872,6 +2922,67 @@ mod tests {
         purge(&db, prefix).await;
     }
 
+    /// A crawler that opens profiles keeps every worker busy with bulk work.
+    #[tokio::test]
+    async fn a_reserved_worker_leaves_a_bulk_job_for_a_request_that_waits() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let _guard = CLAIM_LOCK.lock().await;
+        let prefix = "gitdebt-test-waits/";
+        purge(&db, prefix).await;
+        let [bulk, wanted] = ["bulk", "wanted"].map(|name| format!("{prefix}{name}"));
+        seed(&db, &bulk, WARM_PRIORITY, "in_progress", true).await;
+        let job = AnalysisJob {
+            repo: bulk.clone(),
+            ..job_after(0, 0)
+        };
+        let gives_up = async |lane, phase| {
+            tokio::time::timeout(
+                Duration::from_millis(1_800),
+                somebody_waits(&job, &db, &beat_at(phase, 1), lane),
+            )
+            .await
+            .is_ok()
+        };
+        let reserved = Lane::Visitor { rank: 0 };
+
+        // More bulk work is no reason to stop.
+        seed(&db, &wanted, WARM_PRIORITY, "pending", false).await;
+        assert!(!gives_up(reserved, "cloning").await);
+
+        // Somebody asks for the other repository. Its wait starts now, and not
+        // when the bulk work queued it.
+        sqlx::query(
+            "UPDATE repo_analysis_queue SET enqueued_at = NOW() - INTERVAL '1 day' WHERE repo = $1",
+        )
+        .bind(&wanted)
+        .execute(&db.pool)
+        .await
+        .expect("age the row");
+        enqueue_prioritized(&db, &wanted, WAITING_PRIORITY, None)
+            .await
+            .expect("enqueue");
+        assert!(
+            !gives_up(reserved, "cloning").await,
+            "an idle worker goes first"
+        );
+        assert!(gives_up(reserved, "cloning").await);
+        assert!(
+            !gives_up(reserved, "saving_history").await,
+            "the walk is done"
+        );
+        assert!(!gives_up(Lane::General, "cloning").await);
+
+        // Somebody waits for the running one too.
+        enqueue_prioritized(&db, &bulk, WAITING_PRIORITY, None)
+            .await
+            .expect("enqueue");
+        assert!(!gives_up(reserved, "cloning").await);
+        purge(&db, prefix).await;
+    }
+
     /// A caller that polls must not spend the attempts of a failing job.
     #[tokio::test]
     async fn a_request_keeps_the_back_off_of_a_failed_job() {
@@ -2959,7 +3070,7 @@ mod tests {
         // Fallback: the same reserved worker, once its own band has been empty
         // for RESERVED_FALLBACK_POLLS, claims the general band it was holding
         // capacity away from.
-        let fallback_floor = claim_min_priority(Lane::Visitor, RESERVED_FALLBACK_POLLS);
+        let fallback_floor = claim_min_priority(Lane::Visitor { rank: 0 }, RESERVED_FALLBACK_POLLS);
         let fallback = claim_through(
             &db,
             "test-fallback",

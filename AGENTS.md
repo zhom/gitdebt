@@ -197,7 +197,7 @@ npm --prefix extension run package
   only while less than half of the pool holds such runs (`long_run`), so a small
   repository never waits for a giant. A request never shortens the back-off of a
   failed job. One that waits for its first analysis goes ahead of all bulk work
-  (`WAITING_PRIORITY`).
+  (`WAITING_PRIORITY`), and a reserved worker puts its bulk job back for it.
 - The data App signs each git transfer (`GithubClient::git_authorization`):
   GitHub refuses anonymous clones from a busy address. A personal token signs
   none, because it may open private repositories.

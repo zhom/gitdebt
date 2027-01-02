@@ -1,8 +1,9 @@
 //! The MCP server at `/mcp`: the public API as tools for an agent.
 //!
-//! Streamable HTTP, stateless and without credentials. Every tool only reads,
-//! and answers with the Markdown the site's own surfaces render, so an agent
-//! that uses a tool and an agent that fetches a page read the same words.
+//! Streamable HTTP, stateless and without credentials. Every tool only reads.
+//! `tools.rs` has the words a model picks a tool from, `subject.rs` reads what
+//! a person calls a repository, an account or a day, and `answers.rs` writes
+//! the answers, with the figures that the site's own pages show.
 //!
 //! Two generations of the protocol call the same address. From 2026-07-28 on,
 //! each request carries its version in `_meta` and there is no handshake;
@@ -20,19 +21,17 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Extension, Router};
 use base64::Engine;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::agent_embeds::{
-    EmbedAsset, EmbedGroup, asset_section, profile_embed_assets, readme_link, repo_embed_assets,
-    rules_section,
-};
-use crate::agent_markdown::{fence, table, thousands};
-use crate::api::{self, ApiError, ApiState};
-use crate::export::{DateRange, Interval, RangeSpec, by_interval};
-use crate::first_read::{Client, DATA_WAIT, FirstRead};
-use crate::leaderboard_api::{LeaderboardQuery, leaderboard_markdown};
+use crate::api::{ApiError, ApiState};
+use crate::first_read::Client;
+
+mod answers;
+mod subject;
+mod tools;
+
+use tools::{INSTRUCTIONS, Tool};
 
 /// The version without a handshake, then the ones that open with `initialize`.
 const STATELESS_VERSION: &str = "2026-07-28";
@@ -53,14 +52,6 @@ const MAX_COMPARED: usize = 8;
 /// Rows of one star series. More than this is a file, not an answer.
 const MAX_ROWS: usize = 400;
 const MAX_BOARD_ROWS: i64 = 50;
-
-const INSTRUCTIONS: &str = "gitdebt reads public GitHub repositories: star history by day, and \
-health from the commit history (commit cadence, contributors, fix-labelled changes, TODO \
-movement). Use get_repository_report first; it answers most questions about one repository. The \
-star history of every public repository is in the first answer, also when nobody asked for it \
-before. Its health figures can take longer: the answer then says when to call again. A missing \
-figure is not a zero. Give the user the gitdebt.com link of what you used. \
-Docs: https://gitdebt.com/docs.md";
 
 pub(crate) fn router() -> Router<ApiState> {
     Router::new().route("/mcp", post(serve).fallback(post_only))
@@ -93,15 +84,14 @@ async fn serve(
             tool,
             arguments,
         } => {
-            let (text, is_error) = match tool.run(&state, &client, arguments).await {
-                Ok(text) => (text, false),
-                Err(text) => (text, true),
+            let result = match run(tool, &state, &client, arguments).await {
+                Ok(text) => json!({
+                    "resultType": "complete",
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }),
+                Err(refusal) => refusal.result(),
             };
-            let result = json!({
-                "resultType": "complete",
-                "content": [{ "type": "text", "text": text }],
-                "isError": is_error,
-            });
             reply(StatusCode::OK, &success(&id, result))
         }
     }
@@ -313,477 +303,107 @@ fn decoded(value: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tool {
-    RepositoryReport,
-    StarHistory,
-    CompareRepositories,
-    Profile,
-    Leaderboard,
-    ReadmeImages,
-    CheckReadme,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OneRepository {
-    repository: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StarHistoryArguments {
-    repository: String,
-    #[serde(default = "monthly")]
-    interval: Interval,
-    from: Option<String>,
-    to: Option<String>,
-}
-
-fn monthly() -> Interval {
-    Interval::Month
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CompareArguments {
-    repositories: Vec<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ProfileArguments {
-    login: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LeaderboardArguments {
-    #[serde(default)]
-    rank_by: RankBy,
-    days: Option<i64>,
-    language: Option<String>,
-    owner: Option<String>,
-    created_within_days: Option<i64>,
-    limit: Option<i64>,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum RankBy {
-    #[default]
-    Stars,
-    StarsGained,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReadmeImagesArguments {
-    repository: Option<String>,
-    login: Option<String>,
-    image: Option<String>,
-}
-
 /// What a tool says: its text, or what went wrong and what to do about it.
 /// Both reach the model, so a wrong argument can be put right in the next call.
-type Answer = Result<String, String>;
+type Answer = Result<String, Refusal>;
 
-impl Tool {
-    const ALL: [Self; 7] = [
-        Self::RepositoryReport,
-        Self::StarHistory,
-        Self::CompareRepositories,
-        Self::Profile,
-        Self::Leaderboard,
-        Self::ReadmeImages,
-        Self::CheckReadme,
-    ];
+/// Why a tool has no answer, in words for the model and in fields for code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Refusal {
+    code: &'static str,
+    message: String,
+    /// Set when the same call can succeed later.
+    retry_after: Option<u64>,
+}
 
-    fn name(self) -> &'static str {
-        match self {
-            Self::RepositoryReport => "get_repository_report",
-            Self::StarHistory => "get_star_history",
-            Self::CompareRepositories => "compare_repositories",
-            Self::Profile => "get_profile",
-            Self::Leaderboard => "get_leaderboard",
-            Self::ReadmeImages => "get_readme_images",
-            Self::CheckReadme => "check_readme",
+/// Seconds after which a fault of this side is worth another try.
+const FAULT_RETRY_SECS: u64 = 10;
+
+impl Refusal {
+    fn invalid(message: impl Into<String>) -> Self {
+        Self::of("invalid_argument", message)
+    }
+
+    fn not_found(message: impl Into<String>) -> Self {
+        Self::of("not_found", message)
+    }
+
+    fn too_large(message: impl Into<String>) -> Self {
+        Self::of("too_large", message)
+    }
+
+    fn of(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            retry_after: None,
         }
     }
 
-    fn describe(self) -> Value {
-        let repository = json!({
-            "type": "string",
-            "description": "OWNER/REPO, or the address of a public GitHub repository. Example: facebook/react",
+    /// A failure of this side, or a 4xx whose text is written for the caller.
+    fn from_api(error: &ApiError) -> Self {
+        if error.is_server_error() {
+            tracing::warn!(?error, "MCP tool failed");
+            Self {
+                code: "unavailable",
+                message: format!(
+                    "gitdebt cannot answer now. Nothing is wrong with the arguments. Make the \
+                     same call again in {FAULT_RETRY_SECS} seconds."
+                ),
+                retry_after: Some(FAULT_RETRY_SECS),
+            }
+        } else if error.is_not_found() {
+            Self::not_found(error.to_string())
+        } else {
+            Self::invalid(error.to_string())
+        }
+    }
+
+    fn result(&self) -> Value {
+        let mut fields = json!({
+            "code": self.code,
+            "message": self.message,
+            "retryable": self.retry_after.is_some(),
         });
-        let day = |side: &str| json!({ "type": "string", "description": format!("{side} day, YYYY-MM-DD, included") });
-        let (title, description, properties, required) = match self {
-            Self::RepositoryReport => (
-                "Repository report",
-                "Stars, growth records, milestones and repository health (commits in the last 90 days and in the 90 before, contributors, fix-labelled changes, TODO movement) of one public GitHub repository. Use it to see if a dependency is popular and if people still work on it.",
-                json!({ "repository": repository }),
-                json!(["repository"]),
-            ),
-            Self::StarHistory => (
-                "Star history",
-                "The stars of one public GitHub repository over time: the total and the stars gained in each day, week, month or year.",
-                json!({
-                    "repository": repository,
-                    "interval": { "type": "string", "enum": ["day", "week", "month", "year"], "default": "month" },
-                    "from": day("First"),
-                    "to": day("Last"),
-                }),
-                json!(["repository"]),
-            ),
-            Self::CompareRepositories => (
-                "Compare repositories",
-                "Stars and recent growth of two to eight public GitHub repositories in one table, with a link to one chart of all.",
-                json!({
-                    "repositories": { "type": "array", "items": repository, "minItems": 2, "maxItems": MAX_COMPARED },
-                }),
-                json!(["repositories"]),
-            ),
-            Self::Profile => (
-                "GitHub profile",
-                "Total stars and README images of a GitHub user or organization, over its public repositories.",
-                json!({ "login": { "type": "string", "description": "The GitHub login. Example: vercel" } }),
-                json!(["login"]),
-            ),
-            Self::Leaderboard => (
-                "Repository leaderboard",
-                "Public GitHub repositories ranked by total stars or by stars gained in a period. Filters: language, owner and age.",
-                json!({
-                    "rank_by": { "type": "string", "enum": ["stars", "stars_gained"], "default": "stars" },
-                    "days": { "type": "integer", "enum": [1, 7, 30, 365], "default": 7, "description": "Period of the stars gained" },
-                    "language": { "type": "string", "description": "GitHub language name. Example: Rust" },
-                    "owner": { "type": "string", "description": "Only repositories of this login" },
-                    "created_within_days": { "type": "integer", "enum": [90, 365], "description": "Only repositories younger than this" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BOARD_ROWS, "default": 20 },
-                }),
-                json!([]),
-            ),
-            Self::ReadmeImages => (
-                "README images",
-                "Ready-to-paste snippets of star history charts, badges, cards and health charts for a README. Give `repository`, or `login` for a profile README. Without `image` it returns the main snippets and the ids of the others.",
-                json!({
-                    "repository": repository,
-                    "login": { "type": "string", "description": "GitHub login, for a profile README" },
-                    "image": { "type": "string", "description": "The id of one image, from an earlier answer" },
-                }),
-                json!([]),
-            ),
-            Self::CheckReadme => (
-                "Check README images",
-                "Finds the images in the README of a public GitHub repository that no longer load, with a replacement for each and the command that applies them. For a profile README, use LOGIN/LOGIN.",
-                json!({ "repository": repository }),
-                json!(["repository"]),
-            ),
-        };
+        if let Some(seconds) = self.retry_after {
+            fields["retry_after_seconds"] = seconds.into();
+        }
         json!({
-            "name": self.name(),
-            "title": title,
-            "description": description,
-            "inputSchema": {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-                "additionalProperties": false,
-            },
-            "annotations": {
-                "title": title,
-                "readOnlyHint": true,
-                "destructiveHint": false,
-                "idempotentHint": true,
-                "openWorldHint": true,
-            },
-        })
-    }
-
-    async fn run(self, state: &ApiState, client: &Client, arguments: Value) -> Answer {
-        match self {
-            Self::RepositoryReport => {
-                let asked: OneRepository = self.parse(arguments)?;
-                let (owner, repo) = repository(&asked.repository)?;
-                live(state, client, &format!("{owner}/{repo}")).await
-            }
-            Self::StarHistory => star_history(state, client, self.parse(arguments)?).await,
-            Self::CompareRepositories => compare(state, client, self.parse(arguments)?).await,
-            Self::Profile => {
-                let asked: ProfileArguments = self.parse(arguments)?;
-                live(state, client, &login(&asked.login)?).await
-            }
-            Self::Leaderboard => leaderboard(state, self.parse(arguments)?).await,
-            Self::ReadmeImages => readme_images(state, &self.parse(arguments)?),
-            Self::CheckReadme => {
-                let asked: OneRepository = self.parse(arguments)?;
-                let (owner, repo) = repository(&asked.repository)?;
-                live(state, client, &format!("fix/{owner}/{repo}")).await
-            }
-        }
-    }
-
-    fn parse<T: DeserializeOwned>(self, arguments: Value) -> Result<T, String> {
-        serde_json::from_value(arguments).map_err(|error| {
-            format!(
-                "The arguments of {} are not valid: {error}. tools/list has the schema.",
-                self.name()
-            )
+            "resultType": "complete",
+            "content": [{ "type": "text", "text": self.message }],
+            "structuredContent": fields,
+            "isError": true,
         })
     }
 }
 
-/// `owner/repo` from a slug or from an address on GitHub or gitdebt.
-fn repository(given: &str) -> Result<(String, String), String> {
-    let path = given
-        .trim()
-        .trim_start_matches("https://")
-        .trim_start_matches("http://");
-    let path = ["github.com/", "www.github.com/", "gitdebt.com/"]
-        .iter()
-        .find_map(|host| path.strip_prefix(host))
-        .unwrap_or(path);
-    let mut parts = path.split(['/', '?', '#']).filter(|part| !part.is_empty());
-    let owner = parts.next().unwrap_or_default().to_ascii_lowercase();
-    let repo = parts.next().unwrap_or_default().to_ascii_lowercase();
-    let repo = repo.strip_suffix(".git").unwrap_or(&repo).to_string();
-    let valid = crate::repo_endpoints::is_valid_slug;
-    if !valid(&owner) || !valid(&repo) || api::is_reserved_segment(&owner) {
-        return Err("Write the repository as OWNER/REPO, for example facebook/react.".to_string());
-    }
-    Ok((owner, repo))
-}
-
-fn login(given: &str) -> Result<String, String> {
-    let login = given
-        .trim()
-        .trim_start_matches("https://github.com/")
-        .trim_start_matches('@')
-        .to_ascii_lowercase();
-    if !crate::aggregate::is_valid_login(&login) || api::is_reserved_segment(&login) {
-        return Err("Write the login of a GitHub user or organization, for example vercel.".into());
-    }
-    Ok(login)
-}
-
-/// A failure of this side, or a 4xx whose text is written for the caller.
-fn api_failure(error: &ApiError) -> String {
-    if error.is_server_error() {
-        "gitdebt cannot answer now. Call the tool again in a few seconds.".to_string()
-    } else {
-        error.to_string()
+async fn run(tool: Tool, state: &ApiState, client: &Client, arguments: Value) -> Answer {
+    match tool {
+        Tool::RepositoryReport => answers::report(state, client, parse(tool, arguments)?).await,
+        Tool::StarHistory => answers::star_history(state, client, parse(tool, arguments)?).await,
+        Tool::CompareRepositories => answers::compare(state, client, parse(tool, arguments)?).await,
+        Tool::Profile => answers::profile(state, parse(tool, arguments)?).await,
+        Tool::Leaderboard => answers::leaderboard(state, parse(tool, arguments)?).await,
+        Tool::ReadmeImages => answers::readme_images(state, client, parse(tool, arguments)?).await,
+        Tool::CheckReadme => answers::check_readme(state, parse(tool, arguments)?).await,
     }
 }
 
-/// A document the site's Markdown route renders, by its path there.
-async fn live(state: &ApiState, client: &Client, path: &str) -> Answer {
-    let (status, text, retry_after) = api::live_markdown(state, client, path)
-        .await
-        .map_err(|error| api_failure(&error))?;
-    match (status, retry_after) {
-        (StatusCode::OK, None) => Ok(text),
-        (StatusCode::OK, Some(seconds)) => Ok(format!(
-            "{text}\nThe health figures are still being measured. For them, call this tool again \
-             in {seconds} seconds.\n"
-        )),
-        (StatusCode::ACCEPTED, seconds) => Ok(format!(
-            "{text}\nThe read is in the queue. Call this tool again in {} seconds.\n",
-            seconds.unwrap_or(30)
-        )),
-        _ => Err(text),
-    }
-}
-
-async fn star_history(state: &ApiState, client: &Client, asked: StarHistoryArguments) -> Answer {
-    let (owner, repo) = repository(&asked.repository)?;
-    let spec = RangeSpec {
-        range: DateRange::parse(asked.from.as_deref(), asked.to.as_deref())?,
-        rebase: false,
-    };
-    let read = state
-        .first_reads
-        .ensure(&format!("{owner}/{repo}"), client, DATA_WAIT)
-        .await
-        .map_err(|error| api_failure(&error.into()))?;
-    if read != FirstRead::Ready {
-        // The report says what is known about the repository, and why.
-        return live(state, client, &format!("{owner}/{repo}")).await;
-    }
-    let export = api::build_star_export(state, &owner, &repo, &spec)
-        .await
-        .map_err(|error| api_failure(&error))?;
-    let rows = by_interval(&export.series, asked.interval);
-    if rows.len() > MAX_ROWS {
-        return Err(format!(
-            "That is {} rows, and one answer has at most {MAX_ROWS}. Use a longer interval, or \
-             set `from` and `to`.",
-            thousands(rows.len() as i64)
-        ));
-    }
-    let api = api::markdown_api_origin(state).map_err(|error| api_failure(&error))?;
-    let site = &state.frontend_origin;
-    let slug = &export.repo;
-    let mut text = format!(
-        "# Stars of {slug}\n\nStars now: {}\n\n",
-        thousands(i64::try_from(export.total_stars).unwrap_or(i64::MAX))
-    );
-    if rows.is_empty() {
-        text.push_str("No star was added in this period.\n");
-    } else {
-        let mut csv = String::from("date,total,gained");
-        for row in &rows {
-            csv.push_str(&format!("\n{},{},{}", row.date, row.total, row.delta));
-        }
-        text.push_str(&fence("csv", &csv));
-        text.push_str(
-            "\n\nA date is the first day of its period. A period without a new star has no row.\n",
-        );
-    }
-    if export.approximate {
-        text.push_str(
-            "\nThis series counts star actions and cannot see removed stars. Say so, and do not \
-             call it a net count.\n",
-        );
-    }
-    text.push_str(&format!(
-        "\nChart: {api}/api/repos/{slug}/chart.svg\nPage: {site}/{slug}\n"
-    ));
-    Ok(text)
-}
-
-async fn compare(state: &ApiState, client: &Client, asked: CompareArguments) -> Answer {
-    let mut slugs = Vec::new();
-    for given in &asked.repositories {
-        let slug = repository(given)?;
-        if !slugs.contains(&slug) {
-            slugs.push(slug);
-        }
-    }
-    if !(2..=MAX_COMPARED).contains(&slugs.len()) {
-        return Err(format!(
-            "Give two to {MAX_COMPARED} different repositories."
-        ));
-    }
-    let legs = futures::future::try_join_all(
-        slugs
-            .iter()
-            .map(|(owner, repo)| api::comparison_leg(state, client, owner, repo, true)),
-    )
-    .await
-    .map_err(|error| api_failure(&error))?;
-    let missing: Vec<&str> = legs
-        .iter()
-        .filter(|leg| leg.not_public)
-        .map(|leg| leg.leg.slug.as_str())
-        .collect();
-    if !missing.is_empty() {
-        return Err(format!(
-            "Not public on GitHub: {}. Check the names, then compare again.",
-            missing.join(", ")
-        ));
-    }
-    let api = api::markdown_api_origin(state).map_err(|error| api_failure(&error))?;
-    let retry_after = legs.iter().filter_map(|leg| leg.retry_after).max();
-    let legs: Vec<_> = legs.into_iter().map(|leg| leg.leg).collect();
-    let mut text = crate::agent_pages::render_star_table(&legs, &state.frontend_origin, api);
-    if let Some(seconds) = retry_after {
-        text.push_str(&format!(
-            "\nNot every repository is read yet. Call this tool again in {seconds} seconds.\n"
-        ));
-    }
-    Ok(text)
-}
-
-async fn leaderboard(state: &ApiState, asked: LeaderboardArguments) -> Answer {
-    let metric = match asked.rank_by {
-        RankBy::Stars => "stars",
-        RankBy::StarsGained => "velocity",
-    };
-    let query = LeaderboardQuery {
-        metric: Some(metric.to_string()),
-        window: asked.days,
-        per: Some(asked.limit.unwrap_or(20).clamp(1, MAX_BOARD_ROWS)),
-        page: None,
-        language: asked.language,
-        created: asked.created_within_days,
-        owner: asked.owner,
-    };
-    let board = leaderboard_markdown(state, &query)
-        .await
-        .map_err(|error| api_failure(&error))?;
-    Ok(format!(
-        "# Repository leaderboard\n\n{board}\n\nPage: {}/leaderboard\n",
-        state.frontend_origin
-    ))
-}
-
-fn readme_images(state: &ApiState, asked: &ReadmeImagesArguments) -> Answer {
-    let (subject, assets) = match (&asked.repository, &asked.login) {
-        (Some(given), None) => {
-            let (owner, repo) = repository(given)?;
-            let slug = format!("{owner}/{repo}");
-            let assets = repo_embed_assets(&slug);
-            (slug, assets)
-        }
-        (None, Some(given)) => {
-            let login = login(given)?;
-            let assets = profile_embed_assets(&login);
-            (login, assets)
-        }
-        _ => {
-            return Err(
-                "Give `repository` for a project README, or `login` for a profile README.".into(),
-            );
-        }
-    };
-    let api = api::markdown_api_origin(state).map_err(|error| api_failure(&error))?;
-    let link = readme_link(&state.frontend_origin, &format!("/{subject}"));
-    images_text(&subject, &assets, asked.image.as_deref(), api, &link)
-}
-
-fn images_text(
-    subject: &str,
-    assets: &[EmbedAsset],
-    image: Option<&str>,
-    api: &str,
-    link: &str,
-) -> Answer {
-    let ids = || {
-        assets
-            .iter()
-            .map(|asset| asset.id)
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let (shown, others): (Vec<_>, Vec<_>) = assets.iter().partition(|asset| match image {
-        Some(id) => asset.id == id,
-        None => asset.group == EmbedGroup::Headline,
-    });
-    if shown.is_empty() {
-        return Err(format!(
-            "There is no image with this id. The ids are {}.",
-            ids()
-        ));
-    }
-    let mut sections = vec![format!("# README images of {subject}")];
-    sections.extend(shown.iter().map(|asset| asset_section(api, asset, link)));
-    if image.is_none() {
-        sections.push(format!(
-            "## More images\n\nCall this tool again with `image` set to an id.\n\n{}",
-            table(
-                &["id", "Image", "What it shows"],
-                &others
-                    .iter()
-                    .map(|asset| vec![
-                        format!("`{}`", asset.id),
-                        asset.name.to_string(),
-                        asset.purpose.to_string(),
-                    ])
-                    .collect::<Vec<_>>()
-            )
-        ));
-        sections.push(rules_section());
-    }
-    Ok(format!("{}\n", sections.join("\n\n")))
+/// The arguments of a tool. The error names the argument that is not known or
+/// not right, and the ones the tool takes.
+fn parse<T: DeserializeOwned>(tool: Tool, arguments: Value) -> Result<T, Refusal> {
+    serde_json::from_value(arguments).map_err(|error| {
+        let schema = &tool.describe()["inputSchema"]["properties"];
+        let takes: Vec<&str> = schema
+            .as_object()
+            .map(|properties| properties.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        Refusal::invalid(format!(
+            "{} did not run: {error}. Its arguments are {}.",
+            tool.name(),
+            takes.join(", ")
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -883,24 +503,28 @@ mod tests {
     }
 
     #[test]
-    fn tools_are_listed_without_a_session_and_have_closed_schemas() {
+    fn tools_are_listed_without_a_session() {
         let (status, answer) = ask(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }));
         assert_eq!(status, StatusCode::OK);
         let tools = answer["result"]["tools"].as_array().expect("tools");
         assert_eq!(tools.len(), Tool::ALL.len());
-        for tool in tools {
-            assert_eq!(tool["annotations"]["readOnlyHint"], true);
-            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-            let properties = tool["inputSchema"]["properties"]
-                .as_object()
-                .expect("properties");
-            for required in tool["inputSchema"]["required"]
-                .as_array()
-                .expect("required")
-            {
-                assert!(properties.contains_key(required.as_str().expect("name")));
-            }
-        }
+    }
+
+    #[test]
+    fn a_refusal_says_in_fields_if_another_try_can_help() {
+        let result = Refusal::from_api(&ApiError::unavailable("a reason for the log")).result();
+        assert_eq!(result["isError"], true);
+        assert_eq!(result["structuredContent"]["retryable"], true);
+        assert_eq!(
+            result["structuredContent"]["retry_after_seconds"],
+            FAULT_RETRY_SECS
+        );
+        assert!(!result.to_string().contains("a reason for the log"));
+
+        let result = Refusal::from_api(&ApiError::not_found("no such page")).result();
+        assert_eq!(result["structuredContent"]["code"], "not_found");
+        assert_eq!(result["structuredContent"]["retryable"], false);
+        assert_eq!(result["content"][0]["text"], "no such page");
     }
 
     #[test]
@@ -923,49 +547,15 @@ mod tests {
         let batch = json!([{ "jsonrpc": "2.0", "id": 1, "method": "ping" }]);
         assert_eq!(ask(&batch).1["error"]["code"], INVALID_REQUEST);
 
-        let error = Tool::RepositoryReport
-            .parse::<OneRepository>(json!({ "repo": "facebook/react" }))
-            .err()
-            .expect("an unknown argument is refused");
-        assert!(error.contains("expected `repository`"), "{error}");
-    }
-
-    #[test]
-    fn a_repository_is_read_from_a_slug_or_an_address() {
-        let react = Ok(("facebook".to_string(), "react".to_string()));
-        for given in [
-            "facebook/react",
-            " Facebook/React ",
-            "https://github.com/facebook/react",
-            "https://github.com/facebook/react.git",
-            "https://github.com/facebook/react/issues?q=1",
-            "github.com/facebook/react",
-            "https://gitdebt.com/facebook/react",
-        ] {
-            assert_eq!(repository(given), react, "{given}");
+        let refusal = parse::<answers::OneRepository>(
+            Tool::RepositoryReport,
+            json!({ "repo": "facebook/react" }),
+        )
+        .err()
+        .expect("an unknown argument is refused");
+        assert_eq!(refusal.code, "invalid_argument");
+        for part in ["unknown field `repo`", "Its arguments are repository."] {
+            assert!(refusal.message.contains(part), "{}", refusal.message);
         }
-        for given in ["react", "", "a b/c", "docs/api", "https://example.com/"] {
-            assert!(repository(given).is_err(), "{given}");
-        }
-        assert_eq!(login("@Vercel"), Ok("vercel".to_string()));
-        assert!(login("a/b").is_err());
-    }
-
-    #[test]
-    fn readme_images_show_the_main_snippets_and_name_the_rest() {
-        let assets = repo_embed_assets("facebook/react");
-        let api = "https://api.gitdebt.com";
-        let link = readme_link("https://gitdebt.com", "/facebook/react");
-        let main = images_text("facebook/react", &assets, None, api, &link).expect("images");
-        assert!(main.contains("/api/repos/facebook/react/chart.svg"));
-        for asset in &assets {
-            let named = main.contains(&format!("### {}\n", asset.name));
-            let listed = main.contains(&format!("| `{}` |", asset.id));
-            assert!(named != listed, "{}", asset.id);
-            let one = images_text("facebook/react", &assets, Some(asset.id), api, &link);
-            assert!(one.expect("one image").contains(asset.name));
-        }
-        let wrong = images_text("facebook/react", &assets, Some("nope"), api, &link);
-        assert!(wrong.expect_err("unknown id").contains(assets[0].id));
     }
 }

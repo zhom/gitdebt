@@ -146,6 +146,16 @@ pub fn accumulate(deltas: &[(NaiveDate, i64)]) -> Vec<DayStat> {
     out
 }
 
+/// Stars gained on the `days` dates that end on `last`.
+pub(crate) fn gained(deltas: &[(NaiveDate, i64)], last: NaiveDate, days: i64) -> i64 {
+    let before = last - chrono::Duration::days(days);
+    deltas
+        .iter()
+        .filter(|(date, _)| *date > before && *date <= last)
+        .map(|(_, delta)| (*delta).max(0))
+        .sum()
+}
+
 /// Convert per-day deltas to the cumulative point representation used by
 /// chart renderers. One point per active UTC day is sufficient for a
 /// calendar-scale star-history chart and bounds a 3.5M-star repository to a
@@ -218,6 +228,25 @@ impl Interval {
             "month" => Ok(Self::Month),
             "year" => Ok(Self::Year),
             _ => Err("invalid interval (expected day, week, month, or year)"),
+        }
+    }
+
+    /// The first day of each period from the one that holds `first` to the one
+    /// that holds `last`, oldest first, and one more than `limit` at most.
+    pub(crate) fn periods(self, first: NaiveDate, last: NaiveDate, limit: usize) -> Vec<NaiveDate> {
+        std::iter::successors(Some(self.start(first)), |start| self.next(*start))
+            .take_while(|start| *start <= last)
+            .take(limit + 1)
+            .collect()
+    }
+
+    /// The first day after the period that starts on `start`.
+    pub(crate) fn next(self, start: NaiveDate) -> Option<NaiveDate> {
+        match self {
+            Self::Day => start.succ_opt(),
+            Self::Week => start.checked_add_days(chrono::Days::new(7)),
+            Self::Month => start.checked_add_months(chrono::Months::new(1)),
+            Self::Year => start.checked_add_months(chrono::Months::new(12)),
         }
     }
 
@@ -364,6 +393,32 @@ mod tests {
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn periods_cover_a_range_without_gaps() {
+        let (first, last) = (d("2024-01-31"), d("2024-03-01"));
+        assert_eq!(Interval::Day.periods(first, last, 400).len(), 31);
+        assert_eq!(
+            Interval::Month.periods(first, last, 400),
+            [d("2024-01-01"), d("2024-02-01"), d("2024-03-01")]
+        );
+        assert_eq!(Interval::Year.periods(first, last, 400), [d("2024-01-01")]);
+        let weeks = Interval::Week.periods(first, last, 400);
+        assert_eq!((weeks.len(), weeks[0]), (5, d("2024-01-29")));
+        assert_eq!(Interval::Day.periods(first, last, 3).len(), 4);
+    }
+
+    #[test]
+    fn a_window_ends_on_its_last_date() {
+        let days = [
+            (d("2024-01-01"), 5),
+            (d("2024-01-02"), 7),
+            (d("2024-01-09"), 1),
+        ];
+        assert_eq!(gained(&days, d("2024-01-08"), 7), 7);
+        assert_eq!(gained(&days, d("2024-01-09"), 7), 1);
+        assert_eq!(gained(&days, d("2024-06-01"), 30), 0);
     }
 
     #[test]

@@ -77,7 +77,7 @@ struct Source {
 
 #[derive(Serialize)]
 struct PackageRepo {
-    system: &'static str,
+    system: String,
     name: String,
     repo: Option<String>,
 }
@@ -226,47 +226,54 @@ async fn look_up(system: System, name: &str) -> Result<Source> {
     })
 }
 
-/// `GET /api/packages/{system}/{name}` answers `{system,name,repo}`, where
-/// `repo` is null for a package that names no GitHub repository.
-async fn package_json(
-    State(state): State<ApiState>,
-    Path((system, name)): Path<(String, String)>,
-) -> Result<impl IntoResponse, ApiError> {
-    let system = System::parse(&system).ok_or_else(|| {
+/// The repository of a package, as `owner/repo` in the letter case of its
+/// registry, or `None` when the package names no GitHub repository.
+pub(crate) async fn repository_of(
+    state: &ApiState,
+    system: &str,
+    name: &str,
+) -> Result<Option<String>, ApiError> {
+    let system = System::parse(system).ok_or_else(|| {
         ApiError::bad_request("system must be npm, cargo, pypi, go, maven, nuget or rubygems")
     })?;
-    if !is_valid_name(&name) {
+    if !is_valid_name(name) {
         return Err(ApiError::bad_request("invalid package name"));
     }
     let cache = &state.analyzer.cache;
     let source = format!("repo:{}", system.as_str());
     let stored =
         |body: Option<String>| body.and_then(|body| serde_json::from_str::<Source>(&body).ok());
-    let found = match stored(cache.get_usage_fresh(&source, &name, TTL).await?) {
+    let found = match stored(cache.get_usage_fresh(&source, name, TTL).await?) {
         Some(found) => found,
-        None => match look_up(system, &name).await {
+        None => match look_up(system, name).await {
             Ok(found) => {
                 let body = serde_json::to_string(&found).context("encode package source")?;
-                cache.put_usage(&source, &name, &body).await?;
+                cache.put_usage(&source, name, &body).await?;
                 found
             }
             Err(error) => {
                 tracing::warn!(system = system.as_str(), %error, "package lookup failed");
-                stored(cache.get_usage_any(&source, &name).await?)
+                stored(cache.get_usage_any(&source, name).await?)
                     .ok_or_else(|| ApiError::unavailable("package lookup failed"))?
             }
         },
     };
+    Ok(found.repo)
+}
+
+/// `GET /api/packages/{system}/{name}` answers `{system,name,repo}`, where
+/// `repo` is null for a package that names no GitHub repository.
+async fn package_json(
+    State(state): State<ApiState>,
+    Path((system, name)): Path<(String, String)>,
+) -> Result<impl IntoResponse, ApiError> {
+    let repo = repository_of(&state, &system, &name).await?;
     Ok((
         [(
             header::CACHE_CONTROL,
             HeaderValue::from_static("public, s-maxage=86400, max-age=3600"),
         )],
-        Json(PackageRepo {
-            system: system.as_str(),
-            name,
-            repo: found.repo,
-        }),
+        Json(PackageRepo { system, name, repo }),
     ))
 }
 

@@ -741,23 +741,75 @@ pub(crate) async fn markdown(
     api: &str,
 ) -> Result<String, ApiError> {
     let report = check(state, owner, repo).await?;
-    Ok(page(&report, api))
+    let slug = format!("{owner}/{repo}");
+    Ok(format!(
+        "{}\nMore images for this README, each with its snippet: {api}/api/md/{}\n",
+        page(&report, api, usize::MAX),
+        if owner.eq_ignore_ascii_case(repo) {
+            owner
+        } else {
+            &slug
+        }
+    ))
 }
 
-fn page(report: &Report, api: &str) -> String {
+/// Rows of the MCP tool's table. The command repairs the others too.
+const TOOL_ROWS: usize = 25;
+
+/// The same check for the MCP tool, with the way to repair a README without a
+/// checkout.
+pub(crate) async fn tool_markdown(
+    state: &ApiState,
+    owner: &str,
+    repo: &str,
+    api: &str,
+) -> Result<String, ApiError> {
+    let report = check(state, owner, repo).await?;
+    let mut out = page(&report, api, TOOL_ROWS);
+    if report.replaced > 0 {
+        out.push_str(&format!(
+            "\nWithout a checkout: open {} and paste the whole fixed file.\n",
+            report.edit_url
+        ));
+    }
+    let unknown = report
+        .images
+        .iter()
+        .filter(|one| one.status == Status::Unknown)
+        .count();
+    if unknown > 0 {
+        out.push_str(&format!(
+            "\n{unknown} of the {} images gave no clear answer (a time limit or a block for \
+             programs). They are not counted as broken.\n",
+            report.images.len()
+        ));
+    }
+    Ok(out)
+}
+
+fn page(report: &Report, api: &str, rows: usize) -> String {
     let slug = format!("{}/{}", report.owner, report.repo);
     let mut out = format!("# Broken images in {} of {slug}\n\n", report.path);
-    if report.broken == 0 {
+    if report.images.is_empty() {
+        out.push_str("This README has no images.\n");
+    } else if report.broken == 0 {
         out.push_str(&format!(
             "None of the {} images is broken.\n",
             report.images.len()
         ));
     } else {
+        out.push_str(&format!(
+            "{} of the {} images no longer load. Replacements: {}.\n\n",
+            report.broken,
+            report.images.len(),
+            report.replaced
+        ));
         out.push_str("| Line | Broken image | Why | Replacement |\n| --- | --- | --- | --- |\n");
         for image in report
             .images
             .iter()
             .filter(|one| one.status == Status::Broken)
+            .take(rows)
         {
             out.push_str(&format!(
                 "| {} | `{}` | {} | {} |\n",
@@ -771,6 +823,12 @@ fn page(report: &Report, api: &str) -> String {
             ));
         }
         out.push('\n');
+        if report.broken > rows {
+            out.push_str(&format!(
+                "{} more: {api}/api/readme/{slug}/check.json\n\n",
+                report.broken - rows
+            ));
+        }
     }
     if report.replaced > 0 {
         out.push_str(&format!(
@@ -779,14 +837,6 @@ fn page(report: &Report, api: &str) -> String {
              Only the addresses of broken images change. The replacements need no account and no token.\n"
         ));
     }
-    out.push_str(&format!(
-        "\nMore images for this README, each with its snippet: {api}/api/md/{}\n",
-        if report.owner.eq_ignore_ascii_case(&report.repo) {
-            report.owner.clone()
-        } else {
-            slug
-        }
-    ));
     out
 }
 
@@ -1013,10 +1063,13 @@ mod tests {
 
     #[test]
     fn the_agent_page_holds_one_command_and_every_broken_line() {
-        let text = page(&sample(), "https://api.gitdebt.com");
+        let text = page(&sample(), "https://api.gitdebt.com", usize::MAX);
+        assert!(text.contains("2 of the 3 images no longer load. Replacements: 1."));
         assert!(text.contains("curl -fsSL https://api.gitdebt.com/api/readme/ada/ada/fix.patch | git apply --allow-empty"));
         assert!(text.contains("| 2 |") && text.contains("| 3 |") && !text.contains("x.dev/ok.svg"));
-        assert!(text.contains("https://api.gitdebt.com/api/md/ada\n"));
+        let short = page(&sample(), "https://api.gitdebt.com", 1);
+        assert!(short.contains("| 2 |") && !short.contains("| 3 |"));
+        assert!(short.contains("1 more: https://api.gitdebt.com/api/readme/ada/ada/check.json"));
     }
 
     #[test]

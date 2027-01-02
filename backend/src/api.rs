@@ -1318,8 +1318,6 @@ async fn memoized_page(
     Ok(serde_json::from_str(&payload)?)
 }
 
-/// Resolve one report from Postgres, after the first read and with the health
-/// analysis it needs in the queue.
 async fn build_report(
     state: &ApiState,
     client: &Client,
@@ -1328,6 +1326,83 @@ async fn build_report(
     slug: &str,
     enqueue: bool,
 ) -> Result<MarkdownPage, ApiError> {
+    let report = resolve_report(state, client, owner, repo, slug, enqueue, ANALYSIS_WAIT).await?;
+    Ok(MarkdownPage::live(
+        report.status,
+        &format!("/{slug}"),
+        crate::agent_report::render(&report.view),
+    )
+    .until(report.retry_after))
+}
+
+/// How long the MCP tool waits for a first analysis. With the first star read
+/// this stays under the 60 seconds after which a client gives up.
+pub(crate) const TOOL_ANALYSIS_WAIT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(debug_assertions) { 1 } else { 20 });
+
+/// The windows of recent growth that the MCP tools give, in days.
+const TOOL_WINDOWS: [i64; 4] = [7, 30, 90, 365];
+
+/// The report as the MCP tool gives it: its status, its text, and the seconds
+/// after which to ask again. The text is empty unless the star history is
+/// there.
+pub(crate) async fn tool_report(
+    state: &ApiState,
+    client: &Client,
+    owner: &str,
+    repo: &str,
+) -> Result<(StatusCode, String, Option<u64>), ApiError> {
+    let slug = crate::analyzer::repo_key(owner, repo);
+    let page = memoized_page(state, format!("report.tool:{slug}"), async {
+        let report =
+            resolve_report(state, client, owner, repo, &slug, true, TOOL_ANALYSIS_WAIT).await?;
+        let cache = &state.analyzer.cache;
+        let summary = cache.get_repo_summary(&slug).await?;
+        let read_on = summary
+            .as_ref()
+            .and_then(|summary| summary.stargazers_fetched_at)
+            .map(|at| at.date_naive());
+        let recent = match read_on {
+            Some(day) if report.status == StatusCode::OK => {
+                let deltas = export::load_day_deltas(cache.db(), &slug).await?;
+                TOOL_WINDOWS
+                    .map(|days| (days, export::gained(&deltas, day, days)))
+                    .to_vec()
+            }
+            _ => Vec::new(),
+        };
+        let facts = crate::agent_report::ToolFacts {
+            description: summary
+                .as_ref()
+                .and_then(|summary| summary.description.clone()),
+            moved_to: summary.and_then(|summary| summary.moved_to),
+            read_on,
+            recent,
+        };
+        let text = crate::agent_report::render_for_tool(&report.view, &facts).unwrap_or_default();
+        Ok(MarkdownPage::live(report.status, &format!("/{slug}"), text).until(report.retry_after))
+    })
+    .await?;
+    Ok((page.status(), page.body, page.retry_after))
+}
+
+struct ResolvedReport {
+    view: crate::agent_report::ReportView,
+    status: StatusCode,
+    retry_after: Option<u64>,
+}
+
+/// Resolve one report from Postgres, after the first read and with the health
+/// analysis it needs in the queue. `wait` is for a first analysis.
+async fn resolve_report(
+    state: &ApiState,
+    client: &Client,
+    owner: &str,
+    repo: &str,
+    slug: &str,
+    enqueue: bool,
+    wait: std::time::Duration,
+) -> Result<ResolvedReport, ApiError> {
     let read = first_read_of(state, slug, client, enqueue).await?;
     let result = if enqueue {
         analyze_repo(owner, repo, &state.analyzer).await?
@@ -1342,17 +1417,16 @@ async fn build_report(
             similar: Vec::new(),
         },
     };
-    let canonical = format!("/{slug}");
     let db = state.analyzer.cache.db();
     if result.not_found || read == FirstRead::NotPublic {
         view.state = crate::agent_report::ReportState::NotPublic {
             similar: similar_repos(db, owner, repo).await?,
         };
-        return Ok(MarkdownPage::live(
-            StatusCode::NOT_FOUND,
-            &canonical,
-            crate::agent_report::render(&view),
-        ));
+        return Ok(ResolvedReport {
+            view,
+            status: StatusCode::NOT_FOUND,
+            retry_after: None,
+        });
     }
 
     let mut analysis = analysis_state(db, slug).await?;
@@ -1368,7 +1442,7 @@ async fn build_report(
     let mut health_retry = None;
     if enqueue && !analysis.terminal {
         if result.history_complete && !analysis.complete {
-            match first_analysis(state, slug, ANALYSIS_WAIT).await? {
+            match first_analysis(state, slug, wait).await? {
                 FirstAnalysis::Done => analysis.complete = true,
                 FirstAnalysis::Later { retry_after } => health_retry = Some(retry_after),
                 FirstAnalysis::Unavailable => analysis.terminal = true,
@@ -1419,12 +1493,11 @@ async fn build_report(
                 },
                 health,
             }));
-        return Ok(MarkdownPage::live(
-            StatusCode::OK,
-            &canonical,
-            crate::agent_report::render(&view),
-        )
-        .until(health_retry));
+        return Ok(ResolvedReport {
+            view,
+            status: StatusCode::OK,
+            retry_after: health_retry,
+        });
     }
 
     let stars = star_queue_state(db, slug).await;
@@ -1442,12 +1515,11 @@ async fn build_report(
         queue_position: stars.position,
         queue_depth: result.queued,
     });
-    Ok(MarkdownPage::live(
-        StatusCode::ACCEPTED,
-        &canonical,
-        crate::agent_report::render(&view),
-    )
-    .until(Some(read.retry_after().unwrap_or(PAGE_RETRY_SECS))))
+    Ok(ResolvedReport {
+        view,
+        status: StatusCode::ACCEPTED,
+        retry_after: Some(read.retry_after().unwrap_or(PAGE_RETRY_SECS)),
+    })
 }
 
 /// Known repositories that a wrong slug probably meant: the same name under
@@ -1776,18 +1848,6 @@ async fn agent_md_response(
     }
     let page = render_agent_md(state, client, path, enqueue).await?;
     Ok(page.respond(&state.frontend_origin))
-}
-
-/// The Markdown of a repository, a login or another subject the API renders
-/// itself, for a caller inside the process: its status, its text, and the
-/// seconds after which to ask again when a part of it is still measured.
-pub(crate) async fn live_markdown(
-    state: &ApiState,
-    client: &Client,
-    path: &str,
-) -> Result<(StatusCode, String, Option<u64>), ApiError> {
-    let page = render_agent_md(state, client, path, true).await?;
-    Ok((page.status(), page.body, page.retry_after))
 }
 
 /// The one thing every Markdown body needs and cannot invent: this API's own
@@ -2390,7 +2450,7 @@ async fn user_analyze(
 /// once per login per TTL no matter how many distinct chart render keys
 /// (theme/axis/`from`/`to`) are requested. Errors are never memoized:
 /// `LoginNotFound` re-reads a cheap tombstone row and `Busy` should retry.
-async fn build_user_aggregate(
+pub(crate) async fn build_user_aggregate(
     state: &ApiState,
     login: &str,
 ) -> Result<std::sync::Arc<aggregate::UserAggregate>, ApiError> {
@@ -2641,7 +2701,7 @@ pub(crate) async fn load_profile_scope(
     let rows = sqlx::query(
         "SELECT repo FROM repos \
          WHERE repo LIKE $1 || '/%' \
-           AND NOT missing \
+           AND NOT missing AND moved_to IS NULL \
            AND metadata_fetched_at IS NOT NULL \
          ORDER BY star_count DESC NULLS LAST, repo ASC \
          LIMIT $2",
@@ -2709,17 +2769,17 @@ pub(crate) async fn load_visionary_repos(
     Ok(out)
 }
 
-struct UserContributionTotals {
-    authored_commits: i64,
-    contributed_repos: i64,
+pub(crate) struct UserContributionTotals {
+    pub(crate) authored_commits: i64,
+    pub(crate) contributed_repos: i64,
     owned_repos: i64,
-    external_repos: i64,
+    pub(crate) external_repos: i64,
     owned_commits: i64,
     external_commits: i64,
     first_at: Option<DateTime<Utc>>,
 }
 
-async fn load_user_contribution_totals(
+pub(crate) async fn load_user_contribution_totals(
     pool: &sqlx::PgPool,
     login: &str,
 ) -> Result<UserContributionTotals, ApiError> {
@@ -2776,7 +2836,7 @@ async fn load_user_stats(db: &crate::db::Db, login: &str) -> Result<UserStats, A
          FROM repos \
          LEFT JOIN repo_history history ON history.repo = repos.repo \
          WHERE repos.repo LIKE $1 || '/%' \
-           AND NOT repos.missing \
+           AND NOT repos.missing AND repos.moved_to IS NULL \
            AND repos.metadata_fetched_at IS NOT NULL",
     )
     .bind(login)
@@ -3127,7 +3187,7 @@ pub(crate) async fn user_stat_revision(
          FROM repos \
          JOIN repo_history history ON history.repo = repos.repo \
          WHERE repos.repo LIKE $1 || '/%' \
-           AND NOT repos.missing \
+           AND NOT repos.missing AND repos.moved_to IS NULL \
            AND repos.metadata_fetched_at IS NOT NULL \
            AND history.last_analyzed_at IS NOT NULL",
     )
@@ -5159,12 +5219,12 @@ async fn usage_webp(
 // Badges
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-struct EarnedRepoBadge {
-    id: &'static str,
-    label: &'static str,
-    detail: String,
-    earned: bool,
-    pending: bool,
+pub(crate) struct EarnedRepoBadge {
+    pub(crate) id: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) detail: String,
+    pub(crate) earned: bool,
+    pub(crate) pending: bool,
 }
 
 #[derive(Debug, Default)]
@@ -5240,7 +5300,7 @@ fn evaluate_repo_badges(
     ]
 }
 
-async fn load_repo_badges(
+pub(crate) async fn load_repo_badges(
     state: &ApiState,
     repo_full: &str,
 ) -> Result<Vec<EarnedRepoBadge>, ApiError> {
@@ -5331,14 +5391,16 @@ async fn load_repo_badges(
     ))
 }
 
-struct ContributorReadinessSignal {
+pub(crate) struct ContributorReadinessSignal {
     present: usize,
     total: usize,
     ready: bool,
 }
 
 /// The contributor-ready signal, from the readiness row or its absence.
-fn contributor_ready_badge(readiness: Option<&ContributorReadinessSignal>) -> EarnedRepoBadge {
+pub(crate) fn contributor_ready_badge(
+    readiness: Option<&ContributorReadinessSignal>,
+) -> EarnedRepoBadge {
     let (detail, earned, pending) = match readiness {
         Some(value) => (
             format!("{}/{} project guides", value.present, value.total),
@@ -5356,7 +5418,7 @@ fn contributor_ready_badge(readiness: Option<&ContributorReadinessSignal>) -> Ea
     }
 }
 
-async fn load_contributor_readiness(
+pub(crate) async fn load_contributor_readiness(
     state: &ApiState,
     repo: &str,
 ) -> Result<Option<ContributorReadinessSignal>, ApiError> {
@@ -6697,7 +6759,7 @@ async fn load_user_card_data(
            ON active.repo = repos.repo \
           AND active.status IN ('pending', 'in_progress') \
          WHERE repos.repo LIKE $1 || '/%' \
-           AND NOT repos.missing \
+           AND NOT repos.missing AND repos.moved_to IS NULL \
            AND repos.metadata_fetched_at IS NOT NULL",
     )
     .bind(login)
@@ -7933,6 +7995,10 @@ impl ApiError {
         self.status.is_server_error()
     }
 
+    pub(crate) fn is_not_found(&self) -> bool {
+        self.status == StatusCode::NOT_FOUND
+    }
+
     /// Reconstruct a shareable copy of this error. `moka`'s single-flight
     /// `try_get_with` hands a failed init back to every coalesced waiter as
     /// `Arc<ApiError>` (the inner `anyhow::Error` isn't `Clone`, so we can't
@@ -8252,6 +8318,7 @@ pub(crate) mod tests {
             history_coverage_end: None,
             created_at: None,
             view_count: 7,
+            moved_to: None,
             ..crate::cache::RepoSummary::default()
         };
 
@@ -8300,6 +8367,7 @@ pub(crate) mod tests {
             history_coverage_end: None,
             created_at: None,
             view_count: 0,
+            moved_to: None,
             ..crate::cache::RepoSummary::default()
         };
         assert_eq!(history_source_key(Some(&summary)), "archive");

@@ -279,26 +279,6 @@ fn star_sections(legs: &[&ComparisonLeg], api: &str) -> Vec<String> {
     sections
 }
 
-/// Two to eight repositories side by side, for the MCP tool. A pair has a page
-/// of its own; a larger set has only the comparison builder.
-pub(crate) fn render_star_table(legs: &[ComparisonLeg], site: &str, api: &str) -> String {
-    let (site, api) = (origin(site), origin(api));
-    let repos = encode_query_value(
-        &legs
-            .iter()
-            .map(|leg| leg.slug.as_str())
-            .collect::<Vec<_>>()
-            .join(","),
-    );
-    let page = format!("{site}/compare?repos={repos}");
-    let mut sections = vec![document_header("Star history compared", &page)];
-    sections.extend(star_sections(&legs.iter().collect::<Vec<_>>(), api));
-    sections.push(format!(
-        "One chart of all: {api}/api/chart.svg?repos={repos}&rebase=1"
-    ));
-    document(&sections)
-}
-
 /// One repository's star evidence. Built from the leg's own figures or from
 /// nothing at all — there is no path here that reads a number out of an absent
 /// summary, which is what makes a fabricated `0` unreachable.

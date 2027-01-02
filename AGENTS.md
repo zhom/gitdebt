@@ -54,7 +54,9 @@ that a change can silently break.
 - One exception, for agents that check a dependency: the Markdown reports and
   the MCP tools always print both commit figures, of the last 90 days and of the
   90 before, also when the newer one is lower or zero. They print them without a
-  comment. The web pages, charts, badges and cards keep the rule above.
+  comment. The MCP tools print a zero of stars gained in the same way: a row that
+  is missing makes an agent guess. The web pages, charts, badges and cards keep
+  the rule above.
 - Star history comes from GitHub's own star-history endpoint
   (`GET /repos/{o}/{r}/stargazers/history`, public since September 2026):
   current stargazers counted per calendar day, exact, net of unstars, and
@@ -114,8 +116,10 @@ Read the relevant module before changing it. Important backend modules:
   GIF. `robot_card.rs` is the README image, `robot_reel.rs` the logo alone
 - `people.rs`: projects a person helped build, joined early, and their crew
 - `readme_fix.rs`, `readme_check.rs`: dead README images and what replaces them
-- `mcp.rs`: the MCP server at `/mcp`. A tool answers with the Markdown that the
-  pages use
+- `mcp.rs`: the MCP server at `/mcp`. `mcp/tools.rs` has the names and
+  descriptions, `mcp/subject.rs` reads names and dates, `mcp/answers.rs` writes
+  the answers. `mcp-evals/prompts.json` tests which tool a model picks: run it
+  after each change of a name, description, schema or the instructions
 - `site_pages.rs`, `endpoints.rs`: the site's page list and the endpoint list,
   which name the closest address in a 404
 - `bot.rs`: the `@gitdebt` mention bot; `assets/bot-commands.json` is its one

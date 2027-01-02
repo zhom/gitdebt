@@ -431,6 +431,43 @@ pub(crate) async fn leaderboard_markdown(
     .await
 }
 
+/// One board for the MCP tool: its rows as a table, and what a reader has to
+/// know to ask for the next rows or to change a filter that matches nothing.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct ToolBoard {
+    pub(crate) table: String,
+    pub(crate) shown: usize,
+    pub(crate) total: i64,
+    pub(crate) as_of: Option<NaiveDate>,
+    /// The languages with the most repositories, by their GitHub names.
+    pub(crate) languages: Vec<String>,
+}
+
+pub(crate) async fn tool_board(
+    state: &ApiState,
+    q: &LeaderboardQuery,
+) -> Result<ToolBoard, ApiError> {
+    let params = Params::parse(q).map_err(ApiError::bad_request)?;
+    let db = state.analyzer.cache.db().clone();
+    let key = format!("tool:{}", params.cache_key());
+    let json = single_flight(&state.leaderboard_cache, key, async move {
+        let board = load_board(&db, &params).await?;
+        Ok(serde_json::to_string(&ToolBoard {
+            table: board_rows(&board),
+            shown: board.repos.len(),
+            total: board.total,
+            as_of: board.as_of,
+            languages: board
+                .languages
+                .into_iter()
+                .map(|language| language.name)
+                .collect(),
+        })?)
+    })
+    .await?;
+    Ok(serde_json::from_str(&json)?)
+}
+
 /// `/leaderboard` as a document: the two boards a reader opens it for, and how
 /// to ask for the others.
 pub(crate) async fn leaderboard_page(state: &ApiState, api: &str) -> Result<String, ApiError> {
@@ -461,7 +498,7 @@ pub(crate) async fn leaderboard_page(state: &ApiState, api: &str) -> Result<Stri
     ]))
 }
 
-fn board_table(board: &Board) -> String {
+fn board_rows(board: &Board) -> String {
     let rows: Vec<Vec<String>> = board
         .repos
         .iter()
@@ -476,14 +513,21 @@ fn board_table(board: &Board) -> String {
             ]
         })
         .collect();
-    let gained = format!("Gained in {} days", board.window_days);
+    let gained = match board.window_days {
+        1 => "Gained in 1 day".to_string(),
+        days => format!("Gained in {days} days"),
+    };
+    table(&["Rank", "Repository", "Stars", &gained, "Language"], &rows)
+}
+
+fn board_table(board: &Board) -> String {
     let as_of = board
         .as_of
         .map_or_else(String::new, |day| format!(" Figures through {day}."));
     format!(
         "{} public repositories match.{as_of}\n\n{}",
         thousands(board.total),
-        table(&["Rank", "Repository", "Stars", &gained, "Language"], &rows)
+        board_rows(board)
     )
 }
 

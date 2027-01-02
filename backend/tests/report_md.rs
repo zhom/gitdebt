@@ -889,10 +889,15 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
     let (report, is_error) = call_tool(&state, "get_repository_report", repository.clone()).await;
     assert!(!is_error, "{report}");
     let page = body_text(get(state.clone(), &format!("/api/md/{ready}")).await).await;
-    // The tool adds only when to call again for what is not measured yet.
-    assert!(report.starts_with(&page), "{report}");
+    for figure in ["| GitHub stars | 5 |", "| Best day | +5 | 2023-11-14 |"] {
+        assert!(page.contains(figure), "{page}");
+        assert!(report.contains(figure), "{report}");
+    }
+    assert!(report.contains("| 365 days | +0 |"), "{report}");
     assert!(
-        report.contains("For them, call this tool again in"),
+        report.contains(
+            "gitdebt is analyzing the commits for the first time. Call this tool again in"
+        ),
         "{report}"
     );
 
@@ -900,16 +905,23 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
     let (series, is_error) = call_tool(&state, "get_star_history", repository).await;
     assert!(!is_error, "{series}");
     assert!(
-        series.contains("date,total,gained\n2023-11-01,5,5\n"),
+        series.contains("date,total,gained\n2023-11-01,5,5\n2023-12-01,5,0\n"),
         "{series}"
     );
     assert!(series.contains(&format!("{API_ORIGIN}/api/repos/{ready}/chart.svg")));
+    let month = serde_json::json!({ "repository": ready, "from": "2023-11", "to": "2023-11" });
+    let (series, is_error) = call_tool(&state, "get_star_history", month).await;
+    assert!(!is_error, "{series}");
+    assert!(
+        series.contains("date,total,gained\n2023-11-14,5,5\n2023-11-15,5,0\n"),
+        "{series}"
+    );
 
     let both = serde_json::json!({ "repositories": [ready, cold] });
     let (table, is_error) = call_tool(&state, "compare_repositories", both).await;
     assert!(!is_error, "{table}");
-    assert!(table.contains(&format!("| `{ready}` | 5 |")), "{table}");
-    assert!(table.contains(&format!("| `{cold}` | — |")), "{table}");
+    assert!(table.contains(&format!("| {ready} | 5 |")), "{table}");
+    assert!(table.contains(&format!("| {cold} | — |")), "{table}");
 
     let (queued, is_error) = call_tool(
         &state,
@@ -919,7 +931,7 @@ async fn mcp_tools_answer_from_the_same_data_as_the_pages() {
     .await;
     assert!(!is_error, "{queued}");
     assert!(
-        queued.contains("Call this tool again in 30 seconds."),
+        queued.contains("There are no figures yet, and that is not a zero. Call this tool again"),
         "{queued}"
     );
 
@@ -937,22 +949,42 @@ async fn mcp_tools_say_how_to_put_a_wrong_argument_right() {
         (
             "get_repository_report",
             serde_json::json!({ "repository": "react" }),
-            "OWNER/REPO",
+            "npm:react",
         ),
         (
             "get_star_history",
-            serde_json::json!({ "repository": "a/b", "from": "2026" }),
+            serde_json::json!({ "repository": "a/b", "from": "01/02/2026" }),
             "YYYY-MM-DD",
+        ),
+        (
+            "get_star_history",
+            serde_json::json!({ "repository": "a/b", "from": "2026-02", "to": "2026-01" }),
+            "Exchange them",
+        ),
+        (
+            "get_star_history",
+            serde_json::json!({ "repository": "a/b", "interval": "hour" }),
+            "`day`, `week`, `month`, `year`",
         ),
         (
             "get_leaderboard",
             serde_json::json!({ "days": 14 }),
-            "1, 7, 30, or 365",
+            "1, 7, 30 or 365",
+        ),
+        (
+            "get_leaderboard",
+            serde_json::json!({ "limit": 500 }),
+            "1 to 50",
         ),
         (
             "compare_repositories",
-            serde_json::json!({ "repositories": ["a/b"] }),
-            "two to 8",
+            serde_json::json!({ "repositories": ["react"] }),
+            "OWNER/REPO",
+        ),
+        (
+            "get_readme_images",
+            serde_json::json!({ "repository": "a/b", "login": "a" }),
+            "not both",
         ),
         ("get_readme_images", serde_json::json!({}), "`login`"),
     ] {

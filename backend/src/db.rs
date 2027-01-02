@@ -128,7 +128,10 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 ///
 /// v12 adds `repos.history_hidden_stars` (a page-1 refresh of a repository that
 /// hidden accounts starred) and `repo_analysis_queue.long_run`.
-pub const CURRENT_SCHEMA_VERSION: i32 = 12;
+///
+/// v13 adds `repos.moved_to` (the current name of a repository that was
+/// renamed or transferred).
+pub const CURRENT_SCHEMA_VERSION: i32 = 13;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -362,6 +365,9 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_hidden_stars BIGINT NOT NULL DEFAULT 0;
 -- The repository's own one-line description, from its public metadata.
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS description TEXT;
+-- The lowercase `owner/repo` that GitHub has for a renamed or transferred
+-- repository. NULL when `repo` is its current name.
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS moved_to TEXT;
 -- When `moments.rs` last looked for Hacker News stories about the repository.
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS moments_checked_at TIMESTAMPTZ;
 -- Every GitHub star history read before this column existed was a whole read.
@@ -1138,8 +1144,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 12, applied_at = NOW()
-WHERE id = 1 AND version < 12;
+SET version = 13, applied_at = NOW()
+WHERE id = 1 AND version < 13;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the

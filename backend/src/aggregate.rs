@@ -277,6 +277,9 @@ pub struct UserAggregate {
     /// full-list refresh lands. Coverage of the account is `repos_total`
     /// against `repos_cap`, not this flag.
     pub list_truncated: bool,
+    /// The listed repositories with the star counts of the account's list, the
+    /// most starred first. At most [`MAX_AGGREGATE_REPOS`].
+    pub repos: Vec<(String, i64)>,
     /// Full summed total (not window-filtered), like `/analyze`.
     pub total_stars: u64,
     pub series: Vec<Point>,
@@ -665,6 +668,7 @@ async fn build_from_repos(
             .and_then(|count| u64::try_from(count).ok()),
         account_type: resolved.kind.map(|kind| kind.as_str().to_string()),
         list_truncated: resolved.truncated,
+        repos: resolved.repos,
         total_stars,
         series,
     })
@@ -930,6 +934,7 @@ mod tests {
             repos_total,
             account_type: Some("Organization".into()),
             list_truncated: false,
+            repos: Vec::new(),
             total_stars,
             series,
         }

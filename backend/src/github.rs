@@ -805,6 +805,10 @@ pub enum RepoVisibility {
 pub struct RepoMetadata {
     #[serde(default)]
     pub private: bool,
+    /// The name GitHub has for it now. GitHub answers for a renamed or
+    /// transferred repository under its old name too.
+    #[serde(default)]
+    pub full_name: Option<String>,
     #[serde(default)]
     pub id: Option<u64>,
     #[serde(default)]

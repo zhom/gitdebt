@@ -145,6 +145,8 @@ pub struct RepoSummary {
     /// GitHub's upstream count includes open pull requests.
     pub open_issues_count: i64,
     pub view_count: i64,
+    /// GitHub's current name of a renamed or transferred repository.
+    pub moved_to: Option<String>,
 }
 
 impl<'row> sqlx::FromRow<'row, sqlx::postgres::PgRow> for RepoSummary {
@@ -176,6 +178,7 @@ impl<'row> sqlx::FromRow<'row, sqlx::postgres::PgRow> for RepoSummary {
             subscribers_count: row.try_get("subscribers_count")?,
             open_issues_count: row.try_get("open_issues_count")?,
             view_count: row.try_get("view_count")?,
+            moved_to: row.try_get("moved_to")?,
         })
     }
 }
@@ -628,7 +631,7 @@ impl Cache {
                     history_splice_at, \
                     created_at, description, archived, pushed_at, updated_at, default_branch, \
                     license_spdx, topics, has_issues, has_discussions, has_pages, \
-                    is_template, subscribers_count, open_issues_count, view_count \
+                    is_template, subscribers_count, open_issues_count, view_count, moved_to \
              FROM repos WHERE repo = $1",
         )
         .bind(repo)
@@ -774,9 +777,9 @@ impl Cache {
                  pushed_at, updated_at, default_branch, license_spdx, topics, \
                  has_issues, has_discussions, has_pages, is_template, \
                  subscribers_count, open_issues_count, metadata_fetched_at, language, \
-                 description) \
+                 description, moved_to) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
-                     $13, $14, $15, $16, $17, $18, $19, $20) \
+                     $13, $14, $15, $16, $17, $18, $19, $20, $21) \
              ON CONFLICT (repo) DO UPDATE SET \
                 github_id = COALESCE(EXCLUDED.github_id, repos.github_id), \
                 star_count = EXCLUDED.star_count, \
@@ -797,6 +800,7 @@ impl Cache {
                 metadata_fetched_at = EXCLUDED.metadata_fetched_at, \
                 language = EXCLUDED.language, \
                 description = EXCLUDED.description, \
+                moved_to = EXCLUDED.moved_to, \
                 missing = FALSE",
         )
         .bind(repo)
@@ -825,6 +829,13 @@ impl Cache {
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
                 .map(|text| text.chars().take(500).collect::<String>()),
+        )
+        .bind(
+            metadata
+                .full_name
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .filter(|current| !current.eq_ignore_ascii_case(repo)),
         )
         .execute(&self.db.pool)
         .await
@@ -1751,6 +1762,33 @@ mod tests {
         cache.put_repo_metadata(&repo, &metadata).await.unwrap();
         let summary = cache.get_repo_summary(&repo).await.unwrap().unwrap();
         assert_eq!(summary.description.as_deref(), Some("A small tool."));
+        cleanup_splice_fixture(&db, &repo).await;
+    }
+
+    /// GitHub answers for a transferred repository under its old name too, and
+    /// then says which name it has now.
+    #[tokio::test]
+    async fn a_moved_repository_keeps_its_current_name() {
+        let Some(db) = crate::test_db::shared().await else {
+            eprintln!("skipping: set GITDEBT_TEST_DATABASE_URL to run");
+            return;
+        };
+        let cache = super::Cache::new(db.clone());
+        let repo = format!("gitdebt-moved-test/{}", std::process::id());
+        cleanup_splice_fixture(&db, &repo).await;
+        for (answered, kept) in [
+            ("New-Owner/Name".to_string(), Some("new-owner/name")),
+            // Moved back, or the same name in another letter case.
+            (repo.to_ascii_uppercase(), None),
+        ] {
+            let metadata = crate::github::RepoMetadata {
+                full_name: Some(answered),
+                ..Default::default()
+            };
+            cache.put_repo_metadata(&repo, &metadata).await.unwrap();
+            let summary = cache.get_repo_summary(&repo).await.unwrap().unwrap();
+            assert_eq!(summary.moved_to.as_deref(), kept);
+        }
         cleanup_splice_fixture(&db, &repo).await;
     }
 

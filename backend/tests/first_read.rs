@@ -513,7 +513,9 @@ async fn each_mcp_tool_answers_its_first_call_with_the_stars() {
     )
     .await;
     assert!(
-        answer.contains("For them, call this tool again in"),
+        answer.contains(
+            "gitdebt is analyzing the commits for the first time. Call this tool again in"
+        ),
         "{answer}"
     );
     let (answer, is_error) = call_tool(

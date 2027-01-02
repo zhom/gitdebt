@@ -39,19 +39,27 @@ In another client, add a remote or HTTP server with the same address and no auth
 
 | Tool | What it returns |
 | --- | --- |
-| `get_repository_report` | Stars, growth records, milestones and health of one repository |
-| `get_star_history` | The star series of one repository, by day, week, month or year |
-| `compare_repositories` | Stars and growth of two to eight repositories, and one chart of all |
-| `get_profile` | Totals over the public repositories of a user or an organization |
-| `get_leaderboard` | Repositories by stars or by stars gained, by language and age |
+| `get_repository_report` | Stars, recent growth, milestones, commits, last commit and contributors of one repository |
+| `get_star_history` | The stars of one repository by day, week, month or year, or on one date |
+| `compare_repositories` | Stars, growth, commits and contributors of two to eight repositories, and one chart of all |
+| `get_profile` | The stars and the most starred repositories of a user or an organization |
+| `get_leaderboard` | Repositories by stars or by stars gained, by language, owner and age |
 | `get_readme_images` | Snippets of the charts, cards and badges for a README |
 | `check_readme` | Images in a README that no longer load, and the command that replaces them |
 
 Try: "Compare the star growth of vite and webpack" or "Is this dependency still maintained?".
 
+## What you can name
+
+A repository can be `OWNER/REPO`, its GitHub address or a package: `npm:react`, `pypi:requests`, `cargo:tokio`, `go:github.com/gin-gonic/gin`, `maven:GROUP:ARTIFACT`, `nuget:NAME` or `rubygems:NAME`. A date can be a day (`2026-02-01`), a month (`2026-02`) or a year (`2026`).
+
+When GitHub has a repository under a new name, the report gives that name. A name that does not exist gets an answer with the closest ones.
+
+The server has no issues, pull requests, releases, licenses or download counts, and it does not say who starred a repository.
+
 ## A repository that is not read yet
 
-The first call reads its star history from GitHub and returns it, usually within three seconds. The health figures need an analysis of the commits. When it is not done, the report says so and tells the agent after how many seconds to call again.
+The first call reads its star history from GitHub and returns it, usually within three seconds. The commit figures need an analysis of the repository, and the call waits up to 20 seconds for it. When it takes longer, the answer has the stars and tells the agent after how many seconds to call again.
 
 ## Without MCP
 

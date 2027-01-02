@@ -21,6 +21,11 @@
 //! at all, which readers treat as "not measured", never as zero. Total stars
 //! rank every complete history.
 //!
+//! ## Moved repositories
+//!
+//! A renamed or transferred repository can be stored under both names. It
+//! takes one place, under the name GitHub has for it now.
+//!
 //! ## Movement
 //!
 //! When `as_of` advances, the snapshot being replaced is kept in
@@ -117,7 +122,14 @@ const SNAPSHOT_SQL: &str = "WITH eligible AS MATERIALIZED (\
                     AS measured \
          FROM repos \
          WHERE history_complete AND NOT missing \
-           AND metadata_fetched_at IS NOT NULL AND star_count IS NOT NULL\
+           AND metadata_fetched_at IS NOT NULL AND star_count IS NOT NULL \
+           AND NOT EXISTS (\
+               SELECT 1 FROM repos current_name \
+               WHERE current_name.repo = repos.moved_to \
+                 AND current_name.history_complete AND NOT current_name.missing \
+                 AND current_name.metadata_fetched_at IS NOT NULL \
+                 AND current_name.star_count IS NOT NULL\
+           )\
      ), through AS MATERIALIZED (\
          SELECT e.repo, b.days_back, \
                 COALESCE((\
@@ -394,6 +406,23 @@ mod tests {
             (None, None),
             "a series short of as_of is not measured"
         );
+
+        // A repository that is stored under its old name too is ranked once.
+        sqlx::query("UPDATE repos SET moved_to = $2 WHERE repo = $1")
+            .bind(format!("{prefix}behind"))
+            .bind(format!("{prefix}measured"))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        build(&mut tx, Some(as_of)).await.unwrap();
+        let ranked: Vec<String> = sqlx::query_scalar(
+            "SELECT repo FROM leaderboard_entries WHERE repo LIKE $1 || '%' ORDER BY repo",
+        )
+        .bind(prefix)
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(ranked, [format!("{prefix}measured")]);
         tx.rollback().await.unwrap();
     }
 }

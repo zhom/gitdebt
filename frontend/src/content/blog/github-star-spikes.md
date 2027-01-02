@@ -15,7 +15,7 @@ tags:
   - commit history
   - repository health
 title: How to read GitHub star spikes, explained with commit data
-updatedDate: "2026-12-27"
+updatedDate: "2027-01-02"
 ---
 
 GitHub star spikes explained: a spike is a steep rise on the cumulative star curve, usually after an outside event such as [a launch or release](https://blog.github.com/engineering/architecture-optimization/from-2500-requests-to-24-rebuilding-star-history-without-the-stargazers/). Read it by days since first star, then check the commit history for maintainer activity. A spike alone says nothing about whether the stars are fake.
@@ -36,7 +36,7 @@ To name a cause, match the spike's date against the project's release notes, cha
 
 [GitHub Docs](https://docs.github.com/en/get-started/exploring-projects-on-github/saving-repositories-with-stars) says "Many of GitHub's repository rankings depend on the number of stars a repository has," and that Explore shows popular repositories based on their star counts.
 
-gitdebt's [star velocity leaderboard](https://gitdebt.com/leaderboard) ranks repositories by stars gained over recent windows, so a spike shows up there as a ranked entry.
+gitdebt's [star velocity leaderboard](https://gitdebt.com/leaderboard) [ranks repositories by stars gained](https://gitdebt.com/blog/github-star-velocity-ranking) over recent windows, so a spike shows up there as a ranked entry.
 
 ## GitHub star spikes explained on a star history chart
 

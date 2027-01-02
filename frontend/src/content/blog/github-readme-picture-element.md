@@ -15,7 +15,7 @@ tags:
   - light mode
   - star history chart
 title: How to add a GitHub README picture element for dark and light
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-02"
 ---
 
 A github readme picture element for dark and light mode has three parts, as [GitHub's guide to dark and light images](https://github.blog/developer-skills/github/how-to-make-your-images-in-markdown-on-github-adjust-for-dark-mode-and-light-mode/) shows: a dark `<source>` set to `prefers-color-scheme: dark`, a light `<source>` set to `prefers-color-scheme: light`, and a fallback `<img>` with alt text. The older `#gh-dark-mode-only` and `#gh-light-mode-only` URL fragments are deprecated and will be removed, according to [the accepted Stack Overflow answer](https://stackoverflow.com/questions/65413712/changing-readme-md-image-display-conditional-to-github-light-mode-dark-mode).
@@ -100,7 +100,7 @@ It is a picture element with a prefers-color-scheme: dark source, a prefers-colo
 
 ## Paste the gitdebt star-history snippet into your README
 
-Open [gitdebt.com/badges](https://gitdebt.com/badges), copy the star-history snippet, and swap `OWNER/REPO` for your repository. Keep the `?ref=readme` link wrapped around the `<picture>` block, then view your README in both GitHub themes.
+Open [gitdebt.com/badges](https://gitdebt.com/badges), copy the [star-history snippet](https://gitdebt.com/blog/add-star-history-readme), and swap `OWNER/REPO` for your repository. Keep the `?ref=readme` link wrapped around the `<picture>` block, then view your README in both GitHub themes.
 
 To see more than popularity, open your repository's report on [gitdebt](https://gitdebt.com/) and read its commit history next to the stars.
 

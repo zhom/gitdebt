@@ -15,7 +15,7 @@ tags:
   - repository health
   - open source
 title: How to read a GitHub star history chart and compare two repos
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-02"
 ---
 
 **How to read a GitHub star history chart comes down to four checks: identify the axes, confirm the line is cumulative, check the date range, then read changes in slope rather than the end total. The curve counts star events and says nothing on its own about whether a project is maintained, so pair it with the commit history.**
@@ -78,7 +78,7 @@ A star history chart of someone else's repository is built from GitHub's star co
 
 The guide to the [GitHub star history API](https://gitdebt.com/blog/github-star-history-api) covers the endpoint that returns counts and how to migrate old code.
 
-A chart built from counts shows when stars arrived. In the words of [WarmStars](https://warmstars.com/guides/github-star-history), "The curve shows how many. It never shows who."
+A chart built from counts [shows when stars arrived](https://gitdebt.com/blog/when-repo-got-stars). In the words of [WarmStars](https://warmstars.com/guides/github-star-history), "The curve shows how many. It never shows who."
 
 The way the series is built adds two more limits:
 

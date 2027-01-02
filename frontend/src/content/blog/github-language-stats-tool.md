@@ -18,7 +18,7 @@ tags:
   - readme cards
   - rest api
 title: "GitHub language stats tool: How to pick bytes or lines"
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-02"
 ---
 
 The right github language stats tool depends on the unit and the scope. The [REST API languages endpoint](https://docs.github.com/en/rest/repos/repos#list-repository-languages) reports bytes of code, [tokei](https://github.com/XAMPPRocky/tokei) counts lines, and README cards display one of those numbers. A language mix describes the code and says nothing about whether a project is healthy.
@@ -184,7 +184,7 @@ A tool that reads only public data can't include private repositories, so their 
 
 Today, read the language bar on the repository you're evaluating, then pull the API breakdown for the same `owner/repo`. Write the unit beside each number, bytes or lines.
 
-This week, add the repository card embed to your README. The [badges page](https://gitdebt.com/badges) offers repository cards in light and dark variants.
+This week, add the [repository card embed](https://gitdebt.com/blog/github-repo-card-readme) to your README. The [badges page](https://gitdebt.com/badges) offers repository cards in light and dark variants.
 
 Before adopting a dependency, read its commit-history health readings next to the language mix.
 

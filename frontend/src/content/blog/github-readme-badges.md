@@ -18,7 +18,7 @@ tags:
   - documentation
   - open source
 title: GitHub README badges worth adding and how to keep them honest
-updatedDate: "2026-12-15"
+updatedDate: "2027-01-02"
 ---
 
 GitHub README badges are [small images, embedded with Markdown](https://naereen.github.io/badges/), that report one fact a reader can verify. Pick a short set that fits your repository type, use GitHub's native workflow badge for CI, and link each badge to the page that proves it.
@@ -246,7 +246,7 @@ This week:
 
 - Switch CI to the native workflow badge.
 - Fix weak alt text, and change any `http://` image URL to `https://`.
-- Add a star history chart next to a commit-based health reading.
+- [Add a star history chart](https://gitdebt.com/blog/add-star-history-readme) next to a commit-based health reading.
 
 Each quarter: re-run the audit.
 

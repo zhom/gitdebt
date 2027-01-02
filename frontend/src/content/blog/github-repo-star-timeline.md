@@ -19,7 +19,7 @@ tags:
   - repo comparison
   - open source
 title: "GitHub repo star timeline: How to read, embed and compare it"
-updatedDate: "2026-12-15"
+updatedDate: "2027-01-02"
 ---
 
 A github repo star timeline is the cumulative count of a repository's stars over time, net of unstars. It says nothing about whether maintainers are active. [gitdebt's report page](https://gitdebt.com/report) shows it with no account needed.
@@ -143,7 +143,7 @@ Check stars against independent signals:
 
 None of these proves anything alone.
 
-The [star velocity leaderboard](https://gitdebt.com/leaderboard) ranks repositories by stars gained over recent 1, 7 and 30-day windows. The ranking does not say why a repository gained stars, and a short window magnifies any sudden burst.
+The [star velocity leaderboard](https://gitdebt.com/leaderboard) [ranks repositories by stars gained](https://gitdebt.com/blog/github-star-velocity-ranking) over recent 1, 7 and 30-day windows. The ranking does not say why a repository gained stars, and a short window magnifies any sudden burst.
 
 ## Frequently asked questions
 

@@ -19,10 +19,10 @@ tags:
   - image embeds
   - repository health
 title: "GitHub stars chart readme: Add a light and dark mode embed"
-updatedDate: "2026-12-15"
+updatedDate: "2027-01-02"
 ---
 
-A GitHub stars chart README embed is a plain public image URL pasted into the README, wrapped in a `<picture>` element with a `prefers-color-scheme` source so it switches between light and dark. It needs no token, workflow or iframe. The curve shows cumulative stars, which measure popularity.
+A [GitHub stars chart README embed](https://gitdebt.com/blog/add-star-history-readme) is a plain public image URL pasted into the README, wrapped in a `<picture>` element with a `prefers-color-scheme` source so it switches between light and dark. It needs no token, workflow or iframe. The curve shows cumulative stars, which measure popularity.
 
 [Some older github stars chart readme recipes](https://dev.to/xuanhun/how-to-add-a-live-star-history-chart-to-your-github-readme-15hk) ask for a personal access token, and others, such as [leereilly/star-chart](https://github.com/leereilly/star-chart), commit a generated chart on a schedule. A plain image URL needs neither.
 

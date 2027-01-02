@@ -17,7 +17,7 @@ tags:
   - repository health
   - forks
 title: "Compare two GitHub repos: Code diffs and project health"
-updatedDate: "2026-12-16"
+updatedDate: "2027-01-02"
 ---
 
 To compare two GitHub repos, first decide whether you mean their code or the projects themselves. For code, use the [GitHub compare view](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) when one repository is a fork of the other, or run `git remote add -f` and `git diff` when they're unrelated. For the projects, read star history for what the crowd did, then commit-based health readings for what the maintainers did.
@@ -101,7 +101,7 @@ The [REST API's starring endpoints](https://docs.github.com/en/rest/activity/sta
 
 The [REST API's statistics endpoints](https://docs.github.com/en/rest/metrics/statistics), for example, return "the last year of commit activity grouped by week."
 
-1. Overlay both star histories on the gitdebt [compare page](https://gitdebt.com/compare). A [curated field such as frontend frameworks](https://gitdebt.com/compare/frontend-frameworks) shows how a set looks together.
+1. [Overlay both star histories](https://gitdebt.com/blog/read-github-star-history-chart) on the gitdebt [compare page](https://gitdebt.com/compare). A [curated field such as frontend frameworks](https://gitdebt.com/compare/frontend-frameworks) shows how a set looks together.
 2. Read the shape. A steady slope, a step and a flat line each describe attention. None says why people starred.
 3. Open each repository's report for maintenance, ownership, repair load and debt markers, all measured from the commit history.
 4. Note where one repository leads on one source and trails on the other.

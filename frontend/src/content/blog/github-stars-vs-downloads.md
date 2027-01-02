@@ -20,6 +20,7 @@ tags:
   - star velocity
   - repository analytics
 title: "GitHub stars vs downloads: measuring real open source adoption"
+updatedDate: "2027-01-02"
 ---
 
 In github stars vs downloads, the [WarmStars guide on npm signals](https://warmstars.com/guides/github-stars-vs-npm-downloads) treats a star as a bookmark that records interest, and a download as a registry fetch that sits closer to usage but includes automated traffic such as CI, mirrors and bots. Neither number counts real users. Read both against peer packages, over time, and beside commit activity.
@@ -217,7 +218,7 @@ This week: Run the per-category comparison for your shortlist and explain the ou
 
 Next quarter: For your own project, record star growth and weekly downloads on the same dates. Compare the shape of each trend, not the totals.
 
-To read a repository's star history beside four health readings from its commit history, [look up any public repository at gitdebt.com](https://gitdebt.com/). Every public repository report works without an account, and [gitdebt is open source](https://gitdebt.com/about) and not affiliated with GitHub.
+To read a repository's star history beside [four health readings from its commit history](https://gitdebt.com/blog/open-source-project-commit-health), [look up any public repository at gitdebt.com](https://gitdebt.com/). Every public repository report works without an account, and [gitdebt is open source](https://gitdebt.com/about) and not affiliated with GitHub.
 
 ## Sources
 

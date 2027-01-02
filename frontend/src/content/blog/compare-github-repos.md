@@ -19,10 +19,10 @@ tags:
   - repository health
   - dependency review
 title: "Compare GitHub repos: diff code or choose the right project"
-updatedDate: "2027-01-01"
+updatedDate: "2027-01-02"
 ---
 
-To compare GitHub repos, first decide which question you have. To diff code, [append `/compare` to a repository's URL](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) for branches, tags, commits and forks, or add a git remote and run `git diff` for two separate repositories. To choose between projects, read star history beside commit history, for example at [gitdebt.com/compare](https://gitdebt.com/compare).
+To compare GitHub repos, first decide which question you have. To diff code, [append `/compare` to a repository's URL](https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits) for branches, tags, commits and forks, or add a git remote and run `git diff` for two separate repositories. To choose between projects, [read star history](https://gitdebt.com/blog/read-github-star-history-chart) beside commit history, for example at [gitdebt.com/compare](https://gitdebt.com/compare).
 
 Most guides to [comparing GitHub repos](https://gitdebt.com/blog/compare-two-github-repos) cover only the code diff. Choosing between two projects needs different tools.
 

@@ -16,7 +16,7 @@ tags:
   - etag caching
   - readme chart
 title: How to fix a GitHub API rate limit error in star history charts
-updatedDate: "2026-12-16"
+updatedDate: "2027-01-02"
 ---
 
 A github api rate limit star history error comes from paginated stargazer requests: a chart for a large repository needs many, and [GitHub's REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) allow 60 requests per hour unauthenticated or 5,000 with a token. In a script, classify 403/429, honor `retry-after` and `x-ratelimit-reset`, back off, and cache.
@@ -31,7 +31,7 @@ A script that builds a [star history chart](https://gitdebt.com/blog/read-star-h
 
 ## Why does a GitHub API rate limit star history error happen?
 
-A star history chart hits the rate limit because it needs the date of every star, and [GitHub's starring endpoints](https://docs.github.com/en/rest/activity/starring) return stargazers one page at a time, at most 100 per page. A large repository needs hundreds or thousands of requests.
+A star history chart hits the rate limit because it needs [the date of every star](https://gitdebt.com/blog/when-repo-got-stars), and [GitHub's starring endpoints](https://docs.github.com/en/rest/activity/starring) return stargazers one page at a time, at most 100 per page. A large repository needs hundreds or thousands of requests.
 
 GitHub Docs says `application/vnd.github.star+json` "includes a timestamp of when the star was created", and the default page size is 30.
 

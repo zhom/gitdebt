@@ -17,7 +17,7 @@ tags:
   - commit history
   - open source metrics
 title: "GitHub stars over time compare: Set window, alignment, scale"
-updatedDate: "2026-12-16"
+updatedDate: "2027-01-02"
 ---
 
 To run a fair github stars over time compare, make three choices: window (the same start and end dates for every repository), alignment (calendar dates or days since each repository's first star), and scale (linear or log). Then check each commit history, because stars measure what the crowd did and commits measure what maintainers did.
@@ -62,7 +62,7 @@ Then switch to log scale. A gap that looks wide on the linear axis turns into a 
 
 ## Where does the data to compare GitHub stars over time come from?
 
-GitHub star history data comes from GitHub's REST API, which lists a repository's stargazers one page at a time and returns the date of each star only when you ask for a specific media type.
+[GitHub star history](https://gitdebt.com/blog/read-github-star-history-chart) data comes from GitHub's REST API, which lists a repository's stargazers one page at a time and returns the date of each star only when you ask for a specific media type.
 
 The [GitHub REST docs for starring](https://docs.github.com/en/rest/activity/starring) describe the `application/vnd.github.star+json` media type, which "includes a timestamp of when the star was created." Send it in the `Accept` header, and each entry carries a `starred_at` date.
 

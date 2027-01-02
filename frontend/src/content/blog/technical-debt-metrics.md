@@ -20,7 +20,7 @@ tags:
   - dora metrics
   - open source maintenance
 title: "Technical debt metrics: what git history can and can't show"
-updatedDate: "2026-12-31"
+updatedDate: "2027-01-02"
 ---
 
 The technical debt metrics that matter most are technical debt ratio, lead time and change failure rate, but they need internal effort or cost data. From a repository's git history alone, you can read four others: maintenance, ownership, repair load and debt markers (the movement of comments that flag unfinished work).
@@ -51,7 +51,7 @@ The metaphor comes from [Ward Cunningham's 1992 OOPSLA experience report](http:/
 
 ### Metrics a public repository's history shows
 
-Four readings need only commits: maintenance, ownership, repair load and debt markers. File change frequency adds a view of where change concentrates. None of them shows cost.
+Four readings need only commits: maintenance, ownership, repair load and debt markers. [File change frequency](https://gitdebt.com/blog/code-churn-hotspots) adds a view of where change concentrates. None of them shows cost.
 
 ## How are the four classic technical debt metrics calculated?
 

@@ -20,7 +20,7 @@ tags:
   - bus factor
   - readme badges
 title: "GitHub repo health dashboard: Check if a dependency is alive"
-updatedDate: "2026-12-17"
+updatedDate: "2027-01-02"
 ---
 
 A github repo health dashboard reads [four signals from commit history](https://gitdebt.com/): maintenance (commit cadence), ownership (how few contributors write half the commits), repair load (the fix-labelled share of changes) and debt markers (TODO/FIXME movement). Stars are not part of the calculation. gitdebt draws them as [plain image snippets](https://gitdebt.com/badges) you can paste into a README.
@@ -150,7 +150,7 @@ Images are static by default, and adding `animate=1` opts an SVG into motion.
 
 ### What is a GitHub repo health dashboard?
 
-A GitHub repo health dashboard turns a repository's commit history into four readings: how steadily it's maintained, how many contributors write half the commits, how much of the work is fix-labelled, and whether TODO/FIXME markers are rising.
+A GitHub repo health dashboard turns a repository's [commit history into four readings](https://gitdebt.com/blog/open-source-project-commit-health): how steadily it's maintained, how many contributors write half the commits, how much of the work is fix-labelled, and whether TODO/FIXME markers are rising.
 
 ### Is a repository with many stars healthy?
 

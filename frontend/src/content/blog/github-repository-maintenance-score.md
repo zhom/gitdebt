@@ -20,7 +20,7 @@ tags:
   - open source
   - commit activity
 title: "GitHub repository maintenance score: What it can't show"
-updatedDate: "2026-12-14"
+updatedDate: "2027-01-02"
 ---
 
 A GitHub repository maintenance score is a directional reading of how actively a repository's maintainers commit. It says nothing final about code quality. Stars record what the crowd did and commits record what the maintainers did. Read the score beside ownership, repair load and debt markers, then pick one of five actions for the dependency: keep, pin, fork, replace or contribute.
@@ -65,7 +65,7 @@ gitdebt splits the picture into four named readings:
 
 A score draws on up to five signals.
 
-Check recent commit activity first. It counts commits inside a window, and the window length changes the answer. A short window marks a repository between releases as quiet, while a long one hides a recent stop.
+Check recent [commit activity](https://gitdebt.com/blog/github-commit-activity-metrics) first. It counts commits inside a window, and the window length changes the answer. A short window marks a repository between releases as quiet, while a long one hides a recent stop.
 
 The documentation for [OpenSSF Scorecard's Maintained check](https://github.com/ossf/scorecard/blob/main/docs/checks.md) looks at activity "during the previous 90 days". Bot commits such as dependency bumps and trivial edits count the same as a meaningful change.
 

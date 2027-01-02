@@ -156,6 +156,24 @@ pub(crate) fn gained(deltas: &[(NaiveDate, i64)], last: NaiveDate, days: i64) ->
         .sum()
 }
 
+/// Star counts that people name as milestones.
+const MILESTONES: [i64; 12] = [
+    100, 500, 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
+];
+
+/// The day a series first reached each milestone.
+pub(crate) fn milestones(deltas: &[(NaiveDate, i64)]) -> Vec<(i64, NaiveDate)> {
+    let mut reached = Vec::new();
+    let mut total = 0;
+    for (date, delta) in deltas {
+        total += (*delta).max(0);
+        while let Some(mark) = MILESTONES.get(reached.len()).filter(|mark| **mark <= total) {
+            reached.push((*mark, *date));
+        }
+    }
+    reached
+}
+
 /// Convert per-day deltas to the cumulative point representation used by
 /// chart renderers. One point per active UTC day is sufficient for a
 /// calendar-scale star-history chart and bounds a 3.5M-star repository to a
@@ -407,6 +425,23 @@ mod tests {
         let weeks = Interval::Week.periods(first, last, 400);
         assert_eq!((weeks.len(), weeks[0]), (5, d("2024-01-29")));
         assert_eq!(Interval::Day.periods(first, last, 3).len(), 4);
+    }
+
+    #[test]
+    fn a_milestone_has_the_day_it_was_reached() {
+        let days = [
+            (d("2024-01-01"), 99),
+            (d("2024-01-02"), 1),
+            (d("2024-01-09"), 1_000),
+        ];
+        assert_eq!(
+            milestones(&days),
+            [
+                (100, d("2024-01-02")),
+                (500, d("2024-01-09")),
+                (1_000, d("2024-01-09"))
+            ]
+        );
     }
 
     #[test]

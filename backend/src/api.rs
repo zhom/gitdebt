@@ -1362,22 +1362,23 @@ pub(crate) async fn tool_report(
             .as_ref()
             .and_then(|summary| summary.stargazers_fetched_at)
             .map(|at| at.date_naive());
-        let recent = match read_on {
-            Some(day) if report.status == StatusCode::OK => {
-                let deltas = export::load_day_deltas(cache.db(), &slug).await?;
-                TOOL_WINDOWS
-                    .map(|days| (days, export::gained(&deltas, day, days)))
-                    .to_vec()
-            }
-            _ => Vec::new(),
+        let deltas = if report.status == StatusCode::OK {
+            export::load_day_deltas(cache.db(), &slug).await?
+        } else {
+            Vec::new()
         };
         let facts = crate::agent_report::ToolFacts {
             description: summary
                 .as_ref()
                 .and_then(|summary| summary.description.clone()),
+            archived: summary.as_ref().is_some_and(|summary| summary.archived),
             moved_to: summary.and_then(|summary| summary.moved_to),
             read_on,
-            recent,
+            recent: read_on
+                .map(|day| TOOL_WINDOWS.map(|days| (days, export::gained(&deltas, day, days))))
+                .map(Vec::from)
+                .unwrap_or_default(),
+            milestones: export::milestones(&deltas),
         };
         let text = crate::agent_report::render_for_tool(&report.view, &facts).unwrap_or_default();
         Ok(MarkdownPage::live(report.status, &format!("/{slug}"), text).until(report.retry_after))

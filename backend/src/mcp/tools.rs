@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{MAX_BOARD_ROWS, MAX_COMPARED};
+use super::{MAX_BOARD_ROWS, MAX_COMPARED, MAX_PROFILE_ROWS};
 
 /// Complete in the first 512 characters, because some clients show no more.
 pub(super) const INSTRUCTIONS: &str = "gitdebt knows public GitHub repositories: stars by day, growth, commits, \
@@ -52,7 +52,7 @@ impl Tool {
     pub(super) fn describe(self) -> Value {
         let repository = json!({
             "type": "string",
-            "description": "OWNER/REPO, a GitHub address, or a package as npm:NAME, pypi:NAME, cargo:NAME, go:PATH. Example: facebook/react",
+            "description": "OWNER/REPO, a GitHub address, or a package as npm:NAME, pypi:NAME, cargo:NAME, go:PATH. Example: vitejs/vite",
         });
         let day = |text: &str| json!({ "type": "string", "description": format!("{text}, as YYYY-MM-DD, YYYY-MM or YYYY") });
         let (title, description, properties, required) = match self {
@@ -94,12 +94,15 @@ impl Tool {
             Self::Profile => (
                 "GitHub profile",
                 "One GitHub user or organization: the stars of its public repositories together, its most starred repositories, and the commits of a user. For images on a profile page use get_readme_images.",
-                json!({ "login": { "type": "string", "description": "The GitHub login or the address of the profile. Example: vercel" } }),
+                json!({
+                    "login": { "type": "string", "description": "The GitHub login or the address of the profile. Example: vercel" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_PROFILE_ROWS, "default": 10, "description": "Repositories in the list, the most starred first" },
+                }),
                 json!(["login"]),
             ),
             Self::Leaderboard => (
                 "Repository leaderboard",
-                "Public GitHub repositories ranked by total stars, or by stars gained in the last 1, 7, 30 or 365 days (trending). Filters: language, owner and age.",
+                "Public GitHub repositories ranked by total stars, or by stars gained in the last 1, 7, 30 or 365 days (trending). Filters: language, owner and age. The ranking is the one of now: for a past date use get_star_history for each repository.",
                 json!({
                     "rank_by": {
                         "type": "string",

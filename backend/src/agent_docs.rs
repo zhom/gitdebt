@@ -182,7 +182,7 @@ Replace `OWNER/REPO` with a lowercased `owner/repo` slug, and `LOGIN` with a Git
 
 ### Metrics badge
 
-Stars and forks in one chip, served from gitdebt's cache.
+Stars and forks in one chip.
 
 Goes in the badge row directly under the project title, alongside CI and license badges.
 
@@ -227,7 +227,7 @@ Goes in the badge row, next to the metrics badge.
 
 ### Star history
 
-The full cumulative star curve, served from Postgres.
+The star curve of the whole history.
 
 Goes in a `## Star history` section near the bottom of the README, above License.
 

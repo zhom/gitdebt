@@ -31,7 +31,7 @@ Format, deliberately trivial to reproduce in any language:
 ## badge-metrics
 
 - name: Metrics badge
-- purpose: Stars and forks in one chip, served from gitdebt's cache.
+- purpose: Stars and forks in one chip.
 - placement: the badge row directly under the project title, alongside CI and license badges
 - group: headline
 - themed: true
@@ -94,7 +94,7 @@ Format, deliberately trivial to reproduce in any language:
 ## chart
 
 - name: Star history
-- purpose: The full cumulative star curve, served from Postgres.
+- purpose: The star curve of the whole history.
 - placement: a `## Star history` section near the bottom of the README, above License
 - group: headline
 - themed: true

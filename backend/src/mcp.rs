@@ -52,6 +52,8 @@ const MAX_COMPARED: usize = 8;
 /// Rows of one star series. More than this is a file, not an answer.
 const MAX_ROWS: usize = 400;
 const MAX_BOARD_ROWS: i64 = 50;
+/// Repositories of one account that gitdebt reads.
+const MAX_PROFILE_ROWS: usize = crate::aggregate::MAX_AGGREGATE_REPOS;
 
 pub(crate) fn router() -> Router<ApiState> {
     Router::new().route("/mcp", post(serve).fallback(post_only))

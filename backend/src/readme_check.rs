@@ -143,6 +143,9 @@ enum Status {
     Unknown,
 }
 
+/// The reason for an image whose host names a deployment that is paused.
+const SWITCHED_OFF: &str = "switched off";
+
 /// What an answer says about the image. Only an answer that every reader gets
 /// counts as broken.
 fn judge(code: u16, kind: &str, switched_off: bool) -> (Status, String) {
@@ -152,7 +155,7 @@ fn judge(code: u16, kind: &str, switched_off: bool) -> (Status, String) {
         }
         200..=299 => (Status::Unknown, format!("answers with {kind}")),
         402 | 404 | 410 => (Status::Broken, format!("answers {code}")),
-        500..=599 if switched_off => (Status::Broken, format!("answers {code}, switched off")),
+        500..=599 if switched_off => (Status::Broken, format!("answers {code}, {SWITCHED_OFF}")),
         _ => (Status::Unknown, format!("answers {code}")),
     }
 }
@@ -766,11 +769,25 @@ pub(crate) async fn tool_markdown(
 ) -> Result<String, ApiError> {
     let report = check(state, owner, repo).await?;
     let mut out = page(&report, api, TOOL_ROWS);
+    if report.broken == 0 {
+        out.push_str(&present(&report));
+    }
     if report.replaced > 0 {
         out.push_str(&format!(
-            "\nWithout a checkout: open {} and paste the whole fixed file.\n",
+            "\nWithout a checkout: open {} and paste the whole fixed file.\n\nA replacement \
+             shows figures of the same kind in the design of gitdebt. It keeps a dark theme, and \
+             no other option of the old address (theme, layout, colors).\n",
             report.edit_url
         ));
+    }
+    if report
+        .images
+        .iter()
+        .any(|one| one.reason.ends_with(SWITCHED_OFF))
+    {
+        out.push_str(
+            "\n\"Switched off\" is what the host itself says about the service, for every reader.\n",
+        );
     }
     let unknown = report
         .images
@@ -785,6 +802,22 @@ pub(crate) async fn tool_markdown(
         ));
     }
     Ok(out)
+}
+
+/// The images a README has, for somebody who wants to add another one.
+fn present(report: &Report) -> String {
+    let mut seen = HashSet::new();
+    let lines: Vec<String> = report
+        .images
+        .iter()
+        .filter(|one| seen.insert(one.url.as_str()))
+        .take(TOOL_ROWS)
+        .map(|one| format!("- line {}: `{}`\n", one.line, one.url.replace('`', "%60")))
+        .collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("\nThe images in it:\n\n{}", lines.concat())
 }
 
 fn page(report: &Report, api: &str, rows: usize) -> String {
@@ -1067,6 +1100,7 @@ mod tests {
         assert!(text.contains("2 of the 3 images no longer load. Replacements: 1."));
         assert!(text.contains("curl -fsSL https://api.gitdebt.com/api/readme/ada/ada/fix.patch | git apply --allow-empty"));
         assert!(text.contains("| 2 |") && text.contains("| 3 |") && !text.contains("x.dev/ok.svg"));
+        assert!(present(&sample()).contains("- line 4: `https://x.dev/ok.svg`\n"));
         let short = page(&sample(), "https://api.gitdebt.com", 1);
         assert!(short.contains("| 2 |") && !short.contains("| 3 |"));
         assert!(short.contains("1 more: https://api.gitdebt.com/api/readme/ada/ada/check.json"));

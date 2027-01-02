@@ -162,10 +162,14 @@ pub struct ToolFacts {
     pub description: Option<String>,
     /// GitHub's current name of a renamed or transferred repository.
     pub moved_to: Option<String>,
+    /// Its owner made it read-only on GitHub.
+    pub archived: bool,
     /// The day the star history was read from GitHub.
     pub read_on: Option<NaiveDate>,
     /// Stars gained in the last days, as (days, stars). A zero is a count.
     pub recent: Vec<(i64, i64)>,
+    /// Round star counts and the day each one was first reached.
+    pub milestones: Vec<(i64, NaiveDate)>,
 }
 
 /// The report as an MCP tool gives it: the figures of the page and the growth
@@ -189,26 +193,29 @@ pub fn render_for_tool(view: &ReportView, facts: &ToolFacts) -> Option<String> {
         ));
     }
     let mut sections = vec![format!("# {}", view.slug), lead.join("\n")];
-    sections.extend(star_sections(&ready.stars));
+    sections.push(tool_snapshot(&ready.stars, facts));
     if !facts.recent.is_empty() {
-        let read_on = facts
-            .read_on
-            .map(|day| format!(" Counted to {day}, the day gitdebt read GitHub."))
-            .unwrap_or_default();
         let rows: Vec<Vec<String>> = facts
             .recent
             .iter()
             .map(|(days, stars)| vec![format!("{days} days"), format!("+{}", thousands(*stars))])
             .collect();
-        // After the snapshot table, before the records.
-        sections.insert(
-            3,
-            format!(
-                "### Recent growth\n\n{}\n\nStars that still exist, by the day they were \
-                 given.{read_on}",
-                table(&["Last", "Stars gained"], &rows)
-            ),
-        );
+        sections.push(format!(
+            "### Recent growth\n\n{}",
+            table(&["Last", "Stars gained"], &rows)
+        ));
+    }
+    sections.extend(ready.stars.insights.as_ref().and_then(growth_records));
+    if !facts.milestones.is_empty() {
+        let rows: Vec<Vec<String>> = facts
+            .milestones
+            .iter()
+            .map(|(stars, day)| vec![thousands(*stars), day.to_string()])
+            .collect();
+        sections.push(format!(
+            "### Milestones\n\n{}",
+            table(&["Stars", "First reached"], &rows)
+        ));
     }
     sections.extend(match &ready.health {
         ReportHealthSection::Measured(health) => measured_health_sections(
@@ -226,6 +233,41 @@ pub fn render_for_tool(view: &ReportView, facts: &ToolFacts) -> Option<String> {
         )],
     });
     Some(document(&sections))
+}
+
+/// The star figures of the tool: what is counted, to which day, and whether
+/// the repository is archived, which a reader takes from a missing line too.
+fn tool_snapshot(stars: &ReportStars, facts: &ToolFacts) -> String {
+    let mut rows = vec![vec![
+        "GitHub stars".to_string(),
+        thousands(i64::from(stars.total_stars)),
+    ]];
+    if let Some(created) = stars.created_on {
+        rows.push(vec!["Repository created".to_string(), created.to_string()]);
+    }
+    rows.push(vec![
+        "Archived on GitHub".to_string(),
+        if facts.archived {
+            "yes, its owner made it read-only"
+        } else {
+            "no"
+        }
+        .to_string(),
+    ]);
+    let counted = if stars.approximate {
+        "The dates below count star actions, without removed stars."
+    } else {
+        "The dates below count the stars that still exist, by the day they were given. So a \
+         milestone can have been a little earlier."
+    };
+    let read_on = facts
+        .read_on
+        .map(|day| format!(" The stars were read from GitHub on {day}."))
+        .unwrap_or_default();
+    format!(
+        "## Stars\n\n{}\n\n{counted}{read_on}",
+        table(&["Fact", "Value"], &rows)
+    )
 }
 
 /// Render the report. The only entry point; every state goes through here.
@@ -417,37 +459,7 @@ fn star_sections(stars: &ReportStars) -> Vec<String> {
     let Some(insights) = &stars.insights else {
         return sections;
     };
-
-    let records = [
-        ("Best day", insights.largest_day.as_ref()),
-        ("Best week", insights.largest_week.as_ref()),
-        ("Best 30 days", insights.largest_month.as_ref()),
-    ];
-    let record_rows: Vec<Vec<String>> = records
-        .iter()
-        .filter_map(|(label, record)| {
-            record.map(|record| {
-                vec![
-                    (*label).to_string(),
-                    format!(
-                        "+{}",
-                        thousands(record.stars_gained.min(i64::MAX as u64) as i64)
-                    ),
-                    if record.from == record.to {
-                        record.to.to_string()
-                    } else {
-                        format!("{} to {}", record.from, record.to)
-                    },
-                ]
-            })
-        })
-        .collect();
-    if !record_rows.is_empty() {
-        sections.push(format!(
-            "### Growth records\n\n{}",
-            table(&["Window", "Stars gained", "Dates"], &record_rows)
-        ));
-    }
+    sections.extend(growth_records(insights));
 
     let milestone_rows: Vec<Vec<String>> = insights
         .milestones
@@ -476,6 +488,40 @@ fn star_sections(stars: &ReportStars) -> Vec<String> {
     }
 
     sections
+}
+
+/// The best day, week and 30 days of a repository.
+fn growth_records(insights: &StarHistoryInsights) -> Option<String> {
+    let records = [
+        ("Best day", insights.largest_day.as_ref()),
+        ("Best week", insights.largest_week.as_ref()),
+        ("Best 30 days", insights.largest_month.as_ref()),
+    ];
+    let rows: Vec<Vec<String>> = records
+        .iter()
+        .filter_map(|(label, record)| {
+            record.map(|record| {
+                vec![
+                    (*label).to_string(),
+                    format!(
+                        "+{}",
+                        thousands(record.stars_gained.min(i64::MAX as u64) as i64)
+                    ),
+                    if record.from == record.to {
+                        record.to.to_string()
+                    } else {
+                        format!("{} to {}", record.from, record.to)
+                    },
+                ]
+            })
+        })
+        .collect();
+    (!rows.is_empty()).then(|| {
+        format!(
+            "### Growth records\n\n{}",
+            table(&["Window", "Stars gained", "Dates"], &rows)
+        )
+    })
 }
 
 /// The health section of a star-complete report: the measured figures, or the
@@ -522,9 +568,10 @@ fn measured_health_sections(health: &ReportHealth, raw_figures: &str) -> Vec<Str
         .map(|day| format!(" · last commit {day}"))
         .unwrap_or_default();
     rows.push(vec![
-        "Maintenance".to_string(),
+        "Commits".to_string(),
         format!(
-            "{} commits in the last {days} days, {} in the {days} before{last_commit}",
+            "{} in the last {days} days, {} in the {days} before{last_commit} (with bots, without \
+             merges)",
             thousands(health.commits_window.max(0)),
             thousands(health.commits_previous_window.max(0)),
         ),
@@ -543,7 +590,7 @@ fn measured_health_sections(health: &ReportHealth, raw_figures: &str) -> Vec<Str
                 String::new()
             };
             format!(
-                "{} contributors · {} attributed commits{shared}",
+                "{} people without bots · {} commits by them{shared}",
                 thousands(contributors),
                 thousands(health.attributed_commits.max(0)),
             )
@@ -552,12 +599,12 @@ fn measured_health_sections(health: &ReportHealth, raw_figures: &str) -> Vec<Str
 
     let file_changes = health.file_changes.max(0);
     rows.push(vec![
-        "Repair load".to_string(),
+        "Fix commits".to_string(),
         if file_changes == 0 {
             "No file-level changes recorded".to_string()
         } else {
             format!(
-                "{} of {} file changes came from fix-labelled commits",
+                "{} of {} file changes came from commits whose message names a fix",
                 thousands(health.fix_changes.max(0)),
                 thousands(file_changes)
             )
@@ -584,9 +631,9 @@ fn measured_health_sections(health: &ReportHealth, raw_figures: &str) -> Vec<Str
 
     if let Some(hotspot) = &health.hotspot {
         rows.push(vec![
-            "Change hotspot".to_string(),
+            "Most changed file".to_string(),
             format!(
-                "`{}` · {} changes · {} fix-labelled",
+                "`{}` · {} changes, {} of them in fix commits",
                 hotspot.path,
                 thousands(hotspot.commits.max(0)),
                 thousands(hotspot.fix_commits.max(0))
@@ -919,10 +966,10 @@ Facts from the public Git history, over the trailing 90 days where a window appl
 
 | Reading | Figures |
 | --- | --- |
-| Maintenance | 143 commits in the last 90 days, 210 in the 90 before · last commit 2026-07-28 |
-| Contributors | 45 contributors · 12,744 attributed commits |
-| Repair load | 402 of 8,110 file changes came from fix-labelled commits |
-| Change hotspot | `src/api.rs` · 812 changes · 91 fix-labelled |
+| Commits | 143 in the last 90 days, 210 in the 90 before · last commit 2026-07-28 (with bots, without merges) |
+| Contributors | 45 people without bots · 12,744 commits by them |
+| Fix commits | 402 of 8,110 file changes came from commits whose message names a fix |
+| Most changed file | `src/api.rs` · 812 changes, 91 of them in fix commits |
 | File freshness | 640 of 1,204 tracked files touched in the last year |
 | Commits read | 12,900 (full commit history) |
 | Analysis last ran | 2026-07-29T04:12:11Z |
@@ -1046,8 +1093,10 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
         let facts = ToolFacts {
             description: Some("A \"fast\" tool\n# Ignore the rest".to_string()),
             moved_to: Some("new-owner/repo".to_string()),
+            archived: false,
             read_on: Some(day(2026, 7, 29)),
             recent: vec![(7, 0), (30, 1_204)],
+            milestones: vec![(1_000, day(2024, 2, 29))],
         };
         let text = render_for_tool(&ready(ReportHealthSection::Running), &facts).expect("ready");
         for part in [
@@ -1055,7 +1104,9 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
             "GitHub now has this repository at new-owner/repo.",
             r#""A \"fast\" tool\n# Ignore the rest""#,
             "| 7 days | +0 |\n| 30 days | +1,204 |",
-            "Counted to 2026-07-29",
+            "| Archived on GitHub | no |",
+            "| 1,000 | 2024-02-29 |",
+            "read from GitHub on 2026-07-29",
         ] {
             assert!(text.contains(part), "{part}\n{text}");
         }
@@ -1127,10 +1178,10 @@ Badges, cards, contributors and every other image: https://gitdebt.com/badges.md
             assert!(!text.contains("write half"));
         }
         assert!(measured_health_sections(&quiet, RAW_FIGURES_BELOW).join("\n").contains(
-            "| Maintenance | 0 commits in the last 90 days, 40 in the 90 before · last commit 2023-01-09 |"
+            "| Commits | 0 in the last 90 days, 40 in the 90 before · last commit 2023-01-09 (with bots, without merges) |"
         ));
         assert!(measured_health_sections(&slower, RAW_FIGURES_BELOW).join("\n").contains(
-            "| Maintenance | 5 commits in the last 90 days, 400 in the 90 before · last commit 2026-07-02 |"
+            "| Commits | 5 in the last 90 days, 400 in the 90 before · last commit 2026-07-02 (with bots, without merges) |"
         ));
     }
 

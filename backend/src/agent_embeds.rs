@@ -185,7 +185,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "badge-metrics",
             name: "Metrics badge",
-            purpose: "Stars and forks in one chip, served from gitdebt's cache.",
+            purpose: "Stars and forks in one chip.",
             path: format!("{base}/badge.svg?metrics=stars,forks"),
             alt: format!("{slug} stars and forks"),
             themed: true,
@@ -225,7 +225,7 @@ pub fn repo_embed_assets(slug: &str) -> Vec<EmbedAsset> {
         EmbedAsset {
             id: "chart",
             name: "Star history",
-            purpose: "The full cumulative star curve, served from Postgres.",
+            purpose: "The star curve of the whole history.",
             path: format!("{base}/chart.svg"),
             alt: format!("{slug} star history"),
             themed: true,

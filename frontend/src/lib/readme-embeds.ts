@@ -184,7 +184,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
     {
       id: "badge-metrics",
       name: "Metrics badge",
-      purpose: "Stars and forks in one chip, served from gitdebt's cache.",
+      purpose: "Stars and forks in one chip.",
       path: `${base}/badge.svg?metrics=stars,forks`,
       alt: `${slug} stars and forks`,
       themed: true,
@@ -221,7 +221,7 @@ export function repoEmbedAssets(slug: string): EmbedAsset[] {
     {
       id: "chart",
       name: "Star history",
-      purpose: "The full cumulative star curve, served from Postgres.",
+      purpose: "The star curve of the whole history.",
       path: `${base}/chart.svg`,
       alt: `${slug} star history`,
       themed: true,

@@ -1360,6 +1360,25 @@ fn contributor_destination(owner: &str, repo: &str, login: Option<&str>) -> Stri
 /// cannot be cached on the four-hour asset policy.
 pub(crate) const CONTRIBUTOR_REDIRECT_CACHE: &str = "public, max-age=3600, s-maxage=3600";
 
+/// The logins on the first contributor tiles right now, the most active first.
+/// Empty before the first analysis.
+pub(crate) async fn contributor_logins(
+    state: &ApiState,
+    full: &str,
+    most: usize,
+) -> Result<Vec<String>, ApiError> {
+    let Some(revision) = stat_revision(state, full, StatKind::Contributors).await? else {
+        return Ok(Vec::new());
+    };
+    Ok(contributor_roster(state, full, &revision)
+        .await?
+        .iter()
+        .take(most)
+        .filter_map(|member| member.row.login.clone())
+        .filter(|login| is_github_login(login))
+        .collect())
+}
+
 /// `GET /api/repos/{owner}/{repo}/contributors/{rank}` → the profile of
 /// whoever holds that rank right now.
 async fn contributor_profile_redirect(

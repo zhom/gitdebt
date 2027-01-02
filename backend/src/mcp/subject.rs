@@ -2,7 +2,7 @@
 //! data is stored under. Every answer that is built on a guess says so, and
 //! every refusal names what to send in its place.
 
-use chrono::{Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 
 use super::Refusal;
 use crate::agent_markdown::thousands;
@@ -160,7 +160,7 @@ pub(super) async fn repository(state: &ApiState, given: &str) -> Result<Reposito
             closest_sentence(&closest(state, "", &name).await?)
         ))),
         Given::Unreadable => Err(Refusal::invalid(
-            "Write the repository as OWNER/REPO, for example facebook/react.",
+            "Write the repository as OWNER/REPO, for example vitejs/vite.",
         )),
     }
 }
@@ -212,9 +212,11 @@ pub(super) async fn closest(
     repo: &str,
 ) -> Result<Vec<(String, i64)>, Refusal> {
     sqlx::query_as(
-        "SELECT repo, stars FROM leaderboard_entries \
-         WHERE split_part(repo, '/', 2) = $2 OR split_part(repo, '/', 1) = $1 \
-         ORDER BY (split_part(repo, '/', 2) = $2) DESC, stars DESC, repo ASC LIMIT 5",
+        "SELECT entry.repo, entry.stars FROM leaderboard_entries entry \
+         JOIN repos ON repos.repo = entry.repo AND repos.moved_to IS NULL \
+         WHERE split_part(entry.repo, '/', 2) = $2 OR split_part(entry.repo, '/', 1) = $1 \
+         ORDER BY (split_part(entry.repo, '/', 2) = $2) DESC, entry.stars DESC, entry.repo ASC \
+         LIMIT 5",
     )
     .bind(owner)
     .bind(repo)
@@ -261,6 +263,16 @@ pub(super) fn day(given: Option<&str>, end: End) -> Result<Option<NaiveDate>, Re
     };
     let numbers: Option<Vec<u32>> = given.split('-').map(|part| part.parse().ok()).collect();
     let year = |year: u32| (1970..=9999).contains(&year).then_some(year as i32);
+    if let Some([y, m @ 1..=12, d @ 1..=31]) = numbers.as_deref()
+        && let Some(last) = year(*y)
+            .and_then(|y| NaiveDate::from_ymd_opt(y, *m, 1))
+            .and_then(|first| End::Last.of(first, 1))
+            .filter(|last| *d > last.day())
+    {
+        return Err(Refusal::invalid(format!(
+            "{given} does not exist. The last day of that month is {last}."
+        )));
+    }
     let read = match numbers.as_deref() {
         Some([y, m, d]) => year(*y).and_then(|y| NaiveDate::from_ymd_opt(y, *m, *d)),
         Some([y, m]) => year(*y)
@@ -382,7 +394,9 @@ mod tests {
             assert_eq!(day(Some(given), End::First).expect("date"), first);
             assert_eq!(day(Some(given), End::Last).expect("date"), last);
         }
-        for given in ["01/02/2026", "1 March 2024", "2026-13", "2026-02-30", "26"] {
+        let refusal = day(Some("2024-02-31"), End::First).expect_err("no such day");
+        assert!(refusal.message.contains("2024-02-29"), "{refusal:?}");
+        for given in ["01/02/2026", "1 March 2024", "2026-13", "2026-02-32", "26"] {
             let refusal = day(Some(given), End::First).expect_err("not a date");
             assert!(refusal.message.contains("YYYY-MM-DD"), "{given}");
         }

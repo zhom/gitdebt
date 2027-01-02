@@ -180,7 +180,7 @@ dependencies = [
 [[package]]
 name = "axum"
 version = "0.8.9"
-source = "git+https://github.com/tokio-rs/axum#de3d9b5265bcf389a9e3a2763fec1b3768c56bc1"
+source = "git+https://github.com/tokio-rs/axum#be2a18d3d539b269cabf1cedb867fd7b2bc24423"
 dependencies = [
  "axum-core",
  "bytes",
@@ -214,7 +214,7 @@ dependencies = [
 [[package]]
 name = "axum-core"
 version = "0.5.6"
-source = "git+https://github.com/tokio-rs/axum#de3d9b5265bcf389a9e3a2763fec1b3768c56bc1"
+source = "git+https://github.com/tokio-rs/axum#be2a18d3d539b269cabf1cedb867fd7b2bc24423"
 dependencies = [
  "bytes",
  "futures-core",
@@ -232,7 +232,7 @@ dependencies = [
 [[package]]
 name = "axum-extra"
 version = "0.12.6"
-source = "git+https://github.com/tokio-rs/axum#de3d9b5265bcf389a9e3a2763fec1b3768c56bc1"
+source = "git+https://github.com/tokio-rs/axum#be2a18d3d539b269cabf1cedb867fd7b2bc24423"
 dependencies = [
  "axum",
  "axum-core",
@@ -688,7 +688,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1878,7 +1878,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2173,7 +2173,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2745,7 +2745,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2982,7 +2982,7 @@ checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
 [[package]]
 name = "tower-serve"
 version = "0.1.0"
-source = "git+https://github.com/tokio-rs/axum#de3d9b5265bcf389a9e3a2763fec1b3768c56bc1"
+source = "git+https://github.com/tokio-rs/axum#be2a18d3d539b269cabf1cedb867fd7b2bc24423"
 dependencies = [
  "axum-core",
  "futures-core",

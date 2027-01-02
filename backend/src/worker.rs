@@ -632,6 +632,7 @@ async fn refresh_from_head(
     if !star_history::tail_refresh_is_exact(
         prefix.stars_before,
         star_history::total_stars(&days),
+        prefix.hidden_stars,
         star_count,
     ) {
         return Ok(None);

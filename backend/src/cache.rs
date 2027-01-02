@@ -12,6 +12,8 @@ pub struct HistoryPrefix {
     pub stars_before: i64,
     /// When the whole history was last read, if it ever was by this release.
     pub full_read_at: Option<DateTime<Utc>>,
+    /// Stars that were in GitHub's count and not in its history at that read.
+    pub hidden_stars: i64,
 }
 
 /// Day rows in the column shape `repo_star_days` is written in, numbered from
@@ -459,8 +461,9 @@ impl Cache {
     /// A successful write is positive evidence the repository exists and is
     /// public, so it also clears a stale `missing` tombstone.
     ///
-    /// An empty history keeps the star count that GitHub's metadata gave: the
-    /// stars of hidden accounts are in the count and not in the history.
+    /// The star count stays the one that GitHub's metadata gave in the same
+    /// job: the stars of hidden accounts are in the count and not in the
+    /// history. The difference is kept for the next refresh.
     pub async fn put_repo_star_days(
         &self,
         repo: &str,
@@ -491,8 +494,8 @@ impl Cache {
             "UPDATE repos SET stargazers_fetched_at = $1, stargazers_full_read_at = $1, \
                 stargazers_complete = FALSE, \
                 history_complete = TRUE, history_source = 'github_history', \
-                star_count = CASE WHEN $2 > 0 THEN $2 ELSE COALESCE(star_count, 0) END, \
-                history_observed_count = $2, \
+                star_count = GREATEST(star_count, $2), history_observed_count = $2, \
+                history_hidden_stars = GREATEST(star_count - $2, 0), \
                 history_coverage_start = $3, history_coverage_end = $1, \
                 history_splice_at = NULL, history_splice_position = NULL, \
                 archive_complete = FALSE, archive_cursor = NULL, archive_fetched_at = NULL, \
@@ -518,11 +521,11 @@ impl Cache {
         repo: &str,
         before: NaiveDate,
     ) -> Result<Option<HistoryPrefix>> {
-        let row: Option<(i64, Option<DateTime<Utc>>)> = sqlx::query_as(
+        let row: Option<(i64, Option<DateTime<Utc>>, i64)> = sqlx::query_as(
             "SELECT COALESCE(( \
                     SELECT SUM(days.stars)::BIGINT FROM repo_star_days days \
                     WHERE days.repo = repos.repo AND days.starred_on < $2 \
-                ), 0), stargazers_full_read_at \
+                ), 0), stargazers_full_read_at, history_hidden_stars \
              FROM repos \
              WHERE repo = $1 AND history_complete = TRUE AND missing = FALSE \
                AND history_source = 'github_history'",
@@ -531,10 +534,13 @@ impl Cache {
         .bind(before.and_time(chrono::NaiveTime::MIN).and_utc())
         .fetch_optional(&self.db.pool)
         .await?;
-        Ok(row.map(|(stars_before, full_read_at)| HistoryPrefix {
-            stars_before,
-            full_read_at,
-        }))
+        Ok(
+            row.map(|(stars_before, full_read_at, hidden_stars)| HistoryPrefix {
+                stars_before,
+                full_read_at,
+                hidden_stars,
+            }),
+        )
     }
 
     /// Replace only the days from `from` on, keeping every older day, and
@@ -589,7 +595,7 @@ impl Cache {
         let now = Utc::now();
         sqlx::query(
             "UPDATE repos SET stargazers_fetched_at = $1, history_coverage_end = $1, \
-                star_count = $2, history_observed_count = $2 \
+                star_count = GREATEST(star_count, $2), history_observed_count = $2 \
              WHERE repo = $3",
         )
         .bind(now)
@@ -1670,6 +1676,31 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, Some(13));
+
+        // GitHub counts three stars that its history leaves out. The count
+        // stays GitHub's, and the next refresh knows the difference.
+        sqlx::query("UPDATE repos SET star_count = 16 WHERE repo = $1")
+            .bind(&repo)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        cache
+            .put_repo_star_days(&repo, &[star(1, 5), star(2, 3), star(9, 5)])
+            .await
+            .unwrap();
+        let (count, observed): (i64, i64) =
+            sqlx::query_as("SELECT star_count, history_observed_count FROM repos WHERE repo = $1")
+                .bind(&repo)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!((count, observed), (16, 13));
+        let prefix = cache
+            .github_history_prefix(&repo, day(8))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((prefix.stars_before, prefix.hidden_stars), (8, 3));
 
         // A stale proof is refused and changes nothing.
         let refused = cache

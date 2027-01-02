@@ -125,7 +125,10 @@ const SCHEMA_MIGRATION_LOCK_ID: i64 = 0x6769_7464_6562_7401;
 /// v10 adds `repos.description` (the report's subtitle).
 ///
 /// v11 adds `bot_replies` and `bot_quiet_repos` (`bot.rs`).
-pub const CURRENT_SCHEMA_VERSION: i32 = 11;
+///
+/// v12 adds `repos.history_hidden_stars` (a page-1 refresh of a repository that
+/// hidden accounts starred) and `repo_analysis_queue.long_run`.
+pub const CURRENT_SCHEMA_VERSION: i32 = 12;
 
 /// Attempts at the schema transaction before startup fails. The statements
 /// are idempotent; retrying absorbs a `lock_timeout` abort caused by a
@@ -354,6 +357,9 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_splice_position BIGINT;
 -- reads replaces only page 1's weeks, after proving every older day unchanged
 -- (`star_history::tail_refresh_is_exact`).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS stargazers_full_read_at TIMESTAMPTZ;
+-- Stars of accounts that GitHub hides, at that whole read: they are in the
+-- repository's count and not in its history.
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS history_hidden_stars BIGINT NOT NULL DEFAULT 0;
 -- The repository's own one-line description, from its public metadata.
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS description TEXT;
 -- When `moments.rs` last looked for Hacker News stories about the repository.
@@ -902,6 +908,9 @@ ALTER TABLE repo_analysis_queue ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
 ALTER TABLE repo_analysis_queue ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE repo_analysis_queue ADD COLUMN IF NOT EXISTS total_units BIGINT;
 ALTER TABLE repo_analysis_queue ADD COLUMN IF NOT EXISTS completed_units BIGINT NOT NULL DEFAULT 0;
+-- A run of this job took longer than `repo_analysis::LONG_RUN`. Such jobs share
+-- a bounded part of the pool.
+ALTER TABLE repo_analysis_queue ADD COLUMN IF NOT EXISTS long_run BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_repo_queue_status ON repo_analysis_queue(status, enqueued_at);
 CREATE INDEX IF NOT EXISTS idx_repo_queue_available
     ON repo_analysis_queue(status, next_attempt_at, enqueued_at);
@@ -1129,8 +1138,8 @@ BEGIN
     END IF;
 END$$;
 UPDATE schema_version
-SET version = 11, applied_at = NOW()
-WHERE id = 1 AND version < 11;
+SET version = 12, applied_at = NOW()
+WHERE id = 1 AND version < 12;
 "#;
 
 /// Large-table indexes built with `CREATE INDEX CONCURRENTLY` *after* the

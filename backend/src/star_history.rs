@@ -194,7 +194,8 @@ pub fn first_day(weeks: &[StarHistoryWeek]) -> Result<Option<NaiveDate>, StarHis
 ///
 /// `stored_before` is the stars a complete, exact series holds on days before
 /// page 1's first week. `head_total` is the stars page 1 counts. `star_count`
-/// is the repository's star count, read in the same job.
+/// is the repository's star count, read in the same job. `hidden` is how many
+/// stars that count held more than the whole history at its last read.
 ///
 /// Days older than page 1 can lose stars (an unstar removes a star from the
 /// day it was given) but can never gain one, since nobody stars in the past.
@@ -204,8 +205,25 @@ pub fn first_day(weeks: &[StarHistoryWeek]) -> Result<Option<NaiveDate>, StarHis
 /// and every old day is unchanged. If it does not, something older moved (or
 /// a star arrived between the two reads), and the caller must read the whole
 /// history again.
-pub fn tail_refresh_is_exact(stored_before: i64, head_total: i64, star_count: i64) -> bool {
-    stored_before >= 0 && head_total >= 0 && stored_before.saturating_add(head_total) == star_count
+///
+/// The count holds the stars of accounts that GitHub hides, and the history
+/// does not. That difference stays the same between two reads, so it belongs
+/// to the sum. A difference above a hundredth of the count is no such thing: it
+/// is a history that came back short, and it must never prove itself.
+pub fn tail_refresh_is_exact(
+    stored_before: i64,
+    head_total: i64,
+    hidden: i64,
+    star_count: i64,
+) -> bool {
+    let plausible = hidden >= 0 && (hidden <= HIDDEN_STARS || hidden <= star_count / 100);
+    stored_before >= 0
+        && head_total >= 0
+        && plausible
+        && stored_before
+            .saturating_add(head_total)
+            .saturating_add(hidden)
+            == star_count
 }
 
 /// Group star instants into the day series the writer stores, by UTC date.
@@ -409,13 +427,19 @@ mod tests {
     /// count means none did, and any loss or race shows as a mismatch.
     #[test]
     fn tail_refresh_needs_the_count_to_match_exactly() {
-        assert!(tail_refresh_is_exact(9_000, 1_000, 10_000));
+        assert!(tail_refresh_is_exact(9_000, 1_000, 0, 10_000));
         // An old star was unstarred: the count is one lower.
-        assert!(!tail_refresh_is_exact(9_000, 1_000, 9_999));
+        assert!(!tail_refresh_is_exact(9_000, 1_000, 0, 9_999));
         // A star arrived after page 1 was read.
-        assert!(!tail_refresh_is_exact(9_000, 1_000, 10_001));
+        assert!(!tail_refresh_is_exact(9_000, 1_000, 0, 10_001));
+        // Stars of hidden accounts are a constant part of the count.
+        assert!(tail_refresh_is_exact(9_000, 1_000, 3, 10_003));
+        assert!(!tail_refresh_is_exact(9_000, 1_000, 3, 10_002));
+        assert!(tail_refresh_is_exact(2, 1, 4, 7));
+        // A history that came back short never proves itself.
+        assert!(!tail_refresh_is_exact(6_000, 1_000, 3_000, 10_000));
         // Nonsense inputs never pass.
-        assert!(!tail_refresh_is_exact(-1, 1, 0));
-        assert!(!tail_refresh_is_exact(1, -1, 0));
+        assert!(!tail_refresh_is_exact(-1, 1, 0, 0));
+        assert!(!tail_refresh_is_exact(1, -1, 0, 0));
     }
 }

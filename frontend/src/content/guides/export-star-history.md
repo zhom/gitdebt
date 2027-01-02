@@ -86,7 +86,7 @@ curl -s "https://api.gitdebt.com/api/repos/OWNER/REPO/stars.json?from=2026-10-01
 
 | Field | Meaning |
 | --- | --- |
-| `total_stars` | The repository's current star count. The date window does not change it |
+| `total_stars` | The repository's current star count. The date window does not change it. It can be a few stars above the last `total`, because GitHub's history leaves some stars out of it |
 | `complete` | `true`: the series is the whole history. An answer without it has the status 202 and no series |
 | `history_kind` | Where the series comes from. `daily_stargazers` is GitHub's own star history |
 | `approximate` | `true` when part of the series comes from older historical data |

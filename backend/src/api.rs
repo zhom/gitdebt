@@ -6851,14 +6851,11 @@ async fn load_repo_card_data(
 
     let (stars, stars_30d, spark) = if summary.stargazers_complete {
         let day_stats = export::accumulate(&export::load_day_deltas(db, repo_full).await?);
-        let total = if approximate {
-            summary
-                .star_count
-                .filter(|value| *value >= 0)
-                .map(|value| value as u64)
-        } else {
-            day_stats.last().map(|row| row.total)
-        };
+        // GitHub's own count, as on the badge beside this card.
+        let total = summary
+            .star_count
+            .and_then(|value| u64::try_from(value).ok())
+            .or_else(|| day_stats.last().map(|row| row.total));
         // A WatchEvent count is not net new stars because unstars are absent.
         // Do not render it under the github-readme-stats-compatible
         // `stars_30d` label.

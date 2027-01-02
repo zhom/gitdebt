@@ -2,14 +2,18 @@
  * What a page answers to a reader that is not a browser.
  *
  * A client that asks for `text/markdown` gets the page's Markdown copy in
- * place of its HTML. An address that no page has gets the closest real pages:
- * written into the 404 page, or as Markdown for a client that takes no HTML.
+ * place of its HTML. A repository or a login that the build has no page for
+ * gets its figures (`subject.ts`). Any other address without a page gets the
+ * closest real pages: written into the 404 page, or as Markdown for a client
+ * that takes no HTML.
  */
 import {
   hasLiveMarkdown,
   markdownHref,
 } from "../src/lib/static-routing.mjs";
 import { BODY, HEADING, PROSE_LINK } from "../src/components/style-tokens.ts";
+import { escape } from "./html.ts";
+import { subjectPage } from "./subject.ts";
 
 export type Assets = { fetch(request: Request): Promise<Response> };
 
@@ -33,15 +37,15 @@ export async function forReader(
   const accept = request.headers.get("accept") ?? "*/*";
   const live = hasLiveMarkdown(url.pathname);
 
-  // A missing repository or login is not a wrong address: the 404 page renders
-  // its live report.
   if (response.status === 404 && !live) {
     const closest = await closestPages(url, assets);
     return accept.includes("text/html") && !accept.includes("text/markdown")
       ? notFoundPage(request, response, closest)
       : notFoundMarkdown(request, url, closest);
   }
-  if (!accept.includes("text/markdown")) return response;
+  if (!accept.includes("text/markdown")) {
+    return response.status === 404 ? subjectPage(request, response) : response;
+  }
   if (live) {
     // `_redirects` sends this on to the API, which renders these pages.
     return new Response(null, {
@@ -107,17 +111,6 @@ function list(pages: Page[]): string {
     `<div id="closest-pages" class="mt-16"><h2 class="${HEADING}">Closest pages</h2>` +
     `<ul role="list" class="mt-6 grid gap-x-12 gap-y-3 sm:grid-cols-2">${items.join("")}</ul></div>`
   );
-}
-
-const ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-};
-
-function escape(value: string): string {
-  return value.replace(/[&<>"]/g, (character) => ESCAPES[character] ?? character);
 }
 
 function words(text: string): Set<string> {

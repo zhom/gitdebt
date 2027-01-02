@@ -123,7 +123,7 @@ function validOutput(directory, redirects = null) {
   write(
     directory,
     "404.html",
-    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo"><div id="closest-pages"></div>`,
+    `${noindex}<meta name="gitdebt-route-fallback" content="missing-repo"><meta name="gitdebt-agent-markdown" content="https://api.gitdebt.com/api/md/{owner}/{repo}"><div id="live-summary"></div><noscript data-missing></noscript><div id="closest-pages"></div>`,
   );
   write(directory, "profile.html", noindex);
   write(directory, "report.html", noindex);

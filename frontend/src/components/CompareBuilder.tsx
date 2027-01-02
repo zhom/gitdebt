@@ -240,7 +240,8 @@ export function CompareBuilder({ apiBase, initialRepos = [] }: Props) {
 
 type AnalyzeResponse = {
   repo: string;
-  total_stars: number;
+  /** Null until GitHub answered for this repository. */
+  total_stars: number | null;
   created_at: string | null;
   pending?: boolean;
   backfilling?: boolean;

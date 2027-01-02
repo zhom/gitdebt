@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { profileLogin } from "../src/lib/static-routing.mjs";
 import { CLOSEST_SLOT } from "../worker/readers.ts";
+import { API_ORIGIN, NO_SCRIPT, SUMMARY_SLOT } from "../worker/subject.ts";
 import { attribute, metaContent, tags, titleText } from "./html-tags.mjs";
 
 const REQUIRED_FILE_ROUTES = [
@@ -725,6 +726,9 @@ export function auditPagesRouting({ distDir, apiBase }) {
     }
     if (!html.includes(CLOSEST_SLOT)) {
       errors.push("404.html has no place for the closest pages");
+    }
+    if (!html.includes(SUMMARY_SLOT) || !NO_SCRIPT.test(html) || !API_ORIGIN.test(html)) {
+      errors.push("404.html has no place for the figures of a repository without a page");
     }
   }
 

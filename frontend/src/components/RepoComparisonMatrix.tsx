@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils";
 
 export type ComparisonInitialRepo = {
   slug: string;
-  total_stars: number;
+  /** Null until GitHub answered for this repository. */
+  total_stars: number | null;
   created_at: string | null;
   history: { date: string; stars: number }[];
   pending?: boolean;
@@ -49,7 +50,7 @@ type Props = {
 };
 
 type AnalyzeResponse = {
-  total_stars: number;
+  total_stars: number | null;
   created_at: string | null;
   pending?: boolean;
   backfilling?: boolean;
@@ -70,7 +71,7 @@ function emptyRepo(
 ): ComparisonRepo {
   return {
     slug,
-    totalStars: initial?.total_stars ?? 0,
+    totalStars: initial?.total_stars ?? null,
     createdAt: initial?.created_at ?? null,
     history: initial?.history ?? [],
     stats: null,

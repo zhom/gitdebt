@@ -320,10 +320,14 @@ export function InteractiveRepoSignals(props: Props) {
         const response = await fetch(`${apiBase}/api/repos/${slug}/stats.json`, {
           headers: { accept: "application/json" },
         });
-        const body = (await response.json()) as Stats;
+        const body = (await response.json()) as Stats & { retry_after?: number };
         if (!active) return;
         if (response.ok && body.ready) setStats(body);
-        else timer = window.setTimeout(refresh, 3_000);
+        // GitHub has no such repository, or its history cannot be analyzed.
+        // Asking again changes neither.
+        else if (response.status !== 404) {
+          timer = window.setTimeout(refresh, Math.max(3, body.retry_after ?? 3) * 1_000);
+        }
       } catch {
         if (active) timer = window.setTimeout(refresh, 8_000);
       }

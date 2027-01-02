@@ -20,7 +20,8 @@ import { cn } from "@/lib/utils";
 
 type AnalyzeResponse = {
   repo: string;
-  total_stars: number;
+  /** Null until GitHub answered for this repository. */
+  total_stars: number | null;
   created_at: string | null;
   pending?: boolean;
   backfilling?: boolean;
@@ -82,12 +83,13 @@ export function LiveVsComparison({
         cache: "no-store",
         credentials: "omit",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(8_000),
+        // The first request for a repository waits until GitHub's history is read.
+        signal: AbortSignal.timeout(30_000),
       });
       if (response.status === 404) {
         return {
           repo: slug,
-          total_stars: 0,
+          total_stars: null,
           created_at: null,
           not_found: true,
           history: [],
@@ -126,7 +128,7 @@ export function LiveVsComparison({
 
   const heroLeft = useMemo(
     () =>
-      left && !left.not_found
+      left && !left.not_found && left.total_stars !== null
         ? {
             slug: slug1,
             totalStars: left.total_stars,
@@ -137,7 +139,7 @@ export function LiveVsComparison({
   );
   const heroRight = useMemo(
     () =>
-      right && !right.not_found
+      right && !right.not_found && right.total_stars !== null
         ? {
             slug: slug2,
             totalStars: right.total_stars,

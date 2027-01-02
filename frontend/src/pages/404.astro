@@ -38,15 +38,12 @@ const pages = [
 ];
 
 /**
- * The served title stays "Page not found", and that is correct.
- *
- * This document is what the host returns for a genuinely unmatched path, so the
- * HTML a crawler reads must say so; the route is `noindex` for the same reason.
- * Its most common *live* state is different — a public repository that is not
- * in the static catalog, where the island below renders a full report — and the
- * island retitles the document once it knows what it resolved. This page does
- * not compete with that: it renders no heading of its own except in the one
- * state where the island cannot run at all.
+ * The built title is "Page not found", because the host returns this document
+ * for a genuinely unmatched path. Its most common state is different: a public
+ * repository that is not in the static catalog, where the island below renders
+ * a full report. For that address the Worker writes the repository's own title,
+ * figures and addresses into this page (`worker/subject.ts`). The route stays
+ * `noindex` in both states: only built pages are in the sitemap.
  */
 const title = "Page not found · gitdebt";
 const description =
@@ -66,13 +63,17 @@ const ogImage = `${apiBase}/api/og.png`;
 
   <section class="border-b border-rule bg-paper">
     <div class="mx-auto w-full max-w-6xl px-6 py-12">
-      <LiveRepoReport client:only="react" apiBase={apiBase} />
+      {/* The Worker writes the figures of a repository or a login here
+          (`worker/subject.ts`), until the island draws its report. */}
+      <LiveRepoReport client:only="react" apiBase={apiBase}>
+        <div slot="fallback" id="live-summary"></div>
+      </LiveRepoReport>
       {/*
-        Scripting off is the only state in which this really is a dead end, so
-        it is the only state that says so — and it carries the `<h1>`, because
-        the island that normally owns the heading never ran.
+        What a reader without a script gets for an address that names nothing,
+        or when the API did not answer the Worker. It carries the `<h1>`,
+        because the island that normally owns the heading never ran.
       */}
-      <noscript>
+      <noscript data-missing>
         <h1 class={TITLE}>Page not found</h1>
         <div class:list={["mt-6 max-w-2xl", PANEL]}>
           <p class:list={[BODY, MEASURE]}>

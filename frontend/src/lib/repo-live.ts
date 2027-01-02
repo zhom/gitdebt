@@ -38,7 +38,8 @@ export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
 
 export type AnalyzeResponse = {
   repo: string;
-  total_stars: number;
+  /** Null until GitHub answered for this repository: a zero is a count. */
+  total_stars: number | null;
   created_at: string | null;
   /** GitHub's own one-line description, when the payload carries it. */
   description?: string | null;

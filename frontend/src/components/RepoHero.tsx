@@ -13,11 +13,7 @@ import {
   type AnalyzeResponse,
   type RepoProgress,
 } from "@/lib/repo-live";
-import {
-  formatMonthYear,
-  gainedInTrailingDays,
-  lifetimePacePerDay,
-} from "@/lib/star-insights";
+import { repoFigures } from "@/lib/repo-figures";
 import { cn } from "@/lib/utils";
 
 /**
@@ -63,45 +59,14 @@ function needsPolling(data: AnalyzeResponse): boolean {
   );
 }
 
-const nf = new Intl.NumberFormat("en-US");
-
-/**
- * The figures, from whatever is known. A cold repository still has its star
- * count and creation date from GitHub's metadata within a second or two, so
- * those show while the history is read; the gains need the history.
- */
+/** The figures of the header, with the star total counting to a new reading. */
 function figures(data: AnalyzeResponse | null): { label: string; value: ReactNode }[] {
   if (!data) return [];
-  // Zero is what the payload says before GitHub's metadata is read, and on a
-  // repository nobody has starred yet: neither is a figure worth stating.
-  const stars =
-    data.total_stars > 0
-      ? [{ label: "Stars", value: <CountingFigure value={data.total_stars} /> }]
-      : [];
-  const history = data.history;
-  if (history.length < 2) {
-    const created = formatMonthYear(data.created_at);
-    return created ? [...stars, { label: "Created", value: created }] : stars;
-  }
-  const gained30 = gainedInTrailingDays(history, 30);
-  const gained90 = gainedInTrailingDays(history, 90);
-  const pace = lifetimePacePerDay(history);
-  // A window with nothing gained is left out rather than stated as +0: the
-  // page is linked from the repository's own README and states no figure
-  // that reads against it.
-  return [
-    ...stars,
-    ...(gained30 ? [{ label: "Last 30 days", value: `+${nf.format(gained30)}` }] : []),
-    ...(gained90 ? [{ label: "Last 90 days", value: `+${nf.format(gained90)}` }] : []),
-    ...(pace
-      ? [
-          {
-            label: isArchiveHistory(data) ? "Actions / day" : "Per day",
-            value: pace >= 10 ? nf.format(Math.round(pace)) : pace.toFixed(1),
-          },
-        ]
-      : []),
-  ];
+  return repoFigures(data, isArchiveHistory(data)).map((figure) =>
+    figure.label === "Stars" && data.total_stars !== null
+      ? { ...figure, value: <CountingFigure value={data.total_stars} /> }
+      : figure,
+  );
 }
 
 export function RepoHero({ owner, repo, apiBase, initialData }: Props) {

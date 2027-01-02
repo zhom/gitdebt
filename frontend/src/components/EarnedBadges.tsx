@@ -47,6 +47,8 @@ export function EarnedBadges({
         `${apiBase}/api/repos/${owner}/${repo}/earned-badges.json`,
         { cache: "no-store", credentials: "omit" },
       );
+      // Not read yet: the progress event below asks again when it is.
+      if (response.status === 202) return;
       if (!response.ok) throw new Error("badge evidence unavailable");
       setBadges((await response.json()) as EarnedBadge[]);
       setFailed(false);

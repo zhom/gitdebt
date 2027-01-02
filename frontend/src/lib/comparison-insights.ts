@@ -52,7 +52,8 @@ export type ComparisonUsage = {
 
 export type ComparisonRepo = {
   slug: string;
-  totalStars: number;
+  /** Null until GitHub answered for the repository. */
+  totalStars: number | null;
   createdAt: string | null;
   history: ComparisonPoint[];
   stats: ComparisonStats | null;
@@ -271,7 +272,7 @@ export function buildComparisonMetrics(
       description: "Current total on GitHub.",
       higherIsBetter: true,
       values: repos.map((repo) => ({
-        display: repo.totalStars.toLocaleString("en"),
+        display: repo.totalStars?.toLocaleString("en") ?? READING,
         numeric: repo.totalStars,
       })),
     },
